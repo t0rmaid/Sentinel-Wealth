@@ -640,28 +640,66 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
 
         <form id="quick-add-form" onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
           <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain pr-0.5 pb-3 sm:space-y-3 sm:pb-0">
-          {/* 1. IMPORTO — compatto a piena larghezza con segno semantico e calcolatrice integrata */}
+          {/* 1. IMPORTO — riga unica compatta con stile POS/banca (6B: cifre da destra / centesimi) */}
           <div className="space-y-2 pb-0.5">
             <div
               data-amount-hero
-              className="rounded-xl px-3 py-2 transition-colors"
+              className="rounded-xl px-3 py-1.5 transition-colors"
               style={{
                 backgroundColor: 'var(--bg-canvas)',
                 border: `1px solid ${amountFocused ? entryTheme.color : 'var(--border-hairline)'}`,
               }}
             >
-              <div className="flex items-center justify-between gap-2">
-                <span
-                  className="flex items-center gap-1.5 text-[10px] font-bold tracking-[0.14em] uppercase"
-                  style={{ color: entryTheme.color }}
-                >
+              <div className="flex min-h-11 items-center gap-2">
+                <div className="flex shrink-0 items-center gap-1 select-none" aria-hidden="true">
                   {entryTheme.sign && (
-                    <span aria-hidden="true" className="text-[13px] leading-none">
+                    <span
+                      className="text-[22px] leading-none font-semibold"
+                      style={{ color: entryTheme.color }}
+                    >
                       {entryTheme.sign}
                     </span>
                   )}
-                  Importo
-                </span>
+                  <span className="text-[19px] leading-none font-semibold" style={{ color: 'var(--text-muted)' }}>
+                    €
+                  </span>
+                </div>
+                {/* ADR-051: focus automatico su Importo per le nuove voci (Spesa, Guadagno/Rimborso,
+                    Trasferisci fondi); non in modifica e non per Credito/Debito.
+                    6B (stile POS/banca): ogni cifra entra nei centesimi e scala a sinistra. */}
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="0,00"
+                  aria-label="Importo"
+                  data-autofocus={!isEditing && tab !== 'debt_credit' ? '' : undefined}
+                  value={amountText}
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/\D/g, '').replace(/^0+/, '');
+                    if (!digits) {
+                      setAmountText('');
+                      return;
+                    }
+                    const cents = Number(digits.slice(0, 11));
+                    setAmountText((cents / 100).toFixed(2).replace('.', ','));
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Backspace') {
+                      e.preventDefault();
+                      const digits = amountText.replace(/\D/g, '').replace(/^0+/, '').slice(0, -1);
+                      if (!digits) {
+                        setAmountText('');
+                      } else {
+                        const cents = Number(digits);
+                        setAmountText((cents / 100).toFixed(2).replace('.', ','));
+                      }
+                    }
+                  }}
+                  onFocus={() => setAmountFocused(true)}
+                  onBlur={() => setAmountFocused(false)}
+                  className="min-w-0 flex-1 bg-transparent px-1 py-0.5 text-left text-[25px] leading-tight font-semibold tracking-tight tabular-nums placeholder:text-[var(--text-muted)] focus:outline-none"
+                  style={{ color: 'var(--text-primary)' }}
+                />
                 <button
                   type="button"
                   onClick={() => {
@@ -674,46 +712,15 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
                   title="Calcolatrice rapida (+ - × ÷ %)"
                   aria-label="Apri calcolatrice rapida"
                   aria-expanded={calcOpen}
-                  className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2.5 text-[11px] font-medium hover:bg-[var(--bg-elevated)] sm:h-8 sm:min-h-8 sm:min-w-8 sm:px-2"
+                  className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-lg hover:bg-[var(--bg-elevated)] sm:h-9 sm:w-9"
                   style={{
                     backgroundColor: calcOpen ? 'var(--accent-soft)' : 'transparent',
                     border: `1px solid ${calcOpen ? 'var(--accent-primary)' : 'var(--border-hairline)'}`,
                     color: calcOpen ? 'var(--accent-primary)' : 'var(--text-secondary)',
                   }}
                 >
-                  <Calculator size={14} strokeWidth={1.5} />
-                  <span>Calcola</span>
+                  <Calculator size={17} strokeWidth={1.6} />
                 </button>
-              </div>
-
-              <div className="flex items-center justify-center gap-1.5">
-                {entryTheme.sign && (
-                  <span
-                    className="text-[24px] leading-none font-semibold"
-                    style={{ color: entryTheme.color }}
-                    aria-hidden="true"
-                  >
-                    {entryTheme.sign}
-                  </span>
-                )}
-                <span className="text-[20px] leading-none font-semibold" style={{ color: 'var(--text-muted)' }}>
-                  €
-                </span>
-                {/* ADR-051: focus automatico su Importo per le nuove voci (Spesa, Guadagno/Rimborso,
-                    Trasferisci fondi); non in modifica e non per Credito/Debito. */}
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  placeholder="0,00"
-                  aria-label="Importo"
-                  data-autofocus={!isEditing && tab !== 'debt_credit' ? '' : undefined}
-                  value={amountText}
-                  onChange={(e) => setAmountText(e.target.value)}
-                  onFocus={() => setAmountFocused(true)}
-                  onBlur={() => setAmountFocused(false)}
-                  className="w-full min-w-0 max-w-[220px] bg-transparent px-1 py-0.5 text-center text-[28px] leading-tight font-semibold tracking-tight tabular-nums placeholder:text-[var(--text-muted)] focus:outline-none"
-                  style={{ color: 'var(--text-primary)' }}
-                />
               </div>
 
               {/* Inline Quick Calculator strip */}

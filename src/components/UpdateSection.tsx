@@ -107,18 +107,32 @@ export const UpdateSection: React.FC = () => {
 
   const manifest = checkResult?.manifest;
   const busy = dlStatus.state === 'downloading' || dlStatus.state === 'verifying';
+  const isReady = dlStatus.state === 'ready';
+  const hasUpdate = checkResult?.status === 'update_available' && Boolean(manifest);
+
+  const handlePrimaryAction = () => {
+    if (isReady) {
+      handleInstall();
+      return;
+    }
+    if (hasUpdate && manifest) {
+      handleDownload();
+      return;
+    }
+    void handleCheck();
+  };
 
   return (
     <div className="space-y-3" data-updates-section>
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
             Aggiornamenti
           </div>
           <div className="mt-0.5 text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
             {native
-              ? `Versione installata: ${installed.versionName} (build ${installed.versionCode})`
-              : 'Controllo in-app disponibile nell’APK Android.'}
+              ? `Versione ${installed.versionName} (build ${installed.versionCode})`
+              : 'Disponibile nell’app Android.'}
           </div>
         </div>
 
@@ -126,17 +140,37 @@ export const UpdateSection: React.FC = () => {
           <button
             type="button"
             data-check-update
-            onClick={handleCheck}
+            onClick={handlePrimaryAction}
             disabled={checking || busy}
-            className="m3-pressable inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-medium hover:bg-[var(--bg-elevated)] disabled:opacity-50 sm:min-h-9 sm:px-3 sm:py-1.5 sm:text-xs"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              border: '1px solid var(--border-strong)',
-              color: 'var(--text-primary)',
-            }}
+            className="m3-pressable inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold disabled:opacity-50 sm:min-h-9 sm:px-3.5 sm:py-1.5 sm:text-xs"
+            style={
+              isReady
+                ? { backgroundColor: 'var(--semantic-positive-fill)', color: 'var(--on-accent)' }
+                : hasUpdate
+                ? { backgroundColor: 'var(--accent-fill)', color: 'var(--on-accent)' }
+                : {
+                    backgroundColor: 'var(--bg-surface)',
+                    border: '1px solid var(--border-strong)',
+                    color: 'var(--text-primary)',
+                  }
+            }
           >
-            <RefreshCw size={14} strokeWidth={1.7} className={checking ? 'animate-spin' : ''} />
-            {checking ? 'Controllo…' : 'Controlla aggiornamenti'}
+            {isReady ? (
+              <Download size={14} strokeWidth={1.9} />
+            ) : (
+              <RefreshCw size={14} strokeWidth={1.7} className={checking || busy ? 'animate-spin' : ''} />
+            )}
+            {isReady
+              ? canInstall
+                ? 'Installa'
+                : 'Consenti'
+              : busy
+              ? 'Attendere…'
+              : checking
+              ? 'Controllo…'
+              : hasUpdate
+              ? 'Scarica'
+              : 'Update'}
           </button>
         ) : (
           <a
@@ -151,7 +185,7 @@ export const UpdateSection: React.FC = () => {
             }}
           >
             <ExternalLink size={13} strokeWidth={1.7} />
-            GitHub Releases
+            GitHub
           </a>
         )}
       </div>
@@ -159,21 +193,21 @@ export const UpdateSection: React.FC = () => {
       {checkResult?.status === 'up_to_date' && (
         <div
           data-update-status="up_to_date"
-          className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-xs font-medium"
+          className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium"
           style={{
             backgroundColor: 'var(--semantic-positive-soft)',
             color: 'var(--semantic-positive)',
           }}
         >
           <CheckCircle2 size={15} strokeWidth={1.8} className="shrink-0" />
-          <span>L’app è già aggiornata all’ultima versione ({checkResult.currentVersion.versionName}).</span>
+          <span>L’app è già aggiornata.</span>
         </div>
       )}
 
-      {checkResult?.status === 'update_available' && manifest && (
+      {hasUpdate && manifest && (
         <div
           data-update-status="available"
-          className="space-y-3 rounded-xl p-3.5"
+          className="space-y-2.5 rounded-xl p-3"
           style={{
             backgroundColor: 'var(--bg-surface)',
             border: '1px solid var(--border-strong)',
@@ -181,7 +215,7 @@ export const UpdateSection: React.FC = () => {
         >
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <div className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-              Nuova versione disponibile: {manifest.versionName}
+              Disponibile: {manifest.versionName}
             </div>
             <span className="text-xs tabular-nums" style={{ color: 'var(--text-muted)' }}>
               {formatFileSize(manifest.size)}
@@ -195,46 +229,19 @@ export const UpdateSection: React.FC = () => {
           )}
 
           {busy && (
-            <div className="space-y-1.5">
+            <div className="space-y-1.5 pt-0.5">
               <div className="flex items-center justify-between text-xs tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-                <span>{dlStatus.state === 'verifying' ? 'Verifica firma e SHA-256…' : 'Download in corso…'}</span>
+                <span>{dlStatus.state === 'verifying' ? 'Verifica SHA-256 e firma…' : 'Download…'}</span>
                 <span>{dlStatus.progress}%</span>
               </div>
-              <div className="h-1.5 w-full overflow-hidden rounded-full" style={{ backgroundColor: 'var(--bg-elevated)' }}>
+              <div className="h-2 w-full overflow-hidden rounded-full" style={{ backgroundColor: 'var(--bg-elevated)' }}>
                 <div
-                  className="h-full rounded-full transition-all"
+                  className="h-full rounded-full transition-all duration-200"
                   style={{ width: `${dlStatus.progress}%`, backgroundColor: 'var(--accent-primary)' }}
                 />
               </div>
             </div>
           )}
-
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            {dlStatus.state === 'ready' ? (
-              <button
-                type="button"
-                data-install-update
-                onClick={handleInstall}
-                className="m3-pressable inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold sm:min-h-9 sm:text-xs"
-                style={{ backgroundColor: 'var(--semantic-positive-fill)', color: 'var(--on-accent)' }}
-              >
-                <Download size={14} strokeWidth={1.9} />
-                {canInstall ? 'Installa aggiornamento' : 'Consenti installazione'}
-              </button>
-            ) : (
-              <button
-                type="button"
-                data-download-update
-                onClick={handleDownload}
-                disabled={busy}
-                className="m3-pressable inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold disabled:opacity-50 sm:min-h-9 sm:text-xs"
-                style={{ backgroundColor: 'var(--accent-fill)', color: 'var(--on-accent)' }}
-              >
-                <Download size={14} strokeWidth={1.9} />
-                {busy ? 'Attendere…' : `Scarica ${manifest.versionName}`}
-              </button>
-            )}
-          </div>
         </div>
       )}
 

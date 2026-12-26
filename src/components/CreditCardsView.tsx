@@ -84,12 +84,9 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
             const isDefInc = card.id === defaultIncomeAccountId;
             const isHidden = Boolean(card.isHiddenFromTotals);
             const logoId = showBankLogos ? resolveBankLogoId(card.institution) : null;
-            const subtitleParts = [
-              card.institution ?? 'Carta di credito',
-              card.statementCloseDay ? `Chiusura g. ${card.statementCloseDay}` : null,
-              card.debitDay ? `Addebito g. ${card.debitDay} mese succ.` : null,
-              linked ? `su ${linked.name}` : null,
-            ].filter(Boolean);
+            const showInstitution =
+              Boolean(card.institution) &&
+              card.institution!.trim().toLowerCase() !== card.name.trim().toLowerCase();
 
             return (
               <section key={card.id} className="hairline-b pb-5">
@@ -98,11 +95,11 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
                   data-card-row={card.id}
                   onClick={() => onEditCard(card)}
                   aria-label={`Modifica ${card.name}${isHidden ? ', carta nascosta' : ''}, saldo ${formatEur(bal)}`}
-                  className="flex min-h-[60px] w-full cursor-pointer items-start justify-between gap-3 text-left transition-colors hover:bg-[var(--bg-surface)] active:bg-[var(--bg-surface)]"
+                  className="flex min-h-[56px] w-full cursor-pointer items-center justify-between gap-3 text-left transition-colors hover:bg-[var(--bg-surface)] active:bg-[var(--bg-surface)]"
                 >
-                  <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
                     <span
-                      className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl"
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
                       style={{
                         backgroundColor: logoId ? 'var(--accent-soft)' : 'var(--bg-surface)',
                         color: logoId ? 'var(--text-primary)' : 'var(--text-muted)',
@@ -110,9 +107,9 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
                       aria-hidden="true"
                     >
                       {logoId ? (
-                        <BankLogo id={logoId} size={16} />
+                        <BankLogo id={logoId} size={17} />
                       ) : (
-                        <CreditCard size={15} strokeWidth={1.5} />
+                        <CreditCard size={16} strokeWidth={1.5} />
                       )}
                     </span>
                     <div className="min-w-0 flex-1">
@@ -156,12 +153,11 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
                           </span>
                         )}
                       </div>
-                      <div
-                        className="mt-0.5 text-xs leading-relaxed break-words"
-                        style={{ color: 'var(--text-muted)' }}
-                      >
-                        {subtitleParts.join(' · ')}
-                      </div>
+                      {showInstitution && (
+                        <div className="truncate text-xs" style={{ color: 'var(--text-muted)' }}>
+                          {card.institution}
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -188,6 +184,35 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
                     />
                   </div>
                 </button>
+
+                {/* Structured cycle metadata (no wrapping sentence soup!) */}
+                {(card.statementCloseDay || card.debitDay || linked) && (
+                  <div
+                    className="mt-3 grid grid-cols-2 gap-2.5 rounded-xl px-3 py-2.5 text-xs"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      border: '1px solid var(--border-hairline)',
+                    }}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                        Chiusura estratto
+                      </div>
+                      <div className="mt-0.5 font-medium tabular-nums" style={{ color: 'var(--text-primary)' }}>
+                        {card.statementCloseDay ? `Giorno ${card.statementCloseDay}` : '—'}
+                      </div>
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                        Addebito mese succ.
+                      </div>
+                      <div className="mt-0.5 truncate font-medium tabular-nums" style={{ color: 'var(--text-primary)' }}>
+                        {card.debitDay ? `Giorno ${card.debitDay}` : '—'}
+                        {linked ? ` · ${linked.name}` : ''}
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 {limit > 0 && (
                   <div className="mt-4">

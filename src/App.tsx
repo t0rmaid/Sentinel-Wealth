@@ -938,7 +938,25 @@ export function App() {
   const pinnedAccounts = useMemo(() => accounts.filter((a) => a.isPinned && !a.isArchived), [accounts]);
   const checkingAccounts = useMemo(() => accounts.filter((a) => a.type === 'checking' && !a.isArchived), [accounts]);
 
+  const dashboardScrollRef = useRef<number>(0);
+  const prevViewRef = useRef<AppView>(view);
+
+  useEffect(() => {
+    const prev = prevViewRef.current;
+    prevViewRef.current = view;
+    if (prev === view) return;
+    if (view === 'dashboard') {
+      const targetY = dashboardScrollRef.current;
+      requestAnimationFrame(() => window.scrollTo({ top: targetY, behavior: 'auto' }));
+    } else {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  }, [view]);
+
   const navigateTo = (nextView: AppView) => {
+    if (view === 'dashboard' && nextView !== 'dashboard') {
+      dashboardScrollRef.current = window.scrollY;
+    }
     if (nextView === 'budget') setBudgetMonthKey(null);
     if (nextView === 'movements') {
       setTxMonthFilter(null);
