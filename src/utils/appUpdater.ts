@@ -1,0 +1,233 @@
+/**
+ * ADR-053 — Aggiornamenti online via GitHub Releases (manifest statico, zero API rate limit).
+ */
+
+export const UPDATE_REPO = 't0rmaid/Sentinel-Wealth';
+export const UPDATE_MANIFEST_URL = `https://github.com/${UPDATE_REPO}/releases/latest/download/update.json`;
+export const UPDATE_RELEASES_PAGE_URL = `https://github.com/${UPDATE_REPO}/releases/latest`;
+export const ALLOWED_APK_PREFIX = `https://github.com/${UPDATE_REPO}/releases/`;
+
+export interface UpdateManifest {
+  schemaVersion: 1;
+  versionCode: number;
+  versionName: string;
+  apkUrl: string;
+  sha256: string;
+  size: number;
+  publishedAt: string;
+  notes: string;
+}
+
+export interface AppVersionInfo {
+  versionCode: number;
+  versionName: string;
+  packageName: string;
+}
+
+export interface NativeUpdateStatus {
+  state: 'idle' | 'downloading' | 'verifying' | 'ready' | 'error';
+  progress: number; // 0..100
+  downloadedBytes: number;
+  totalBytes: number;
+  error?: string;
+}
+
+export interface UpdateCheckResult {
+  status: 'up_to_date' | 'update_available' | 'error';
+  currentVersion: AppVersionInfo;
+  manifest?: UpdateManifest;
+  error?: string;
+}
+
+const SHA256_RE = /^[a-f0-9]{64}$/i;
+
+export function parseUpdateManifest(raw: unknown): UpdateManifest {
+  if (!raw || typeof raw !== 'object') {
+    throw new Error('Manifest aggiornamento non valido.');
+  }
+  const obj = raw as Record<string, unknown>;
+  if (obj.schemaVersion !== 1) {
+    throw new Error('Versione schema aggiornamento non supportata.');
+  }
+  if (typeof obj.versionCode !== 'number' || !Number.isInteger(obj.versionCode) || obj.versionCode < 1) {
+    throw new Error('versionCode non valido nel manifest.');
+  }
+  if (typeof obj.versionName !== 'string' || !obj.versionName.trim()) {
+    throw new Error('versionName non valido nel manifest.');
+  }
+  if (
+    typeof obj.apkUrl !== 'string' ||
+    !obj.apkUrl.startsWith(ALLOWED_APK_PREFIX) ||
+    !obj.apkUrl.endsWith('.apk')
+  ) {
+    throw new Error('URL APK non valido o non consentito.');
+  }
+  if (typeof obj.sha256 !== 'string' || !SHA256_RE.test(obj.sha256.trim())) {
+    throw new Error('SHA-256 non valido nel manifest.');
+  }
+  if (typeof obj.size !== 'number' || !Number.isFinite(obj.size) || obj.size < 1024) {
+    throw new Error('Dimensione APK non valida nel manifest.');
+  }
+  return {
+    schemaVersion: 1,
+    versionCode: obj.versionCode,
+    versionName: obj.versionName.trim(),
+    apkUrl: obj.apkUrl.trim(),
+    sha256: obj.sha256.trim().toLowerCase(),
+    size: Math.round(obj.size),
+    publishedAt: typeof obj.publishedAt === 'string' ? obj.publishedAt.trim() : '',
+    notes: typeof obj.notes === 'string' ? obj.notes.trim() : '',
+  };
+}
+
+export function isNewerVersion(currentVersionCode: number, manifest: UpdateManifest): boolean {
+  return manifest.versionCode > currentVersionCode;
+}
+
+interface SentinelNativeUpdaterBridge {
+  getAppVersion?: () => string;
+  fetchUpdateManifest?: (url: string) => string;
+  startUpdateDownload?: (apkUrl: string, expectedSha256: string, expectedSize: number, expectedVersionCode: number) => string;
+  getUpdateStatus?: () => string;
+  canInstallPackages?: () => boolean;
+  openInstallPermissionSettings?: () => void;
+  installDownloadedUpdate?: () => string;
+}
+
+function getBridge(): SentinelNativeUpdaterBridge | null {
+  const win = typeof window !== 'undefined' ? (window as unknown as { SentinelNative?: SentinelNativeUpdaterBridge }) : null;
+  return win?.SentinelNative ?? null;
+}
+
+export function hasNativeUpdater(): boolean {
+  const bridge = getBridge();
+  return Boolean(
+    bridge &&
+      typeof bridge.getAppVersion === 'function' &&
+      typeof bridge.fetchUpdateManifest === 'function' &&
+      typeof bridge.startUpdateDownload === 'function' &&
+      typeof bridge.getUpdateStatus === 'function' &&
+      typeof bridge.installDownloadedUpdate === 'function'
+  );
+}
+
+export function getInstalledAppVersion(): AppVersionInfo {
+  const bridge = getBridge();
+  if (bridge && typeof bridge.getAppVersion === 'function') {
+    try {
+      const parsed = JSON.parse(bridge.getAppVersion()) as Partial<AppVersionInfo>;
+      if (typeof parsed.versionCode === 'number' && typeof parsed.versionName === 'string') {
+        return {
+          versionCode: parsed.versionCode,
+          versionName: parsed.versionName,
+          packageName: typeof parsed.packageName === 'string' ? parsed.packageName : 'com.sentinelwealth.app',
+        };
+      }
+    } catch {
+      // fall through
+    }
+  }
+  return { versionCode: 0, versionName: 'Web', packageName: 'web' };
+}
+
+export async function checkForAppUpdate(): Promise<UpdateCheckResult> {
+  const currentVersion = getInstalledAppVersion();
+  const bridge = getBridge();
+  if (!bridge || typeof bridge.fetchUpdateManifest !== 'function') {
+    return {
+      status: 'error',
+      currentVersion,
+      error: 'Controllo aggiornamenti disponibile solo nell’app Android.',
+    };
+  }
+  try {
+    const rawRes = bridge.fetchUpdateManifest(UPDATE_MANIFEST_URL);
+    const parsedRes = JSON.parse(rawRes) as { ok?: boolean; body?: string; error?: string };
+    if (!parsedRes.ok || typeof parsedRes.body !== 'string') {
+      return {
+        status: 'error',
+        currentVersion,
+        error: parsedRes.error || 'Impossibile controllare gli aggiornamenti.',
+      };
+    }
+    const manifest = parseUpdateManifest(JSON.parse(parsedRes.body));
+    return {
+      status: isNewerVersion(currentVersion.versionCode, manifest) ? 'update_available' : 'up_to_date',
+      currentVersion,
+      manifest,
+    };
+  } catch (err) {
+    return {
+      status: 'error',
+      currentVersion,
+      error: err instanceof Error ? err.message : 'Risposta aggiornamento non valida.',
+    };
+  }
+}
+
+export function startNativeUpdateDownload(manifest: UpdateManifest): { ok: boolean; error?: string } {
+  const bridge = getBridge();
+  if (!bridge || typeof bridge.startUpdateDownload !== 'function') {
+    return { ok: false, error: 'Download aggiornamenti non disponibile.' };
+  }
+  try {
+    const res = JSON.parse(
+      bridge.startUpdateDownload(manifest.apkUrl, manifest.sha256, manifest.size, manifest.versionCode)
+    ) as { ok?: boolean; error?: string };
+    return { ok: Boolean(res.ok), error: res.error };
+  } catch {
+    return { ok: false, error: 'Avvio download non riuscito.' };
+  }
+}
+
+export function pollNativeUpdateStatus(): NativeUpdateStatus {
+  const bridge = getBridge();
+  if (!bridge || typeof bridge.getUpdateStatus !== 'function') {
+    return { state: 'idle', progress: 0, downloadedBytes: 0, totalBytes: 0 };
+  }
+  try {
+    const s = JSON.parse(bridge.getUpdateStatus()) as Partial<NativeUpdateStatus>;
+    return {
+      state:
+        s.state === 'downloading' || s.state === 'verifying' || s.state === 'ready' || s.state === 'error'
+          ? s.state
+          : 'idle',
+      progress: typeof s.progress === 'number' ? Math.max(0, Math.min(100, s.progress)) : 0,
+      downloadedBytes: typeof s.downloadedBytes === 'number' ? s.downloadedBytes : 0,
+      totalBytes: typeof s.totalBytes === 'number' ? s.totalBytes : 0,
+      error: typeof s.error === 'string' ? s.error : undefined,
+    };
+  } catch {
+    return { state: 'idle', progress: 0, downloadedBytes: 0, totalBytes: 0 };
+  }
+}
+
+export function canInstallUnknownApps(): boolean {
+  const bridge = getBridge();
+  if (!bridge || typeof bridge.canInstallPackages !== 'function') return false;
+  try {
+    return Boolean(bridge.canInstallPackages());
+  } catch {
+    return false;
+  }
+}
+
+export function openInstallPermissionSettings(): void {
+  const bridge = getBridge();
+  if (bridge && typeof bridge.openInstallPermissionSettings === 'function') {
+    bridge.openInstallPermissionSettings();
+  }
+}
+
+export function triggerNativeInstall(): { ok: boolean; error?: string } {
+  const bridge = getBridge();
+  if (!bridge || typeof bridge.installDownloadedUpdate !== 'function') {
+    return { ok: false, error: 'Installazione non disponibile.' };
+  }
+  try {
+    const res = JSON.parse(bridge.installDownloadedUpdate()) as { ok?: boolean; error?: string };
+    return { ok: Boolean(res.ok), error: res.error };
+  } catch {
+    return { ok: false, error: 'Impossibile avviare l’installer Android.' };
+  }
+}
