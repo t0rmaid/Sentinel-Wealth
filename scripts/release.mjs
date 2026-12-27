@@ -81,10 +81,10 @@ fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8')
 console.log(`Manifest scritto in ${manifestPath}`);
 console.log(JSON.stringify(manifest, null, 2));
 
-// Le note vengono passate via file (niente shell/escaping) per supportare virgolette,
-// newline e caratteri speciali in modo affidabile anche su Windows.
-const notesFile = path.join(os.tmpdir(), `sentinel-wealth-release-${versionCode}.md`);
-fs.writeFileSync(notesFile, `${notesText}\n`, 'utf8');
+// Le note vengono inviate all'API GitHub come JSON UTF-8: su Windows `gh release create --notes-file`
+// interpreta il file con la codepage OEM e può corrompere accenti e caratteri italiani.
+const payloadFile = path.join(os.tmpdir(), `sentinel-wealth-release-${versionCode}.json`);
+fs.writeFileSync(payloadFile, JSON.stringify({ body: notesText }), 'utf8');
 try {
   const ghArgs = [
     'release',
@@ -97,14 +97,30 @@ try {
     REPO,
     '--title',
     `Sentinel Wealth ${versionName}`,
-    '--notes-file',
-    notesFile,
+    '--notes',
+    `Release ${versionName}`,
   ];
   console.log(`> gh ${ghArgs.join(' ')}`);
   const result = spawnSync('gh', ghArgs, { stdio: 'inherit', cwd: ROOT });
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`gh release create fallito (exit ${result.status})`);
+
+  const idResult = spawnSync('gh', ['api', `repos/${REPO}/releases/tags/${tag}`, '--jq', '.id'], {
+    encoding: 'utf8',
+  });
+  if (idResult.error) throw idResult.error;
+  if (idResult.status !== 0) throw new Error(idResult.stderr || 'Impossibile leggere la release creata');
+  const releaseId = idResult.stdout.trim();
+  const patchResult = spawnSync(
+    'gh',
+    ['api', '--method', 'PATCH', `repos/${REPO}/releases/${releaseId}`, '--input', payloadFile],
+    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }
+  );
+  if (patchResult.error) throw patchResult.error;
+  if (patchResult.status !== 0) {
+    throw new Error(patchResult.stderr || `Aggiornamento note release fallito (exit ${patchResult.status})`);
+  }
 } finally {
-  fs.rmSync(notesFile, { force: true });
+  fs.rmSync(payloadFile, { force: true });
 }
 console.log(`Release ${tag} pubblicata su https://github.com/${REPO}/releases/tag/${tag}`);
