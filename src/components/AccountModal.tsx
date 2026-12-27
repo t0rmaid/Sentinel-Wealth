@@ -264,7 +264,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   };
 
   const inputClass =
-    'w-full rounded-xl px-3.5 py-2.5 text-sm outline-none transition-colors focus:border-[var(--accent-primary)]';
+    'w-full rounded-xl px-3.5 py-2.5 text-base outline-none transition-colors focus:border-[var(--accent-primary)]';
   const fieldStyle: React.CSSProperties = {
     backgroundColor: 'var(--bg-input)',
     border: '1px solid var(--border-hairline)',
@@ -273,13 +273,13 @@ export const AccountModal: React.FC<AccountModalProps> = ({
 
   const showBrokerStyle = investmentsEnabled && isBroker;
   const headerIcon = institutionLogoId ? (
-    <BankLogo id={institutionLogoId} size={19} />
+    <BankLogo id={institutionLogoId} size={22} />
   ) : isCard ? (
-    <CreditCard size={17} strokeWidth={1.6} />
+    <CreditCard size={20} strokeWidth={1.6} />
   ) : showBrokerStyle ? (
-    <TrendingUp size={17} strokeWidth={1.6} />
+    <TrendingUp size={20} strokeWidth={1.6} />
   ) : (
-    <Landmark size={17} strokeWidth={1.6} />
+    <Landmark size={20} strokeWidth={1.6} />
   );
 
   return (
@@ -293,7 +293,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
-        className="m3-sheet-enter max-h-[92dvh] w-full max-w-[460px] overflow-y-auto rounded-t-[26px] p-5 pb-6 outline-none sm:rounded-[20px] sm:p-6"
+        className="m3-sheet-enter max-h-[94dvh] w-full max-w-[480px] overflow-y-auto overscroll-contain rounded-t-[26px] p-5 pb-6 outline-none sm:rounded-[20px] sm:p-6"
         style={{
           backgroundColor: 'var(--bg-surface)',
           border: '1px solid var(--border-strong)',
@@ -312,7 +312,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
         <div className="mb-5 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <span
-              className="flex h-9 w-9 items-center justify-center rounded-xl"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
               style={{
                 backgroundColor:
                   (showBrokerStyle && !isCard) || institutionLogoId ? 'var(--accent-soft)' : 'var(--bg-elevated)',
@@ -323,7 +323,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
               {headerIcon}
             </span>
             <div className="min-w-0">
-              <h2 className="text-[15px] font-semibold leading-tight" style={{ color: 'var(--text-primary)' }}>
+              <h2 className="text-[18px] font-semibold leading-tight" style={{ color: 'var(--text-primary)' }}>
                 {editingAccount
                   ? isCard
                     ? 'Modifica carta'
@@ -336,7 +336,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                 {effectiveName && (
                   <span
                     data-account-preview-name
-                    className="truncate text-[11px] font-medium"
+                    className="truncate text-sm font-medium"
                     style={{ color: 'var(--text-secondary)' }}
                   >
                     {effectiveName}
@@ -345,14 +345,14 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                 {(pocketActive || Boolean(editingAccount?.parentAccountId)) && (
                   <span
                     data-modal-pocket-badge
-                    className="rounded px-1.5 py-0.5 text-[10px] font-medium"
+                    className="rounded px-1.5 py-0.5 text-[11px] font-medium"
                     style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-primary)' }}
                   >
                     Pocket
                   </span>
                 )}
                 {isArchived && (
-                  <span className="text-[11px] font-medium" style={{ color: 'var(--text-muted)' }}>
+                  <span className="text-sm font-medium" style={{ color: 'var(--text-muted)' }}>
                     Archiviato
                   </span>
                 )}
@@ -367,7 +367,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
             style={{ color: 'var(--text-muted)' }}
             aria-label="Chiudi"
           >
-            <X size={17} strokeWidth={1.5} />
+            <X size={20} strokeWidth={1.6} />
           </button>
         </div>
 
@@ -376,7 +376,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
           <div className="space-y-2.5">
             <div className="flex items-center gap-2.5">
               <span
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
                 style={{
                   backgroundColor: institutionLogoId ? 'var(--accent-soft)' : 'var(--bg-canvas)',
                   color: institutionLogoId ? 'var(--accent-primary)' : 'var(--text-muted)',
@@ -385,9 +385,9 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                 data-institution-preview={institutionLogoId ?? 'generic'}
               >
                 {institutionLogoId ? (
-                  <BankLogo id={institutionLogoId} size={17} />
+                  <BankLogo id={institutionLogoId} size={19} />
                 ) : (
-                  <Building2 size={15} strokeWidth={1.5} />
+                  <Building2 size={17} strokeWidth={1.5} />
                 )}
               </span>
               <div className="relative min-w-0 flex-1">
@@ -433,7 +433,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                           setInstitution(opt);
                           setInstitutionOpen(false);
                         }}
-                        className="flex min-h-11 w-full cursor-pointer items-center rounded-lg px-3 py-2 text-left text-xs hover:bg-[var(--bg-surface)]"
+                        className="flex min-h-11 w-full cursor-pointer items-center rounded-lg px-3 py-2 text-left text-sm hover:bg-[var(--bg-surface)]"
                         style={{ color: 'var(--text-primary)' }}
                       >
                         {opt}
@@ -472,7 +472,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                           setNameMode('institution');
                         }
                       }}
-                      className="m3-pressable cursor-pointer rounded-lg py-1.5 text-xs font-medium transition-colors"
+                      className="m3-pressable cursor-pointer rounded-lg py-1.5 text-sm font-medium transition-colors"
                       style={{
                         backgroundColor: active ? 'var(--bg-elevated)' : 'transparent',
                         color: active ? 'var(--text-primary)' : 'var(--text-muted)',
@@ -530,7 +530,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                     key={opt.id}
                     type="button"
                     onClick={() => setType(opt.id)}
-                    className="m3-pressable flex cursor-pointer items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-medium transition-colors"
+                    className="m3-pressable flex cursor-pointer items-center justify-center gap-1.5 rounded-lg py-2 text-sm font-medium transition-colors"
                     style={{
                       backgroundColor: active ? 'var(--bg-elevated)' : 'transparent',
                       color: active ? 'var(--text-primary)' : 'var(--text-muted)',
@@ -551,11 +551,11 @@ export const AccountModal: React.FC<AccountModalProps> = ({
               className="flex items-center justify-between rounded-xl px-3.5 py-2.5"
               style={{ backgroundColor: 'var(--bg-input)', border: '1px solid var(--border-hairline)' }}
             >
-              <span className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
+              <span className="text-sm font-medium" style={{ color: 'var(--text-muted)' }}>
                 Saldo iniziale
               </span>
               <div className="flex items-center gap-1">
-                <span className="text-sm font-medium" style={{ color: 'var(--text-muted)' }}>
+                <span className="text-base font-medium" style={{ color: 'var(--text-muted)' }}>
                   €
                 </span>
                 <input
@@ -574,11 +574,11 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                 className="flex items-center justify-between rounded-xl px-3.5 py-2.5"
                 style={{ backgroundColor: 'var(--bg-input)', border: '1px solid var(--border-hairline)' }}
               >
-                <span className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
+                <span className="text-sm font-medium" style={{ color: 'var(--text-muted)' }}>
                   Plafond
                 </span>
                 <div className="flex items-center gap-1">
-                  <span className="text-sm font-medium" style={{ color: 'var(--text-muted)' }}>
+                  <span className="text-base font-medium" style={{ color: 'var(--text-muted)' }}>
                     €
                   </span>
                   <input
@@ -598,7 +598,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
           {isCard && (
             <div className="grid grid-cols-3 gap-2.5">
               <div>
-                <label className="mb-1 block text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                <label className="mb-1 block text-sm" style={{ color: 'var(--text-muted)' }}>
                   Chiusura (g.)
                 </label>
                 <input
@@ -607,12 +607,12 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   max={31}
                   value={closeDay}
                   onChange={(e) => setCloseDay(e.target.value)}
-                  className="w-full rounded-xl px-2.5 py-2 text-sm tabular-nums outline-none"
+                  className="w-full rounded-xl px-2.5 py-2 text-base tabular-nums outline-none"
                   style={fieldStyle}
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                <label className="mb-1 block text-sm" style={{ color: 'var(--text-muted)' }}>
                   Addebito (g.)
                 </label>
                 <input
@@ -621,12 +621,12 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   max={28}
                   value={debitDay}
                   onChange={(e) => setDebitDay(e.target.value)}
-                  className="w-full rounded-xl px-2.5 py-2 text-sm tabular-nums outline-none"
+                  className="w-full rounded-xl px-2.5 py-2 text-base tabular-nums outline-none"
                   style={fieldStyle}
                 />
               </div>
               <div className="min-w-0">
-                <label className="mb-1 block text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                <label className="mb-1 block text-sm" style={{ color: 'var(--text-muted)' }}>
                   Su conto
                 </label>
                 <PickerSelect
@@ -639,7 +639,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                     { value: '', label: 'Nessuno' },
                     ...checkingAccounts.map((a) => ({ value: a.id, label: a.name })),
                   ]}
-                  triggerClassName="min-h-11 w-full rounded-xl px-2.5 py-2 text-xs"
+                  triggerClassName="min-h-11 w-full rounded-xl px-2.5 py-2 text-sm"
                   triggerStyle={fieldStyle}
                 />
               </div>
@@ -666,8 +666,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                 title="Conto nascosto"
                 className={`m3-pressable flex cursor-pointer items-center rounded-xl transition-colors ${
                   canShowPocketToggle && !isCard
-                    ? 'gap-1.5 px-2 py-2.5 text-[11px]'
-                    : 'gap-2.5 px-3 py-2.5 text-xs'
+                    ? 'gap-1.5 px-2 py-2.5 text-sm'
+                    : 'gap-2.5 px-3 py-2.5 text-sm'
                 }`}
                 style={{
                   backgroundColor: isHidden ? 'var(--accent-soft)' : 'var(--bg-canvas)',
@@ -696,8 +696,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   title="Broker"
                   className={`m3-pressable flex cursor-pointer items-center rounded-xl transition-colors ${
                     canShowPocketToggle
-                      ? 'gap-1.5 px-2 py-2.5 text-[11px]'
-                      : 'gap-2.5 px-3 py-2.5 text-xs'
+                      ? 'gap-1.5 px-2 py-2.5 text-sm'
+                      : 'gap-2.5 px-3 py-2.5 text-sm'
                   }`}
                   style={{
                     backgroundColor: isBroker ? 'var(--accent-soft)' : 'var(--bg-canvas)',
@@ -726,7 +726,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
               {canShowPocketToggle && (
                 <label
                   title="È un Pocket"
-                  className="m3-pressable flex cursor-pointer items-center gap-1.5 rounded-xl px-2 py-2.5 text-[11px] transition-colors"
+                  className="m3-pressable flex cursor-pointer items-center gap-1.5 rounded-xl px-2 py-2.5 text-sm transition-colors"
                   style={{
                     backgroundColor: isPocket ? 'var(--accent-soft)' : 'var(--bg-canvas)',
                     border: `1px solid ${isPocket ? 'var(--accent-primary)' : 'var(--border-hairline)'}`,
@@ -757,7 +757,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
 
             {canShowPocketToggle && isPocket && (
               <div>
-                <label className="mb-1 block text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                <label className="mb-1 block text-sm" style={{ color: 'var(--text-muted)' }}>
                   Conto principale
                 </label>
                 {parentOptions.length > 0 ? (
@@ -768,11 +768,11 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                     title="Conto principale del Pocket"
                     placeholder="Scegli conto"
                     options={parentOptions.map((a) => ({ value: a.id, label: a.name }))}
-                    triggerClassName="min-h-11 w-full rounded-xl px-3 py-2.5 text-sm"
+                    triggerClassName="min-h-11 w-full rounded-xl px-3 py-2.5 text-base"
                     triggerStyle={fieldStyle}
                   />
                 ) : (
-                  <div className="text-xs" style={{ color: 'var(--semantic-negative)' }}>
+                  <div className="text-sm" style={{ color: 'var(--semantic-negative)' }}>
                     Crea prima un conto Revolut o Buddybank principale (non Pocket) per ospitare questo Pocket.
                   </div>
                 )}
@@ -800,77 +800,76 @@ export const AccountModal: React.FC<AccountModalProps> = ({
               <span className="flex min-w-0 items-center gap-2.5">
                 <Scale size={16} strokeWidth={1.6} style={{ color: 'var(--accent-primary)' }} />
                 <span className="min-w-0">
-                  <span className="block text-xs font-medium">Riallinea saldo reale</span>
-                  <span className="block text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  <span className="block text-sm font-medium">Riallinea saldo reale</span>
+                  <span className="block text-sm" style={{ color: 'var(--text-muted)' }}>
                     Registra una rettifica senza cambiare il saldo iniziale
                   </span>
                 </span>
               </span>
-              <span className="shrink-0 text-[11px] font-medium" style={{ color: 'var(--accent-primary)' }}>
+              <span className="shrink-0 text-sm font-medium" style={{ color: 'var(--accent-primary)' }}>
                 Apri
               </span>
             </button>
           )}
 
           {error && (
-            <div className="text-xs font-medium" style={{ color: 'var(--semantic-negative)' }}>
+            <div className="text-sm font-medium" style={{ color: 'var(--semantic-negative)' }}>
               {error}
             </div>
           )}
 
-          {/* Footer */}
-          <div className="hairline-t mt-2 flex items-center justify-between gap-2 pt-4">
-            <div className="flex items-center gap-1">
-              {editingAccount && onDelete && (
-                <button
-                  type="button"
-                  onClick={() => setConfirmDeleteOpen(true)}
-                  className="m3-pressable inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-medium hover:bg-[var(--bg-elevated)]"
-                  style={{ color: 'var(--semantic-negative)' }}
-                  title="Elimina"
-                >
-                  <Trash2 size={14} strokeWidth={1.5} />
-                  <span className="hidden sm:inline">Elimina</span>
-                </button>
-              )}
+          {/* Footer: su mobile azioni distruttive/archivio sopra, Annulla/Salva sotto */}
+          <div className="hairline-t mt-3 flex flex-col gap-2.5 pt-4 sm:flex-row sm:items-center sm:justify-between">
+            {editingAccount && (
+              <div className="flex items-center gap-2">
+                {onDelete && (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteOpen(true)}
+                    className="m3-pressable inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium hover:bg-[var(--bg-elevated)] sm:min-h-9 sm:flex-none"
+                    style={{ color: 'var(--semantic-negative)', border: '1px solid var(--border-hairline)' }}
+                    title="Elimina"
+                  >
+                    <Trash2 size={18} strokeWidth={1.6} />
+                    <span>Elimina</span>
+                  </button>
+                )}
 
-              {editingAccount && (
                 <button
                   type="button"
                   onClick={handleToggleArchive}
-                  className="m3-pressable inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-medium hover:bg-[var(--bg-elevated)]"
-                  style={{ color: 'var(--text-secondary)' }}
+                  className="m3-pressable inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium hover:bg-[var(--bg-elevated)] sm:min-h-9 sm:flex-none"
+                  style={{ color: 'var(--text-secondary)', border: '1px solid var(--border-hairline)' }}
                   title={isArchived ? 'Ripristina conto' : 'Archivia conto'}
                 >
                   {isArchived ? (
                     <>
-                      <ArchiveRestore size={14} strokeWidth={1.5} />
+                      <ArchiveRestore size={18} strokeWidth={1.6} />
                       <span>Ripristina</span>
                     </>
                   ) : (
                     <>
-                      <Archive size={14} strokeWidth={1.5} />
+                      <Archive size={18} strokeWidth={1.6} />
                       <span>Archivia</span>
                     </>
                   )}
                 </button>
-              )}
-            </div>
+              </div>
+            )}
 
-            <div className="flex items-center gap-2">
+            <div className="flex w-full items-center gap-2 sm:ml-auto sm:w-auto">
               <button
                 type="button"
                 onClick={onClose}
-                className="m3-pressable cursor-pointer rounded-xl px-3.5 py-2 text-xs font-medium hover:bg-[var(--bg-elevated)]"
-                style={{ color: 'var(--text-secondary)' }}
+                className="m3-pressable min-h-11 flex-1 cursor-pointer rounded-xl px-4 py-2.5 text-sm font-medium hover:bg-[var(--bg-elevated)] sm:min-h-9 sm:flex-none"
+                style={{ color: 'var(--text-secondary)', border: '1px solid var(--border-hairline)' }}
               >
                 Annulla
               </button>
               <button
                 type="submit"
-                className="m3-pressable cursor-pointer rounded-xl px-4 py-2 text-xs font-medium"
-                style={{ backgroundColor: 'var(--accent-fill)',
-              color: 'var(--on-accent)' }}
+                className="m3-pressable min-h-11 flex-1 cursor-pointer rounded-xl px-5 py-2.5 text-sm font-semibold sm:min-h-9 sm:flex-none"
+                style={{ backgroundColor: 'var(--accent-fill)', color: 'var(--on-accent)' }}
               >
                 Salva
               </button>
@@ -917,7 +916,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
         >
           {deleteImpact && (
             <div
-              className="space-y-1.5 rounded-xl p-3 text-xs"
+              className="space-y-1.5 rounded-xl p-3 text-sm"
               style={{
                 backgroundColor: 'var(--bg-canvas)',
                 border: '1px solid var(--border-hairline)',
@@ -962,7 +961,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
               )}
               {deleteImpact.balanceCents !== 0 && (
                 <div
-                  className="flex items-start gap-1.5 pt-1.5 text-[11px] leading-snug"
+                  className="flex items-start gap-1.5 pt-1.5 text-sm leading-snug"
                   style={{ color: 'var(--semantic-negative)' }}
                 >
                   <AlertTriangle size={12} strokeWidth={1.6} className="mt-0.5 shrink-0" />

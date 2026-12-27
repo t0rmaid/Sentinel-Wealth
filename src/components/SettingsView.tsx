@@ -392,28 +392,28 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <button
               type="button"
               onClick={() => subs.length > 0 && toggleParent(p.id)}
-              className="flex w-full cursor-pointer items-center justify-between py-2.5 text-left hover:bg-[var(--bg-surface)]"
+              className="flex min-h-11 w-full cursor-pointer items-center justify-between py-2.5 text-left hover:bg-[var(--bg-surface)]"
             >
-              <span className="flex items-center gap-2.5 text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
-                <span className="w-4" style={{ color: 'var(--text-muted)' }}>
+              <span className="flex items-center gap-2.5 text-base font-medium" style={{ color: 'var(--text-primary)' }}>
+                <span className="w-4 shrink-0" style={{ color: 'var(--text-muted)' }}>
                   {subs.length > 0 ? (
-                    expanded ? <ChevronDown size={14} strokeWidth={1.5} /> : <ChevronRight size={14} strokeWidth={1.5} />
+                    expanded ? <ChevronDown size={16} strokeWidth={1.6} /> : <ChevronRight size={16} strokeWidth={1.6} />
                   ) : null}
                 </span>
-                <CategoryIcon name={p.icon} size={14} />
+                <CategoryIcon name={p.icon} size={17} />
                 {p.name}
               </span>
               {subs.length > 0 && (
-                <span className="text-[11px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                <span className="shrink-0 text-xs tabular-nums" style={{ color: 'var(--text-muted)' }}>
                   {subs.length} sott.
                 </span>
               )}
             </button>
             {expanded && subs.length > 0 && (
-              <div className="space-y-1 pb-2.5 pl-10">
+              <div className="space-y-0.5 pb-2.5 pl-11">
                 {subs.map((s) => (
-                  <div key={s.id} className="flex items-center gap-2 py-0.5 text-xs" style={{ color: 'var(--text-secondary)' }}>
-                    <CategoryIcon name={s.icon || p.icon} size={12} />
+                  <div key={s.id} className="flex items-center gap-2 py-1 text-sm" style={{ color: 'var(--text-secondary)' }}>
+                    <CategoryIcon name={s.icon || p.icon} size={15} />
                     {s.name}
                   </div>
                 ))}
@@ -684,11 +684,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   type="button"
                   data-delete-investments
                   onClick={() => setConfirmDeleteInvestments(true)}
-                  className="inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium hover:bg-[var(--bg-elevated)] sm:min-h-9 sm:py-1.5"
+                  className="ml-auto inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium hover:bg-[var(--bg-elevated)] sm:min-h-9 sm:py-1.5"
                   style={{ border: '1px solid var(--border-hairline)', color: 'var(--semantic-negative)' }}
                 >
                   <Trash2 size={13} strokeWidth={1.5} />
-                  Elimina dati investimenti…
+                  Elimina dati investimenti
                 </button>
               </div>
             )}
@@ -855,7 +855,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 placeholder="Nome categoria"
                 value={newCatName}
                 onChange={(e) => setNewCatName(e.target.value)}
-                className="min-w-0 flex-1 px-3 py-1.5 text-xs"
+                className="min-h-11 min-w-0 flex-1 px-3 py-2 text-sm sm:min-h-9"
                 style={{
                   backgroundColor: 'var(--bg-surface)',
                   border: '1px solid var(--border-hairline)',
@@ -873,14 +873,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   aria-label="Scegli icona"
                   aria-haspopup="dialog"
                   aria-expanded={iconPickerOpen}
-                  className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-md hover:bg-[var(--bg-elevated)] sm:h-9 sm:w-9"
+                  className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-lg hover:bg-[var(--bg-elevated)] sm:h-9 sm:w-9"
                   style={{
                     backgroundColor: 'var(--bg-surface)',
                     border: `1px solid ${iconPickerOpen ? 'var(--accent-primary)' : 'var(--border-hairline)'}`,
                     color: 'var(--text-primary)',
                   }}
                 >
-                  <CategoryIcon name={newCatIcon} size={16} />
+                  <CategoryIcon name={newCatIcon} size={18} />
                 </button>
               </div>
 
@@ -890,11 +890,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 aria-label="Aggiungi categoria"
                 title="Aggiungi categoria"
                 disabled={!newCatName.trim()}
-                className="m3-pressable flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg disabled:cursor-not-allowed disabled:opacity-40"
+                className="m3-pressable flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-lg disabled:cursor-not-allowed disabled:opacity-40 sm:h-9 sm:w-9"
                 style={{ backgroundColor: 'var(--accent-fill)',
               color: 'var(--on-accent)' }}
               >
-                <Check size={16} strokeWidth={2} />
+                <Check size={18} strokeWidth={2} />
                 <span className="sr-only">Aggiungi</span>
               </button>
             </div>

@@ -441,6 +441,116 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   transform: scale(0.975);
 }
 
+/* FAB espandibile: morph squircle/tondo, icona a 45°, voci a cascata e backdrop */
+.fab-morph {
+  transition:
+    border-radius 260ms var(--ease-expressive),
+    background-color 180ms ease,
+    transform 140ms var(--ease-expressive);
+}
+
+.fab-icon {
+  transition: transform 280ms var(--ease-expressive);
+}
+
+.fab-backdrop {
+  transition: opacity 190ms ease;
+}
+.fab-backdrop[data-open='true'] {
+  opacity: 1;
+  pointer-events: auto;
+}
+.fab-backdrop[data-open='false'] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.fab-menu {
+  transition:
+    opacity 180ms ease,
+    transform 240ms var(--ease-expressive);
+}
+.fab-menu[data-open='true'] {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+.fab-menu[data-open='false'] {
+  opacity: 0;
+  transform: translateY(10px) scale(0.96);
+  pointer-events: none;
+}
+
+.fab-item {
+  transition:
+    opacity 180ms ease,
+    transform 230ms var(--ease-expressive);
+  transition-delay: calc(var(--fab-index, 0) * 35ms);
+}
+.fab-menu[data-open='false'] .fab-item {
+  opacity: 0;
+  transform: translateY(10px) scale(0.92);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fab-morph,
+  .fab-icon,
+  .fab-backdrop,
+  .fab-menu,
+  .fab-item {
+    transition: none;
+  }
+  .fab-menu[data-open='false'] {
+    transform: none;
+  }
+  .fab-menu[data-open='false'] .fab-item {
+    transform: none;
+  }
+}
+
+/* Splash di avvio (boot) */
+.boot-splash-enter {
+  animation: pw-boot-in 220ms var(--ease-expressive) both;
+}
+
+@keyframes pw-boot-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.boot-progress-bar {
+  animation: pw-boot-progress 1.15s ease-in-out infinite;
+}
+
+@keyframes pw-boot-progress {
+  0% {
+    transform: translateX(-110%);
+  }
+  50% {
+    transform: translateX(55%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boot-splash-enter,
+  .boot-progress-bar {
+    animation: none;
+  }
+  .boot-progress-bar {
+    width: 100%;
+    opacity: 0.6;
+  }
+}
+
 /* Subtle custom scrollbars */
 ::-webkit-scrollbar {
   width: 6px;

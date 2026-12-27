@@ -174,6 +174,7 @@ import { VaultRecoveryScreen } from './components/VaultRecoveryScreen';
 import { BackupPasswordModal } from './components/BackupPasswordModal';
 import { ExportResultDialog, type ExportOutcome } from './components/ExportResultDialog';
 import { BRAND } from './config/brand';
+import { BootSplash } from './components/BootSplash';
 
 const SECONDARY_NAV: { id: AppView; label: string; icon: React.ReactNode }[] = (
   [
@@ -3226,11 +3227,7 @@ export function App() {
   }
 
   if (!dbReady) {
-    return (
-      <div className="flex min-h-full w-full items-center justify-center text-sm" style={{ backgroundColor: 'var(--bg-canvas)', color: 'var(--text-muted)' }}>
-        Apertura database locale...
-      </div>
-    );
+    return <BootSplash />;
   }
 
   return (
@@ -3811,59 +3808,74 @@ export function App() {
         </div>
       </div>
 
-      {/* Bottom-right Expandable FAB "+" */}
-      {fabOpen && (
-        <div className="fixed inset-0 z-30" style={{ backgroundColor: 'rgba(0, 0, 0, 0.28)' }} onClick={() => setFabOpen(false)} />
-      )}
+      {/* Bottom-right Expandable FAB "+" — morph fluido squircle ↔ tondo e icona a 45° */}
+      <div
+        aria-hidden="true"
+        data-open={fabOpen ? 'true' : 'false'}
+        className="fab-backdrop fixed inset-0 z-30"
+        style={{ backgroundColor: 'rgba(0, 0, 0, 0.28)' }}
+        onClick={() => setFabOpen(false)}
+      />
       <div className="fixed right-5 bottom-5 z-40 flex flex-col items-end gap-3 lg:right-6 lg:bottom-6 lg:gap-2">
-        {fabOpen && (
-          <div className="fade-in flex flex-col items-end gap-2.5 pb-1.5 lg:gap-1.5">
-            {(
-              [
-                { tab: 'transfer', label: 'Trasferisci', icon: <ArrowLeftRight size={20} strokeWidth={1.7} className="lg:h-[14px] lg:w-[14px]" />, color: 'var(--semantic-transfer)' },
-                { tab: 'income', label: 'Entrata', icon: <ArrowDownLeft size={20} strokeWidth={1.7} className="lg:h-[14px] lg:w-[14px]" />, color: 'var(--semantic-positive)' },
-                { tab: 'expense', label: 'Spesa', icon: <ArrowUpRight size={20} strokeWidth={1.7} className="lg:h-[14px] lg:w-[14px]" />, color: 'var(--semantic-negative)' },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.tab}
-                type="button"
-                onClick={() => {
-                  setFabOpen(false);
-                  setEditingTransaction(null);
-                  setQuickAddTab(opt.tab);
-                  setQuickAddOpen(true);
-                }}
-                className="m3-pressable flex min-h-[50px] cursor-pointer items-center gap-3 px-5 py-3 text-sm font-semibold shadow-lg lg:min-h-0 lg:gap-2.5 lg:px-3.5 lg:py-2 lg:text-xs lg:font-medium lg:shadow-none"
-                style={{
-                  backgroundColor: 'var(--bg-elevated)',
-                  border: '1px solid var(--border-strong)',
-                  borderRadius: 'var(--radius-pill)',
-                  color: 'var(--text-primary)',
-                }}
-              >
-                <span>{opt.label}</span>
-                <span style={{ color: opt.color }}>{opt.icon}</span>
-              </button>
-            ))}
-          </div>
-        )}
+        <div
+          data-fab-menu
+          data-open={fabOpen ? 'true' : 'false'}
+          aria-hidden={!fabOpen}
+          className="fab-menu flex flex-col items-end gap-2.5 pb-1.5 lg:gap-1.5"
+        >
+          {(
+            [
+              { tab: 'transfer', label: 'Trasferisci', icon: <ArrowLeftRight size={20} strokeWidth={1.7} className="lg:h-[14px] lg:w-[14px]" />, color: 'var(--semantic-transfer)' },
+              { tab: 'income', label: 'Entrata', icon: <ArrowDownLeft size={20} strokeWidth={1.7} className="lg:h-[14px] lg:w-[14px]" />, color: 'var(--semantic-positive)' },
+              { tab: 'expense', label: 'Spesa', icon: <ArrowUpRight size={20} strokeWidth={1.7} className="lg:h-[14px] lg:w-[14px]" />, color: 'var(--semantic-negative)' },
+            ] as const
+          ).map((opt, idx) => (
+            <button
+              key={opt.tab}
+              type="button"
+              tabIndex={fabOpen ? 0 : -1}
+              data-fab-item={opt.tab}
+              onClick={() => {
+                setFabOpen(false);
+                setEditingTransaction(null);
+                setQuickAddTab(opt.tab);
+                setQuickAddOpen(true);
+              }}
+              className="fab-item m3-pressable flex min-h-[50px] cursor-pointer items-center gap-3 px-5 py-3 text-sm font-semibold shadow-lg lg:min-h-0 lg:gap-2.5 lg:px-3.5 lg:py-2 lg:text-xs lg:font-medium lg:shadow-none"
+              style={{
+                backgroundColor: 'var(--bg-elevated)',
+                border: '1px solid var(--border-strong)',
+                borderRadius: 'var(--radius-pill)',
+                color: 'var(--text-primary)',
+                ['--fab-index' as string]: fabOpen ? idx : 2 - idx,
+              } as React.CSSProperties}
+            >
+              <span>{opt.label}</span>
+              <span style={{ color: opt.color }}>{opt.icon}</span>
+            </button>
+          ))}
+        </div>
 
         <button
           type="button"
+          data-fab-toggle
           onClick={() => setFabOpen((o) => !o)}
           aria-label={fabOpen ? 'Chiudi menu rapido' : 'Apri menu rapido'}
           aria-expanded={fabOpen}
-          className={`m3-pressable flex h-16 w-16 cursor-pointer items-center justify-center shadow-lg lg:h-14 lg:w-14 ${
-            fabOpen ? 'rounded-full' : 'rounded-[20px]'
-          }`}
-          style={{ backgroundColor: 'var(--fab-bg)', color: 'var(--fab-fg)', border: '1px solid rgba(255,255,255,0.14)' }}
+          className="fab-morph m3-pressable flex h-16 w-16 cursor-pointer items-center justify-center shadow-lg lg:h-14 lg:w-14"
+          style={{
+            backgroundColor: 'var(--fab-bg)',
+            color: 'var(--fab-fg)',
+            border: '1px solid rgba(255,255,255,0.14)',
+            borderRadius: fabOpen ? '9999px' : '20px',
+          }}
         >
-          {fabOpen ? (
-            <X size={26} strokeWidth={1.85} className="lg:h-[21px] lg:w-[21px]" />
-          ) : (
-            <Plus size={28} strokeWidth={2.1} className="lg:h-[22px] lg:w-[22px]" />
-          )}
+          <Plus
+            size={28}
+            strokeWidth={2.1}
+            className="fab-icon h-7 w-7 lg:h-[22px] lg:w-[22px]"
+            style={{ transform: fabOpen ? 'rotate(45deg)' : 'rotate(0deg)' }}
+          />
         </button>
       </div>
 
