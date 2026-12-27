@@ -1,4 +1,5 @@
 export type ThemeMode = 'dark' | 'light';
+export type PaletteId = 'slate' | 'berry' | 'indigo' | 'terracotta';
 export type TableDensity = 'comfortable' | 'compact';
 export type PeriodGrouping = 'none' | 'month' | 'day';
 export type DateFormatId =

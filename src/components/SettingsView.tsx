@@ -12,7 +12,16 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import type { Account, Category, DateFormatId, Payee, PeriodGrouping, TrashEntry } from '../types';
+import type {
+  Account,
+  Category,
+  DateFormatId,
+  PaletteId,
+  Payee,
+  PeriodGrouping,
+  ThemeMode,
+  TrashEntry,
+} from '../types';
 import { CATEGORY_ICON_KEYS, CategoryIcon } from './CategoryIcon';
 import { AccountSelect } from './CustomPickers';
 import { PickerSelect } from './PickerSelect';
@@ -29,6 +38,18 @@ import { ResetAppModal } from './ResetAppModal';
 import { UpdateSection } from './UpdateSection';
 
 type SettingsTab = 'general' | 'security' | 'categories' | 'payees' | 'database';
+
+const PALETTE_OPTIONS: ReadonlyArray<{
+  id: PaletteId;
+  label: string;
+  dark: string;
+  light: string;
+}> = [
+  { id: 'slate', label: 'Ardesia', dark: '#AEB9C8', light: '#3D4858' },
+  { id: 'berry', label: 'Ciclamino', dark: '#E58FCB', light: '#9A2F70' },
+  { id: 'indigo', label: 'Indaco', dark: '#9B8AFB', light: '#5B4BC4' },
+  { id: 'terracotta', label: 'Terracotta', dark: '#E09A6A', light: '#A85A2A' },
+];
 
 interface DbStats {
   accountsActive: number;
@@ -58,8 +79,9 @@ interface SettingsViewProps {
   payeeCategorySuggestionsEnabled: boolean;
   dateFormat: DateFormatId;
   showBankLogos: boolean;
-  palette?: 'slate' | 'sage' | 'indigo' | 'terracotta';
-  onChangePalette?: (palette: 'slate' | 'sage' | 'indigo' | 'terracotta') => void;
+  theme?: ThemeMode;
+  palette?: PaletteId;
+  onChangePalette?: (palette: PaletteId) => void;
   onToggleTransfersInRecent: () => void;
   onTogglePayeeCategorySuggestions: () => void;
   onChangeDateFormat: (format: DateFormatId) => void;
@@ -155,6 +177,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   payeeCategorySuggestionsEnabled,
   dateFormat,
   showBankLogos,
+  theme = 'dark',
   palette = 'slate',
   onChangePalette,
   onToggleTransfersInRecent,
@@ -650,16 +673,35 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   Scegli la tinta dell’app (compatibile con Scuro e Chiaro).
                 </div>
               </div>
-              <div className="flex items-center gap-2.5" role="radiogroup" aria-label="Palette colore">
-                {(
-                  [
-                    { id: 'slate', label: 'Ardesia', color: '#4B83E8' },
-                    { id: 'sage', label: 'Salvia', color: '#5BB98C' },
-                    { id: 'indigo', label: 'Indaco', color: '#9B8AFB' },
-                    { id: 'terracotta', label: 'Terracotta', color: '#E09A6A' },
-                  ] as const
-                ).map((opt) => {
+              <div
+                className="flex items-center gap-2.5"
+                role="radiogroup"
+                aria-label="Palette colore"
+                onKeyDown={(event) => {
+                  if (!onChangePalette) return;
+                  const currentIndex = PALETTE_OPTIONS.findIndex((opt) => opt.id === palette);
+                  let nextIndex = -1;
+                  if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+                    nextIndex = (currentIndex + 1) % PALETTE_OPTIONS.length;
+                  } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+                    nextIndex = (currentIndex - 1 + PALETTE_OPTIONS.length) % PALETTE_OPTIONS.length;
+                  } else if (event.key === 'Home') {
+                    nextIndex = 0;
+                  } else if (event.key === 'End') {
+                    nextIndex = PALETTE_OPTIONS.length - 1;
+                  }
+                  if (nextIndex < 0) return;
+                  event.preventDefault();
+                  const next = PALETTE_OPTIONS[nextIndex];
+                  onChangePalette(next.id);
+                  event.currentTarget
+                    .querySelector<HTMLButtonElement>(`[data-palette-option="${next.id}"]`)
+                    ?.focus();
+                }}
+              >
+                {PALETTE_OPTIONS.map((opt) => {
                   const active = palette === opt.id;
+                  const swatchColor = theme === 'light' ? opt.light : opt.dark;
                   return (
                     <button
                       key={opt.id}
@@ -668,17 +710,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       aria-checked={active}
                       aria-label={opt.label}
                       title={opt.label}
+                      tabIndex={active ? 0 : -1}
                       data-palette-option={opt.id}
                       onClick={() => onChangePalette(opt.id)}
                       className="m3-pressable flex h-10 w-10 cursor-pointer items-center justify-center rounded-full"
                       style={{
                         backgroundColor: active ? 'var(--bg-elevated)' : 'transparent',
-                        border: `2px solid ${active ? opt.color : 'var(--border-hairline)'}`,
+                        border: `2px solid ${active ? swatchColor : 'var(--border-hairline)'}`,
                       }}
                     >
                       <span
                         className="h-5 w-5 rounded-full"
-                        style={{ backgroundColor: opt.color }}
+                        style={{ backgroundColor: swatchColor }}
                       />
                     </button>
                   );

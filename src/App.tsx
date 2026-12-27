@@ -56,6 +56,7 @@ import type {
   InvestmentAsset,
   Payee,
   PeriodGrouping,
+  PaletteId,
   RecurringRule,
   ThemeMode,
   Timeframe,
@@ -77,6 +78,7 @@ import {
 } from './utils/format';
 import { newId } from './utils/ids';
 import { useTodayIso } from './hooks/useTodayIso';
+import { useModalA11y } from './hooks/useModalA11y';
 import { resolveBankLogoId } from './utils/bankLogos';
 import { BankLogo } from './components/BankLogo';
 import {
@@ -222,10 +224,12 @@ export function App() {
   const [backupImportBusy, setBackupImportBusy] = useState(false);
   const [isDemoMode, setIsDemoMode] = useState(true);
   const [theme, setTheme] = useState<ThemeMode>('dark');
-  const [palette, setPalette] = useState<'slate' | 'sage' | 'indigo' | 'terracotta'>(() => {
+  const [palette, setPalette] = useState<PaletteId>(() => {
     try {
       const saved = localStorage.getItem('pw_palette');
-      if (saved === 'sage' || saved === 'indigo' || saved === 'terracotta') return saved;
+      // Migrazione palette precedente: "sage" (verde) diventa "berry" (Ciclamino).
+      if (saved === 'sage') return 'berry';
+      if (saved === 'slate' || saved === 'berry' || saved === 'indigo' || saved === 'terracotta') return saved;
     } catch {
       // ignore storage errors
     }
@@ -248,6 +252,7 @@ export function App() {
   const [view, setView] = useState<AppView>('dashboard');
   const [budgetMonthKey, setBudgetMonthKey] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const mobileMenuRef = useModalA11y<HTMLElement>(mobileMenuOpen, () => setMobileMenuOpen(false));
   const [timeframe, setTimeframe] = useState<Timeframe>('1A');
   const [showInvestments, setShowInvestments] = useState<boolean>(true);
   const [privacyMode, setPrivacyMode] = useState<boolean>(false);
@@ -2875,15 +2880,21 @@ export function App() {
 
       {/* Mobile Left Drawer Sidebar */}
       {mobileMenuOpen && (
-        <div
-          className="fixed inset-0 z-50 flex lg:hidden"
-          style={{ backgroundColor: 'rgba(0, 0, 0, 0.5)' }}
-          onClick={() => setMobileMenuOpen(false)}
-        >
+        <div className="fixed inset-0 z-50 lg:hidden" role="presentation">
+          <div
+            className="absolute inset-0 touch-none"
+            style={{ backgroundColor: 'rgba(0, 0, 0, 0.5)' }}
+            aria-hidden="true"
+            onClick={() => setMobileMenuOpen(false)}
+          />
           <aside
-            className="hairline-r fade-in h-full w-[280px] overflow-y-auto"
+            ref={mobileMenuRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Menu di navigazione"
+            tabIndex={-1}
+            className="hairline-r fade-in relative z-10 h-full w-[280px] max-w-[82vw] overflow-y-auto overscroll-contain"
             style={{ backgroundColor: 'var(--bg-surface)' }}
-            onClick={(e) => e.stopPropagation()}
           >
             {renderSidebarContent()}
           </aside>
@@ -3355,6 +3366,7 @@ export function App() {
                   payeeCategorySuggestionsEnabled={payeeCategorySuggestionsEnabled}
                   dateFormat={dateFormat}
                   showBankLogos={showBankLogos}
+                  theme={theme}
                   palette={palette}
                   onChangePalette={setPalette}
                   onToggleTransfersInRecent={() => setShowTransfersInRecent((v) => !v)}

@@ -8,14 +8,15 @@
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { execSync } from 'node:child_process';
+import { execSync, spawnSync } from 'node:child_process';
 
 const ROOT = process.cwd();
 const GRADLE_FILE = path.join(ROOT, 'android', 'app', 'build.gradle');
 const APK_OUT = path.join(ROOT, 'android', 'app', 'build', 'outputs', 'apk', 'release', 'app-release.apk');
 const APK_DIR = path.join(ROOT, 'apk');
-const REPO = 't0rmaid/Sentinel-Wealth';
+const REPO = 't0rmaid/sentinel-wealth';
 
 const args = process.argv.slice(2);
 const dryRun = args.includes('--dry-run');
@@ -49,14 +50,9 @@ if (!fs.existsSync(APK_OUT)) {
   throw new Error(`APK release non trovato in ${APK_OUT}`);
 }
 
-fs.mkdirSync(APK_DIR, { recursive: true });
-const stableApk = path.join(APK_DIR, 'SentinelWealth-release.apk');
-const versionedApk = path.join(APK_DIR, `SentinelWealth-${versionName}-release.apk`);
-fs.copyFileSync(APK_OUT, stableApk);
-fs.copyFileSync(APK_OUT, versionedApk);
-
-const bytes = fs.readFileSync(stableApk);
+const bytes = fs.readFileSync(APK_OUT);
 const sha256 = crypto.createHash('sha256').update(bytes).digest('hex');
+const notesText = notes || `Release ${versionName}`;
 const manifest = {
   schemaVersion: 1,
   versionCode,
@@ -65,21 +61,50 @@ const manifest = {
   sha256,
   size: bytes.length,
   publishedAt: new Date().toISOString(),
-  notes: notes || `Release ${versionName}`,
+  notes: notesText,
 };
+
+if (dryRun) {
+  console.log(JSON.stringify(manifest, null, 2));
+  console.log('Dry-run completato: nessun artefatto locale modificato, nessuna release pubblicata su GitHub.');
+  process.exit(0);
+}
+
+fs.mkdirSync(APK_DIR, { recursive: true });
+const stableApk = path.join(APK_DIR, 'SentinelWealth-release.apk');
+const versionedApk = path.join(APK_DIR, `SentinelWealth-${versionName}-release.apk`);
+fs.copyFileSync(APK_OUT, stableApk);
+fs.copyFileSync(APK_OUT, versionedApk);
 
 const manifestPath = path.join(APK_DIR, 'update.json');
 fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
 console.log(`Manifest scritto in ${manifestPath}`);
 console.log(JSON.stringify(manifest, null, 2));
 
-if (dryRun) {
-  console.log('Dry-run completato: nessuna release pubblicata su GitHub.');
-  process.exit(0);
+// Le note vengono passate via file (niente shell/escaping) per supportare virgolette,
+// newline e caratteri speciali in modo affidabile anche su Windows.
+const notesFile = path.join(os.tmpdir(), `sentinel-wealth-release-${versionCode}.md`);
+fs.writeFileSync(notesFile, `${notesText}\n`, 'utf8');
+try {
+  const ghArgs = [
+    'release',
+    'create',
+    tag,
+    manifestPath,
+    stableApk,
+    versionedApk,
+    '--repo',
+    REPO,
+    '--title',
+    `Sentinel Wealth ${versionName}`,
+    '--notes-file',
+    notesFile,
+  ];
+  console.log(`> gh ${ghArgs.join(' ')}`);
+  const result = spawnSync('gh', ghArgs, { stdio: 'inherit', cwd: ROOT });
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new Error(`gh release create fallito (exit ${result.status})`);
+} finally {
+  fs.rmSync(notesFile, { force: true });
 }
-
-const escapedNotes = (notes || `Release ${versionName}`).replace(/"/g, '\\"');
-run(
-  `gh release create ${tag} "${manifestPath}" "${stableApk}" "${versionedApk}" --repo ${REPO} --title "Sentinel Wealth ${versionName}" --notes "${escapedNotes}"`
-);
 console.log(`Release ${tag} pubblicata su https://github.com/${REPO}/releases/tag/${tag}`);

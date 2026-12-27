@@ -46,10 +46,10 @@
   --text-secondary: #98A2B0;
   --text-muted: #8A94A3;
 
-  --accent-primary: #4B83E8;
-  --accent-fill: #3B6FD4; /* sfondi pieni con testo chiaro: 4.55:1 con #F8FAFC */
+  --accent-primary: #AEB9C8; /* Ardesia neutra: distinta dal blu semantico dei trasferimenti */
+  --accent-fill: #3E4A5A; /* sfondi pieni con testo chiaro: 8.61:1 con #F8FAFC */
   --on-accent: #F8FAFC;
-  --accent-soft: rgba(75, 131, 232, 0.12);
+  --accent-soft: rgba(174, 185, 200, 0.14);
 
   --semantic-positive: #38A879;
   --semantic-positive-fill: #1F7A54; /* CTA verdi: 5.06:1 con #F8FAFC */
@@ -66,14 +66,14 @@
   --semantic-transfer: #4B83E8;
   --semantic-transfer-soft: rgba(75, 131, 232, 0.12);
 
-  --chart-networth: #4B83E8;
-  --chart-networth-area-top: rgba(75, 131, 232, 0.10);
-  --chart-networth-area-bottom: rgba(75, 131, 232, 0.00);
+  --chart-networth: #AEB9C8;
+  --chart-networth-area-top: rgba(174, 185, 200, 0.10);
+  --chart-networth-area-bottom: rgba(174, 185, 200, 0.00);
   --chart-investments: #C29152;
   --chart-baseline: rgba(152, 162, 176, 0.42);
   --chart-grid: rgba(226, 232, 240, 0.05);
 
-  --fab-bg: #6B9BFF;
+  --fab-bg: #C3CEDC;
   --fab-fg: #0E1114;
 }
 
@@ -90,10 +90,10 @@
   --text-secondary: #5B6470;
   --text-muted: #5E6875;
 
-  --accent-primary: #2D62C4;
-  --accent-fill: #2D62C4; /* 5.49:1 con #F8FAFC */
+  --accent-primary: #3D4858;
+  --accent-fill: #3D4858; /* 8.86:1 con #F8FAFC */
   --on-accent: #F8FAFC;
-  --accent-soft: rgba(45, 98, 196, 0.10);
+  --accent-soft: rgba(61, 72, 88, 0.10);
 
   --semantic-positive: #1F7A54;
   --semantic-positive-fill: #1F7A54;
@@ -110,35 +110,37 @@
   --semantic-transfer: #2D62C4;
   --semantic-transfer-soft: rgba(45, 98, 196, 0.10);
 
-  --chart-networth: #2D62C4;
-  --chart-networth-area-top: rgba(45, 98, 196, 0.08);
-  --chart-networth-area-bottom: rgba(45, 98, 196, 0.00);
+  --chart-networth: #3D4858;
+  --chart-networth-area-top: rgba(61, 72, 88, 0.08);
+  --chart-networth-area-bottom: rgba(61, 72, 88, 0.00);
   --chart-investments: #A67332;
   --chart-baseline: rgba(91, 100, 112, 0.42);
   --chart-grid: rgba(23, 27, 33, 0.06);
 
-  --fab-bg: #2D62C4;
+  --fab-bg: #3D4858;
   --fab-fg: #F8FAFC;
 }
 
 /* ==========================================================================
    Material 3 Expressive Color Palettes (Dark & Light compatible)
-   Default = "slate" (Ardesia). Selected via document.documentElement.dataset.palette
+   Default = "slate" (Ardesia, neutra). Selected via document.documentElement.dataset.palette
+   I colori accento restano separati dai colori semantici (blu trasferimenti,
+   verde entrate, rosso uscite, ambra warning).
    ========================================================================== */
-[data-palette="sage"] {
-  --accent-primary: #5BB98C;
-  --accent-fill: #2B7A57;
-  --accent-soft: rgba(91, 185, 140, 0.14);
-  --chart-networth: #5BB98C;
-  --fab-bg: #6FD3A3;
-  --fab-fg: #0B1912;
+[data-palette="berry"] {
+  --accent-primary: #E58FCB;
+  --accent-fill: #9C3B78;
+  --accent-soft: rgba(229, 143, 203, 0.14);
+  --chart-networth: #E58FCB;
+  --fab-bg: #F0A8D8;
+  --fab-fg: #1F0B18;
 }
-[data-theme="light"][data-palette="sage"] {
-  --accent-primary: #1F7A54;
-  --accent-fill: #1F7A54;
-  --accent-soft: rgba(31, 122, 84, 0.10);
-  --chart-networth: #1F7A54;
-  --fab-bg: #1F7A54;
+[data-theme="light"][data-palette="berry"] {
+  --accent-primary: #9A2F70;
+  --accent-fill: #9A2F70;
+  --accent-soft: rgba(154, 47, 112, 0.10);
+  --chart-networth: #9A2F70;
+  --fab-bg: #9A2F70;
   --fab-fg: #F8FAFC;
 }
 
@@ -161,7 +163,7 @@
 
 [data-palette="terracotta"] {
   --accent-primary: #E09A6A;
-  --accent-fill: #B56031;
+  --accent-fill: #AA562A; /* 4.93:1 con #F8FAFC */
   --accent-soft: rgba(224, 154, 106, 0.14);
   --chart-networth: #E09A6A;
   --fab-bg: #EEAD7E;
