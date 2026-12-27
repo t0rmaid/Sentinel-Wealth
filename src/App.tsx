@@ -229,7 +229,16 @@ export function App() {
       const saved = localStorage.getItem('pw_palette');
       // Migrazione palette precedente: "sage" (verde) diventa "berry" (Ciclamino).
       if (saved === 'sage') return 'berry';
-      if (saved === 'slate' || saved === 'berry' || saved === 'indigo' || saved === 'terracotta') return saved;
+      if (
+        saved === 'slate' ||
+        saved === 'berry' ||
+        saved === 'indigo' ||
+        saved === 'terracotta' ||
+        saved === 'sand' ||
+        saved === 'malva'
+      ) {
+        return saved;
+      }
     } catch {
       // ignore storage errors
     }

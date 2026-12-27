@@ -49,6 +49,8 @@ const PALETTE_OPTIONS: ReadonlyArray<{
   { id: 'berry', label: 'Ciclamino', dark: '#E58FCB', light: '#9A2F70' },
   { id: 'indigo', label: 'Indaco', dark: '#9B8AFB', light: '#5B4BC4' },
   { id: 'terracotta', label: 'Terracotta', dark: '#E09A6A', light: '#A85A2A' },
+  { id: 'sand', label: 'Sabbia', dark: '#D8C5A6', light: '#745C40' },
+  { id: 'malva', label: 'Malva', dark: '#D0A5D6', light: '#7E4E86' },
 ];
 
 interface DbStats {
@@ -664,7 +666,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {/* Palette colore Material 3 Expressive */}
           {onChangePalette && (
-            <div className="hairline-t flex flex-wrap items-center justify-between gap-3 pt-5">
+            <div className="flex flex-col items-start gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
               <div className="min-w-0">
                 <div className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
                   Palette colore
@@ -674,7 +676,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
               </div>
               <div
-                className="flex items-center gap-2.5"
+                className="flex flex-wrap items-center gap-2 sm:gap-2.5"
                 role="radiogroup"
                 aria-label="Palette colore"
                 onKeyDown={(event) => {

@@ -211,6 +211,36 @@ export const UpdateSection: React.FC = () => {
         )}
       </div>
 
+      {hasUpdate && manifest && (
+        <div data-update-progress-slot aria-live="polite" className="flex h-10 items-center">
+          {busy && (
+            <div className="w-full space-y-1.5">
+              <div
+                className="flex items-center justify-between text-xs tabular-nums"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                <span>{dlStatus.state === 'verifying' ? 'Verifica SHA-256 e firma…' : 'Download…'}</span>
+                <span>{dlStatus.progress}%</span>
+              </div>
+              <div
+                role="progressbar"
+                aria-label={dlStatus.state === 'verifying' ? 'Verifica aggiornamento' : 'Download aggiornamento'}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(dlStatus.progress)}
+                className="h-2 w-full overflow-hidden rounded-full"
+                style={{ backgroundColor: 'var(--bg-elevated)' }}
+              >
+                <div
+                  className="h-full rounded-full transition-all duration-200"
+                  style={{ width: `${dlStatus.progress}%`, backgroundColor: 'var(--accent-primary)' }}
+                />
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
       {checkResult?.status === 'up_to_date' && (
         <div
           data-update-status="up_to_date"
@@ -268,21 +298,6 @@ export const UpdateSection: React.FC = () => {
               </div>
             );
           })()}
-
-          {busy && (
-            <div className="space-y-1.5 pt-0.5">
-              <div className="flex items-center justify-between text-xs tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-                <span>{dlStatus.state === 'verifying' ? 'Verifica SHA-256 e firma…' : 'Download…'}</span>
-                <span>{dlStatus.progress}%</span>
-              </div>
-              <div className="h-2 w-full overflow-hidden rounded-full" style={{ backgroundColor: 'var(--bg-elevated)' }}>
-                <div
-                  className="h-full rounded-full transition-all duration-200"
-                  style={{ width: `${dlStatus.progress}%`, backgroundColor: 'var(--accent-primary)' }}
-                />
-              </div>
-            </div>
-          )}
         </div>
       )}
 
