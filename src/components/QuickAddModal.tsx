@@ -575,6 +575,9 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
     <div
       className="fixed inset-0 z-50 flex flex-col justify-end p-0 sm:items-center sm:justify-center sm:p-4"
       style={{ backgroundColor: 'rgba(0, 0, 0, 0.55)' }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div
         ref={dialogRef}

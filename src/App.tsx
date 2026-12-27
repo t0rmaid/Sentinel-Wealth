@@ -1130,8 +1130,9 @@ export function App() {
   };
 
   const openBudgetAtMonth = (monthKey?: string) => {
-    if (monthKey) setBudgetMonthKey(monthKey);
+    // navigateTo('budget') azzera il mese: impostiamo quello scelto DOPO, così il dettaglio si apre subito.
     navigateTo('budget');
+    if (monthKey) setBudgetMonthKey(monthKey);
   };
 
   const openMonthMovements = (monthKey: string, kind: 'all' | TransactionKind) => {
@@ -3087,7 +3088,12 @@ export function App() {
                 <button
                   key={acc.id}
                   type="button"
-                  onClick={() => navigateTo(isCard ? 'cards' : 'accounts')}
+                  onClick={() => {
+                    // Apre direttamente la scheda del conto/carta selezionato, restando in Home.
+                    setEditingAccount(acc);
+                    setAccountModalMode(acc.type === 'card' ? 'card' : 'account');
+                    setAccountModalOpen(true);
+                  }}
                   className={`flex min-h-[52px] cursor-pointer items-center justify-between py-3 text-left transition-colors hover:bg-[var(--bg-surface)] md:block md:min-h-0 md:py-0 ${
                     idx > 0 ? 'hairline-t md:border-t-0' : ''
                   } ${!isRowStartDesktop ? 'lg:hairline-l lg:pl-5' : ''} md:pr-4`}

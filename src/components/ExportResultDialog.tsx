@@ -188,20 +188,6 @@ export const ExportResultDialog: React.FC<ExportResultDialogProps> = ({ outcome,
         <div
           className={`mt-5 grid gap-2 sm:flex sm:items-center sm:justify-end ${canShare ? 'grid-cols-2' : 'grid-cols-1'}`}
         >
-          <button
-            type="button"
-            data-export-close
-            onClick={requestClose}
-            disabled={sharing}
-            className="m3-pressable inline-flex min-h-11 cursor-pointer items-center justify-center rounded-xl px-4 py-2 text-xs font-semibold hover:bg-[var(--bg-elevated)] disabled:cursor-not-allowed disabled:opacity-50"
-            style={{
-              backgroundColor: 'var(--bg-elevated)',
-              color: 'var(--text-primary)',
-              border: '1px solid var(--border-hairline)',
-            }}
-          >
-            Chiudi
-          </button>
           {canShare && (
             <button
               type="button"
@@ -219,6 +205,20 @@ export const ExportResultDialog: React.FC<ExportResultDialogProps> = ({ outcome,
               {sharing ? 'Apertura…' : shareLabel}
             </button>
           )}
+          <button
+            type="button"
+            data-export-close
+            onClick={requestClose}
+            disabled={sharing}
+            className="m3-pressable inline-flex min-h-11 cursor-pointer items-center justify-center rounded-xl px-4 py-2 text-xs font-semibold hover:bg-[var(--bg-elevated)] disabled:cursor-not-allowed disabled:opacity-50"
+            style={{
+              backgroundColor: 'var(--bg-elevated)',
+              color: 'var(--text-primary)',
+              border: '1px solid var(--border-hairline)',
+            }}
+          >
+            Chiudi
+          </button>
         </div>
       </div>
     </div>

@@ -22,7 +22,8 @@ import type {
   ThemeMode,
   TrashEntry,
 } from '../types';
-import { CATEGORY_ICON_KEYS, CategoryIcon } from './CategoryIcon';
+import { CategoryIcon } from './CategoryIcon';
+import { CategoryIconPicker } from './CategoryIconPicker';
 import { AccountSelect } from './CustomPickers';
 import { PickerSelect } from './PickerSelect';
 import { PayeeModal } from './PayeeModal';
@@ -863,56 +864,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 }}
               />
 
-              <div className="relative shrink-0">
+              <div className="shrink-0">
                 <button
                   type="button"
-                  onClick={() => setIconPickerOpen((o) => !o)}
+                  data-open-icon-picker
+                  onClick={() => setIconPickerOpen(true)}
                   title="Scegli icona"
                   aria-label="Scegli icona"
-                  className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-md hover:bg-[var(--bg-elevated)]"
+                  aria-haspopup="dialog"
+                  aria-expanded={iconPickerOpen}
+                  className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-md hover:bg-[var(--bg-elevated)] sm:h-9 sm:w-9"
                   style={{
                     backgroundColor: 'var(--bg-surface)',
                     border: `1px solid ${iconPickerOpen ? 'var(--accent-primary)' : 'var(--border-hairline)'}`,
                     color: 'var(--text-primary)',
                   }}
                 >
-                  <CategoryIcon name={newCatIcon} size={15} />
+                  <CategoryIcon name={newCatIcon} size={16} />
                 </button>
-                {iconPickerOpen && (
-                  <>
-                    <div className="fixed inset-0 z-20" onClick={() => setIconPickerOpen(false)} />
-                    <div
-                      className="fade-in absolute top-10 right-0 z-30 grid w-[228px] grid-cols-5 gap-1.5 p-2.5"
-                      style={{
-                        backgroundColor: 'var(--bg-elevated)',
-                        border: '1px solid var(--border-strong)',
-                        borderRadius: 'var(--radius-md)',
-                      }}
-                    >
-                      {CATEGORY_ICON_KEYS.map((k) => {
-                        const active = newCatIcon === k;
-                        return (
-                          <button
-                            key={k}
-                            type="button"
-                            onClick={() => {
-                              setNewCatIcon(k);
-                              setIconPickerOpen(false);
-                            }}
-                            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-md"
-                            style={{
-                              backgroundColor: active ? 'var(--accent-soft)' : 'transparent',
-                              border: `1px solid ${active ? 'var(--accent-primary)' : 'transparent'}`,
-                              color: active ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                            }}
-                          >
-                            <CategoryIcon name={k} size={15} />
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </>
-                )}
               </div>
 
               <button
@@ -1422,6 +1391,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           )}
         </div>
       )}
+
+      <CategoryIconPicker
+        open={iconPickerOpen}
+        value={newCatIcon}
+        onSelect={(key) => {
+          setNewCatIcon(key);
+          setIconPickerOpen(false);
+        }}
+        onClose={() => setIconPickerOpen(false)}
+      />
 
       <ExportNameModal
         open={Boolean(exportNameKind)}

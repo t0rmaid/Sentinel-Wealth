@@ -84,10 +84,10 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({
       >
         <div className="mb-4 flex items-center justify-between">
           <div>
-            <h2 className="text-[15px] font-semibold tracking-tight" style={{ color: 'var(--text-primary)' }}>
+            <h2 className="text-[17px] font-semibold tracking-tight" style={{ color: 'var(--text-primary)' }}>
               Personalizza Home
             </h2>
-            <p className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+            <p className="mt-0.5 text-[13px]" style={{ color: 'var(--text-muted)' }}>
               Trascina le righe per riordinare sezioni e conti.
             </p>
           </div>
@@ -104,7 +104,7 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({
 
         {/* Draggable Sections */}
         <div className="space-y-1">
-          <div className="mb-1.5 text-[11px] font-medium uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+          <div className="mb-1.5 text-xs font-medium uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
             Sezioni visibili
           </div>
           {sections.map((sec) => {
@@ -130,7 +130,7 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({
                   setDraggingSection(null);
                   setDragOverSection(null);
                 }}
-                className="flex cursor-grab items-center justify-between gap-2 rounded-lg px-2 py-2 transition-colors active:cursor-grabbing"
+                className="flex min-h-11 cursor-grab items-center justify-between gap-2 rounded-lg px-2 py-2.5 transition-colors active:cursor-grabbing sm:min-h-0 sm:py-2"
                 style={{
                   backgroundColor: isOver ? 'var(--accent-soft)' : draggingSection === sec.id ? 'var(--bg-elevated)' : 'transparent',
                   borderBottom: '1px solid var(--border-hairline)',
@@ -138,13 +138,13 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({
                 }}
               >
                 <div className="flex min-w-0 items-center gap-2">
-                  <GripVertical size={14} strokeWidth={1.5} style={{ color: 'var(--text-muted)' }} />
-                  <label className="flex cursor-pointer items-center gap-2 text-sm">
+                  <GripVertical size={16} strokeWidth={1.5} style={{ color: 'var(--text-muted)' }} />
+                  <label className="flex cursor-pointer items-center gap-2 text-[16px]">
                     <input
                       type="checkbox"
                       checked={sec.enabled}
                       onChange={() => onToggleSection(sec.id)}
-                      className="h-3.5 w-3.5 accent-[var(--accent-primary)]"
+                      className="h-4 w-4 accent-[var(--accent-primary)]"
                     />
                     <span style={{ color: sec.enabled ? 'var(--text-primary)' : 'var(--text-muted)' }}>
                       {sec.label}
@@ -154,7 +154,7 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({
 
                 {sec.id === 'recentTx' && (
                   <div
-                    className="w-[104px] shrink-0"
+                    className="w-[116px] shrink-0"
                     onClick={(e) => e.stopPropagation()}
                     onDragStart={(e) => e.preventDefault()}
                   >
@@ -167,7 +167,7 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({
                         value: String(n),
                         label: `${n} righe`,
                       }))}
-                      triggerClassName="min-h-11 w-full px-2 py-1 text-xs font-medium tabular-nums sm:min-h-8"
+                      triggerClassName="min-h-11 w-full px-2.5 py-1.5 text-sm font-medium tabular-nums sm:min-h-8"
                       triggerStyle={{
                         backgroundColor: 'var(--bg-input)',
                         border: '1px solid var(--border-hairline)',
@@ -185,17 +185,17 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({
         {/* Draggable Pinned Accounts (unlimited) + compact searchable picker */}
         <div className="mt-5">
           <div className="mb-1.5 flex items-center justify-between">
-            <span className="text-[11px] font-medium uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+            <span className="text-xs font-medium uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
               Conti preferiti
             </span>
-            <span className="text-[11px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
+            <span className="text-xs tabular-nums" style={{ color: 'var(--text-muted)' }}>
               {pinnedAccounts.length} in Home
             </span>
           </div>
 
           <div className="space-y-0.5">
             {pinnedAccounts.length === 0 ? (
-              <div className="py-3 text-xs" style={{ color: 'var(--text-muted)' }}>
+              <div className="py-3 text-sm" style={{ color: 'var(--text-muted)' }}>
                 Nessun conto selezionato.
               </div>
             ) : (
@@ -222,7 +222,7 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({
                       setDraggingAccount(null);
                       setDragOverAccount(null);
                     }}
-                    className="flex cursor-grab items-center justify-between gap-2 rounded-lg px-2 py-2 text-sm active:cursor-grabbing"
+                    className="flex min-h-11 cursor-grab items-center justify-between gap-2 rounded-lg px-2 py-2.5 text-[16px] active:cursor-grabbing sm:min-h-0 sm:py-2"
                     style={{
                       backgroundColor: isOver ? 'var(--accent-soft)' : draggingAccount === acc.id ? 'var(--bg-elevated)' : 'transparent',
                       borderBottom: '1px solid var(--border-hairline)',
@@ -230,17 +230,17 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({
                     }}
                   >
                     <div className="flex min-w-0 items-center gap-2">
-                      <GripVertical size={14} strokeWidth={1.5} style={{ color: 'var(--text-muted)' }} />
+                      <GripVertical size={16} strokeWidth={1.5} style={{ color: 'var(--text-muted)' }} />
                       {(() => {
                         const logoId = showBankLogos ? resolveBankLogoId(acc.institution) : null;
                         return (
                           <span className="shrink-0" style={{ color: logoId ? 'var(--text-primary)' : 'var(--text-muted)' }}>
                             {logoId ? (
-                              <BankLogo id={logoId} size={14} labeled={false} />
+                              <BankLogo id={logoId} size={16} labeled={false} />
                             ) : acc.type === 'card' ? (
-                              <CreditCard size={13} strokeWidth={1.5} />
+                              <CreditCard size={15} strokeWidth={1.5} />
                             ) : (
-                              <Landmark size={13} strokeWidth={1.5} />
+                              <Landmark size={15} strokeWidth={1.5} />
                             )}
                           </span>
                         );
@@ -251,7 +251,7 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({
                       {acc.parentAccountId && (
                         <span
                           data-pocket-badge
-                          className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium"
+                          className="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium"
                           style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-primary)' }}
                         >
                           Pocket
@@ -261,11 +261,11 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({
                     <button
                       type="button"
                       onClick={() => onTogglePinAccount(acc.id)}
-                      className="cursor-pointer rounded p-1 hover:bg-[var(--bg-elevated)]"
+                      className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-lg hover:bg-[var(--bg-elevated)] sm:h-8 sm:w-8"
                       style={{ color: 'var(--text-muted)' }}
                       aria-label={`Rimuovi ${acc.name} dalla Home`}
                     >
-                      <X size={13} strokeWidth={1.5} />
+                      <X size={15} strokeWidth={1.5} />
                     </button>
                   </div>
                 );
@@ -278,13 +278,13 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({
             <button
               type="button"
               onClick={() => setPickerOpen((o) => !o)}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium hover:bg-[var(--bg-elevated)]"
+              className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium hover:bg-[var(--bg-elevated)] sm:min-h-0 sm:py-1.5"
               style={{
                 border: '1px solid var(--border-hairline)',
                 color: 'var(--accent-primary)',
               }}
             >
-              <Plus size={13} strokeWidth={2} />
+              <Plus size={15} strokeWidth={2} />
               Aggiungi conto
             </button>
 
@@ -299,7 +299,7 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({
               >
                 <div className="relative mb-1.5">
                   <Search
-                    size={13}
+                    size={15}
                     strokeWidth={1.5}
                     className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2"
                     style={{ color: 'var(--text-muted)' }}
@@ -310,7 +310,7 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({
                     placeholder="Cerca conto o banca..."
                     value={accountSearch}
                     onChange={(e) => setAccountSearch(e.target.value)}
-                    className="w-full py-1.5 pr-2.5 pl-8 text-xs"
+                    className="w-full py-2 pr-2.5 pl-8 text-sm"
                     style={{
                       backgroundColor: 'var(--bg-surface)',
                       border: '1px solid var(--border-hairline)',
@@ -319,9 +319,9 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({
                     }}
                   />
                 </div>
-                <div className="max-h-36 overflow-y-auto">
+                <div className="max-h-48 overflow-y-auto">
                   {unpinnedAccounts.length === 0 ? (
-                    <div className="px-2 py-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+                    <div className="px-2 py-2 text-sm" style={{ color: 'var(--text-muted)' }}>
                       Tutti i conti sono già in Home.
                     </div>
                   ) : (
@@ -333,7 +333,7 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({
                           onTogglePinAccount(acc.id);
                           setAccountSearch('');
                         }}
-                        className="flex w-full cursor-pointer items-center justify-between rounded px-2 py-1.5 text-left text-xs hover:bg-[var(--bg-elevated)]"
+                        className="flex min-h-11 w-full cursor-pointer items-center justify-between rounded px-2 py-2 text-left text-sm hover:bg-[var(--bg-elevated)] sm:min-h-0 sm:py-1.5"
                       >
                         <span className="flex min-w-0 items-center gap-2">
                           {(() => {
@@ -341,11 +341,11 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({
                             return (
                               <span className="shrink-0" style={{ color: logoId ? 'var(--text-primary)' : 'var(--text-muted)' }}>
                                 {logoId ? (
-                                  <BankLogo id={logoId} size={13} labeled={false} />
+                                  <BankLogo id={logoId} size={15} labeled={false} />
                                 ) : acc.type === 'card' ? (
-                                  <CreditCard size={12} strokeWidth={1.5} />
+                                  <CreditCard size={14} strokeWidth={1.5} />
                                 ) : (
-                                  <Landmark size={12} strokeWidth={1.5} />
+                                  <Landmark size={14} strokeWidth={1.5} />
                                 )}
                               </span>
                             );
@@ -356,7 +356,7 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({
                           {acc.parentAccountId && (
                             <span
                               data-pocket-badge
-                              className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium"
+                              className="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium"
                               style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-primary)' }}
                             >
                               Pocket
@@ -383,7 +383,7 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="cursor-pointer rounded-lg px-4 py-1.5 text-xs font-medium"
+            className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg px-5 py-2 text-sm font-medium sm:min-h-0 sm:py-1.5"
             style={{
               backgroundColor: 'var(--accent-fill)',
               color: 'var(--on-accent)',
