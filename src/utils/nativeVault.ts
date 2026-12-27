@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
+import { invoke, isTauri } from '@tauri-apps/api/core';
 
 /**
  * Convert Uint8Array to base64 safely in chunks so multi-MB `.vault` files
@@ -64,22 +65,78 @@ function getNativeBridge(): SentinelNativeBridge | undefined {
   return (window as unknown as { SentinelNative?: SentinelNativeBridge }).SentinelNative;
 }
 
+/** ADR-061: runtime desktop Tauri v2 (WebView2 su Windows). */
+export function isTauriRuntime(): boolean {
+  try {
+    return isTauri();
+  } catch {
+    return false;
+  }
+}
+
 export function isNativePlatform(): boolean {
-  return Capacitor.isNativePlatform();
+  return Capacitor.isNativePlatform() || isTauriRuntime();
+}
+
+function errorMessage(err: unknown): string {
+  if (typeof err === 'string') return err.trim();
+  if (err instanceof Error) return err.message.trim();
+  return '';
+}
+
+/** ADR-061: versione dell'app desktop letta da `Cargo.toml` (solo Tauri). */
+export async function getDesktopAppVersion(): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
+  try {
+    const version = await invoke<string>('app_version');
+    return typeof version === 'string' && version.trim() ? version.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+function normalizeListedFiles(
+  rawFiles: Array<{ name?: unknown; size?: unknown; mtime?: unknown }>
+): NativeListedFile[] {
+  const files: NativeListedFile[] = [];
+  for (const item of rawFiles) {
+    if (!item || typeof item.name !== 'string') continue;
+    const name = item.name.trim();
+    if (!name) continue;
+    files.push({
+      name,
+      size: typeof item.size === 'number' && Number.isFinite(item.size) ? item.size : undefined,
+      mtime: typeof item.mtime === 'number' && Number.isFinite(item.mtime) ? item.mtime : undefined,
+    });
+  }
+  return files;
 }
 
 /**
  * ADR-060: i backup automatici richiedono il bridge nativo completo (salvataggio,
- * elenco e cancellazione in `Documents/SentinelWealth/`). Su web/dev restano disattivati.
+ * elenco e cancellazione in `Documents/SentinelWealth/`): Android (Capacitor) o
+ * desktop (Tauri). Su web/dev restano disattivati.
  */
 export function isAutoBackupSupported(): boolean {
+  if (isTauriRuntime()) return true;
   if (!Capacitor.isNativePlatform()) return false;
   const bridge = getNativeBridge();
   return Boolean(bridge?.saveToDocuments && bridge?.listDocuments && bridge?.deleteDocument);
 }
 
-/** ADR-060: elenca i file presenti in `Documents/SentinelWealth/` (solo Android nativo). */
+/** ADR-060/061: elenca i file presenti in `Documents/SentinelWealth/` (Android o desktop Tauri). */
 export async function listVaultDocuments(): Promise<NativeListedFile[]> {
+  if (isTauriRuntime()) {
+    try {
+      const rawFiles = await invoke<Array<{ name?: unknown; size?: unknown; mtime?: unknown }>>(
+        'list_documents'
+      );
+      return normalizeListedFiles(Array.isArray(rawFiles) ? rawFiles : []);
+    } catch (err) {
+      const msg = errorMessage(err);
+      throw new Error(`Il sistema non ha letto la cartella Documenti${msg ? `: ${msg}` : '.'}`);
+    }
+  }
   if (!Capacitor.isNativePlatform()) return [];
   const bridge = getNativeBridge();
   if (!bridge?.listDocuments) {
@@ -103,22 +160,20 @@ export async function listVaultDocuments(): Promise<NativeListedFile[]> {
     throw new Error(parsed?.error || 'Impossibile leggere la cartella Documenti.');
   }
   const rawFiles = Array.isArray(parsed.files) ? parsed.files : [];
-  const files: NativeListedFile[] = [];
-  for (const item of rawFiles) {
-    if (!item || typeof item.name !== 'string') continue;
-    const name = item.name.trim();
-    if (!name) continue;
-    files.push({
-      name,
-      size: typeof item.size === 'number' && Number.isFinite(item.size) ? item.size : undefined,
-      mtime: typeof item.mtime === 'number' && Number.isFinite(item.mtime) ? item.mtime : undefined,
-    });
-  }
-  return files;
+  return normalizeListedFiles(rawFiles);
 }
 
-/** ADR-060: elimina un backup automatico da `Documents/SentinelWealth/` (solo Android nativo). */
+/** ADR-060/061: elimina un backup automatico da `Documents/SentinelWealth/` (Android o desktop). */
 export async function deleteVaultDocument(filename: string): Promise<void> {
+  if (isTauriRuntime()) {
+    try {
+      await invoke('delete_document', { filename });
+      return;
+    } catch (err) {
+      const msg = errorMessage(err);
+      throw new Error(msg || 'Eliminazione del file non riuscita.');
+    }
+  }
   if (!Capacitor.isNativePlatform()) {
     throw new Error('Eliminazione disponibile solo nell’app.');
   }
@@ -147,8 +202,7 @@ export async function deleteVaultDocument(filename: string): Promise<void> {
 
 /**
  * ADR-060: adattatore di archiviazione per i backup automatici.
- * Oggi è il bridge Android (`Documents/SentinelWealth/`); in futuro potrà essere
- * sostituito dall'adattatore Tauri senza toccare la logica di backup/rotazione.
+ * Android: bridge Capacitor (`MainActivity.java`); desktop: comandi Tauri (`src-tauri/src/lib.rs`).
  */
 export interface AutoBackupStorageAdapter {
   save(bytes: Uint8Array, filename: string, mimeType: string): Promise<SavedVaultFile>;
@@ -167,6 +221,8 @@ export function getAutoBackupStorageAdapter(): AutoBackupStorageAdapter | null {
 
 export interface SavedVaultFile {
   mode: 'native' | 'web';
+  /** Piattaforma nativa che ha salvato il file (Android o desktop Tauri). */
+  platform?: 'android' | 'desktop';
   /** Nome effettivo del file salvato (può essere deduplicato dal sistema). */
   filename: string;
   /** Cartella pubblica, es. `Documents/SentinelWealth` (solo nativo). */
@@ -177,12 +233,22 @@ export interface SavedVaultFile {
   uri?: string;
 }
 
+interface TauriSaveResponse {
+  displayName?: string;
+  relativePath?: string;
+  size?: number;
+  path?: string;
+  uri?: string;
+}
+
 /**
- * ADR-046 / ADR-048: salva un backup `.vault` / `.json`:
+ * ADR-046 / ADR-048 / ADR-061: salva un backup `.vault` / `.json`:
  * - Su Android nativo scrive in `Documents/SentinelWealth/<filename>` tramite il bridge
  *   nativo (`MediaStore` su Android 10+), così il file è visibile in File/Documenti e
  *   sincronizzabile da Synology Drive. Il vecchio `Filesystem.writeFile` con
  *   `Directory.Documents` falliva con scoped storage (targetSdk 37).
+ * - Su desktop Tauri v2 usa il comando Rust `save_to_documents` nella stessa cartella
+ *   `Documents/SentinelWealth/` (scrittura atomica e deduplicazione ` (N)`).
  * - Sul web avvia il download classico del browser.
  */
 export async function saveVaultFile(
@@ -190,6 +256,37 @@ export async function saveVaultFile(
   filename: string,
   mimeType = 'application/octet-stream'
 ): Promise<SavedVaultFile> {
+  if (isTauriRuntime()) {
+    let parsed: TauriSaveResponse | null = null;
+    try {
+      parsed = await invoke<TauriSaveResponse>('save_to_documents', {
+        filename,
+        base64Data: uint8ToBase64(bytes),
+        mimeType,
+      });
+    } catch (err) {
+      const msg = errorMessage(err);
+      throw new Error(
+        `Il sistema non ha completato il salvataggio${msg ? `: ${msg}` : '.'}`
+      );
+    }
+    if (!parsed) {
+      throw new Error('Risposta nativa non valida durante il salvataggio.');
+    }
+    const displayName = parsed.displayName?.trim() || filename;
+    const location = (parsed.relativePath || `Documents/${NATIVE_VAULT_FOLDER}`)
+      .replace(/\/+$/, '')
+      .replace(/\\/g, '/');
+    return {
+      mode: 'native',
+      platform: 'desktop',
+      filename: displayName,
+      location,
+      path: `${location}/${displayName}`,
+      sizeBytes: typeof parsed.size === 'number' && parsed.size > 0 ? parsed.size : bytes.byteLength,
+      uri: parsed.uri || undefined,
+    };
+  }
   if (Capacitor.isNativePlatform()) {
     const bridge = getNativeBridge();
     if (!bridge?.saveToDocuments) {
@@ -218,6 +315,7 @@ export async function saveVaultFile(
       .replace(/\\/g, '/');
     return {
       mode: 'native',
+      platform: 'android',
       filename: displayName,
       location,
       path: `${location}/${displayName}`,
@@ -246,6 +344,16 @@ export async function saveVaultFile(
  * inviarlo subito a Synology Drive, Files o altre app.
  */
 export async function shareVaultFile(bytes: Uint8Array, filename: string): Promise<void> {
+  // ADR-061: su desktop Tauri il pulsante del dialog apre la cartella Documenti/SentinelWealth.
+  if (isTauriRuntime()) {
+    try {
+      await invoke('open_documents_folder');
+    } catch (err) {
+      const msg = errorMessage(err);
+      throw new Error(msg || 'Impossibile aprire la cartella Documenti.');
+    }
+    return;
+  }
   if (!Capacitor.isNativePlatform()) return;
   const written = await Filesystem.writeFile({
     path: filename,

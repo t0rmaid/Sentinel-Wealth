@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Capability predefinita della finestra principale di Sentinel Wealth",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

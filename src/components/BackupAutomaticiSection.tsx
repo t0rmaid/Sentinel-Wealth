@@ -319,8 +319,8 @@ export const BackupAutomaticiSection: React.FC<BackupAutomaticiSectionProps> = (
                   Disponibile nell'app
                 </div>
                 <div style={{ color: 'var(--text-secondary)' }}>
-                  I backup automatici funzionano solo nell'app Android; sul web puoi usare Esporta
-                  DB.
+                  I backup automatici funzionano solo nell'app Android o desktop; sul web puoi usare
+                  Esporta DB.
                 </div>
               </div>
             </div>

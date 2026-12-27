@@ -138,7 +138,9 @@ import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import {
   getAutoBackupStorageAdapter,
+  getDesktopAppVersion,
   isAutoBackupSupported,
+  isTauriRuntime,
   saveVaultFile,
   shareVaultFile,
 } from './utils/nativeVault';
@@ -284,10 +286,25 @@ export function App() {
     }
   }, [palette]);
 
+  // ADR-061: versione dell'app desktop Tauri (comando Rust `app_version`).
+  const [desktopVersion, setDesktopVersion] = useState<string | null>(null);
+  useEffect(() => {
+    if (!isTauriRuntime()) return;
+    let active = true;
+    void getDesktopAppVersion().then((version) => {
+      if (active && version) setDesktopVersion(version);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
   const installedVersionLabel = useMemo(() => {
     const info = getInstalledAppVersion();
-    return info.versionCode > 0 ? `v${info.versionName}` : 'Web';
-  }, []);
+    if (info.versionCode > 0) return `v${info.versionName}`;
+    if (desktopVersion) return `Desktop v${desktopVersion}`;
+    if (isTauriRuntime()) return 'Desktop';
+    return 'Web';
+  }, [desktopVersion]);
   const [view, setView] = useState<AppView>('dashboard');
   const [budgetMonthKey, setBudgetMonthKey] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -2150,6 +2167,7 @@ export function App() {
           location: saved.location,
           sizeBytes: saved.sizeBytes,
           onShare: () => shareVaultFile(bytes, saved.filename),
+          shareLabel: saved.platform === 'desktop' ? 'Apri cartella' : undefined,
         });
       } else {
         setExportOutcome({
@@ -2173,7 +2191,7 @@ export function App() {
           description: message,
           filename: shareName,
           onShare: () => shareVaultFile(fallbackBytes, shareName),
-          shareLabel: 'Condividi invece',
+          shareLabel: isTauriRuntime() ? 'Apri cartella' : 'Condividi invece',
         });
       }
       return message;
@@ -2221,6 +2239,7 @@ export function App() {
           location: saved.location,
           sizeBytes: saved.sizeBytes,
           onShare: () => shareVaultFile(bytes, saved.filename),
+          shareLabel: saved.platform === 'desktop' ? 'Apri cartella' : undefined,
         });
       } else {
         setExportOutcome({
@@ -2322,6 +2341,7 @@ export function App() {
           location: saved.location,
           sizeBytes: saved.sizeBytes,
           onShare: () => shareVaultFile(bytes, saved.filename),
+          shareLabel: saved.platform === 'desktop' ? 'Apri cartella' : undefined,
         });
       } else {
         setExportOutcome({
