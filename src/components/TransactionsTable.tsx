@@ -176,7 +176,7 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
               tx.kind === 'income'
                 ? 'var(--semantic-positive)'
                 : tx.kind === 'transfer'
-                ? 'var(--accent-primary)'
+                ? 'var(--semantic-transfer)'
                 : 'var(--semantic-negative)';
 
             return (
@@ -214,7 +214,7 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
                       tx.kind === 'income'
                         ? 'var(--semantic-positive)'
                         : tx.kind === 'transfer'
-                        ? 'var(--accent-primary)'
+                        ? 'var(--semantic-transfer)'
                         : 'var(--text-secondary)',
                   }}
                 >

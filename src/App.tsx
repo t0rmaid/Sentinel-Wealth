@@ -494,6 +494,16 @@ export function App() {
       setEditingTransaction(null);
       setQuickAddTab(actionParam);
       setQuickAddOpen(true);
+      // ADR-057: Android WebView può ignorare l'autofocus al cold start; chiediamo l'IME nativo.
+      window.setTimeout(() => {
+        try {
+          const nativeBridge = (window as unknown as { SentinelNative?: { showKeyboard?: () => void } })
+            .SentinelNative;
+          nativeBridge?.showKeyboard?.();
+        } catch {
+          // Ignore bridge errors
+        }
+      }, 280);
     }
   };
 
@@ -545,6 +555,15 @@ export function App() {
       setEditingTransaction(null);
       setQuickAddTab(detail);
       setQuickAddOpen(true);
+      window.setTimeout(() => {
+        try {
+          const nativeBridge = (window as unknown as { SentinelNative?: { showKeyboard?: () => void } })
+            .SentinelNative;
+          nativeBridge?.showKeyboard?.();
+        } catch {
+          // Ignore bridge errors
+        }
+      }, 180);
     };
     window.addEventListener('sentinel-quick-action', onQuickAction);
     return () => window.removeEventListener('sentinel-quick-action', onQuickAction);
@@ -2444,7 +2463,7 @@ export function App() {
             Dashboard
           </button>
 
-          <div className="mt-4 space-y-1 lg:space-y-0.5">
+          <div className="mt-1.5 space-y-1 lg:mt-1 lg:space-y-0.5">
             {SECONDARY_NAV.filter((item) => investmentsEnabled || item.id !== 'investments').map((item) => {
               const active = view === item.id;
               return (
@@ -3421,7 +3440,7 @@ export function App() {
           <div className="fade-in flex flex-col items-end gap-2.5 pb-1.5 lg:gap-1.5">
             {(
               [
-                { tab: 'transfer', label: 'Trasferisci', icon: <ArrowLeftRight size={20} strokeWidth={1.7} className="lg:h-[14px] lg:w-[14px]" />, color: 'var(--accent-primary)' },
+                { tab: 'transfer', label: 'Trasferisci', icon: <ArrowLeftRight size={20} strokeWidth={1.7} className="lg:h-[14px] lg:w-[14px]" />, color: 'var(--semantic-transfer)' },
                 { tab: 'income', label: 'Entrata', icon: <ArrowDownLeft size={20} strokeWidth={1.7} className="lg:h-[14px] lg:w-[14px]" />, color: 'var(--semantic-positive)' },
                 { tab: 'expense', label: 'Spesa', icon: <ArrowUpRight size={20} strokeWidth={1.7} className="lg:h-[14px] lg:w-[14px]" />, color: 'var(--semantic-negative)' },
               ] as const

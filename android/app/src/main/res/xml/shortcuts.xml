@@ -3,7 +3,7 @@
     <shortcut
         android:shortcutId="new_expense"
         android:enabled="true"
-        android:icon="@drawable/widget_expense_icon"
+        android:icon="@drawable/widget_expense_burning"
         android:shortcutShortLabel="@string/shortcut_new_expense_short"
         android:shortcutLongLabel="@string/shortcut_new_expense_long">
         <intent

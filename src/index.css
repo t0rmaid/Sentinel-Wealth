@@ -63,6 +63,8 @@
   --semantic-neutral-soft: rgba(138, 149, 165, 0.12);
   --semantic-credit: #7A90B8;
   --semantic-credit-soft: rgba(122, 144, 184, 0.12);
+  --semantic-transfer: #4B83E8;
+  --semantic-transfer-soft: rgba(75, 131, 232, 0.12);
 
   --chart-networth: #4B83E8;
   --chart-networth-area-top: rgba(75, 131, 232, 0.10);
@@ -105,6 +107,8 @@
   --semantic-neutral-soft: rgba(107, 116, 128, 0.10);
   --semantic-credit: #4F6896;
   --semantic-credit-soft: rgba(79, 104, 150, 0.10);
+  --semantic-transfer: #2D62C4;
+  --semantic-transfer-soft: rgba(45, 98, 196, 0.10);
 
   --chart-networth: #2D62C4;
   --chart-networth-area-top: rgba(45, 98, 196, 0.08);

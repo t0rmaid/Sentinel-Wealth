@@ -2,10 +2,11 @@
  * ADR-053 — Aggiornamenti online via GitHub Releases (manifest statico, zero API rate limit).
  */
 
-export const UPDATE_REPO = 't0rmaid/Sentinel-Wealth';
+export const UPDATE_REPO = 't0rmaid/sentinel-wealth';
 export const UPDATE_MANIFEST_URL = `https://github.com/${UPDATE_REPO}/releases/latest/download/update.json`;
 export const UPDATE_RELEASES_PAGE_URL = `https://github.com/${UPDATE_REPO}/releases/latest`;
 export const ALLOWED_APK_PREFIX = `https://github.com/${UPDATE_REPO}/releases/`;
+const ALLOWED_APK_PREFIX_LOWER = ALLOWED_APK_PREFIX.toLowerCase();
 
 export interface UpdateManifest {
   schemaVersion: 1;
@@ -57,7 +58,7 @@ export function parseUpdateManifest(raw: unknown): UpdateManifest {
   }
   if (
     typeof obj.apkUrl !== 'string' ||
-    !obj.apkUrl.startsWith(ALLOWED_APK_PREFIX) ||
+    !obj.apkUrl.toLowerCase().startsWith(ALLOWED_APK_PREFIX_LOWER) ||
     !obj.apkUrl.endsWith('.apk')
   ) {
     throw new Error('URL APK non valido o non consentito.');

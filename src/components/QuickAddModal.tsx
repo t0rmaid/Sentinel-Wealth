@@ -144,8 +144,8 @@ const ENTRY_THEMES: Record<EntryTab, EntryTheme> = {
     Icon: ArrowDownLeft,
   },
   transfer: {
-    color: 'var(--accent-primary)',
-    soft: 'var(--accent-soft)',
+    color: 'var(--semantic-transfer)',
+    soft: 'var(--semantic-transfer-soft)',
     overline: 'Trasferimento',
     sign: '',
     Icon: ArrowLeftRight,

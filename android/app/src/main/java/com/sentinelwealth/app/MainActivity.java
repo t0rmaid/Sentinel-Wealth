@@ -3,7 +3,9 @@ package com.sentinelwealth.app;
 import android.Manifest;
 import android.content.ContentResolver;
 import android.content.ContentValues;
+import android.content.Context;
 import android.content.Intent;
+import android.view.inputmethod.InputMethodManager;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
@@ -56,8 +58,11 @@ public class MainActivity extends BridgeActivity {
     private static final String UPDATE_APK_NAME = "SentinelWealth-update.apk";
     private static final String EXPECTED_CERT_SHA256 =
             "147e6cea6012a5ff530d9667aca5981332ea8681b736329eae164aaf60ea720f";
-    private static final String ALLOWED_URL_PREFIX =
-            "https://github.com/t0rmaid/Sentinel-Wealth/releases/";
+    private static boolean isAllowedReleaseUrl(String url) {
+        if (url == null) return false;
+        final String lower = url.toLowerCase(Locale.ROOT);
+        return lower.startsWith("https://github.com/t0rmaid/sentinel-wealth/releases/");
+    }
 
     private View contentRoot;
     private volatile String updateState = "idle";
@@ -173,6 +178,25 @@ public class MainActivity extends BridgeActivity {
             return action == null ? "" : action;
         }
 
+        // ADR-057: apre la tastiera di sistema sull'input Importo quando lanciato dal widget.
+        @JavascriptInterface
+        public void showKeyboard() {
+            runOnUiThread(() -> {
+                try {
+                    final WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+                    if (webView == null) return;
+                    webView.requestFocus();
+                    final InputMethodManager imm =
+                            (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+                    if (imm != null) {
+                        imm.showSoftInput(webView, InputMethodManager.SHOW_IMPLICIT);
+                    }
+                } catch (Exception ignored) {
+                    // Fallback silenzioso
+                }
+            });
+        }
+
         @JavascriptInterface
         public String saveToDocuments(String filename, String base64, String mimeType) {
             final String safeName = sanitizeFilename(filename);
@@ -224,7 +248,7 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public String startUpdateCheck(final String url) {
-            if (url == null || !url.startsWith(ALLOWED_URL_PREFIX)) {
+            if (!isAllowedReleaseUrl(url)) {
                 return errorJson("URL aggiornamento non consentito.");
             }
             if ("checking".equals(checkState)) {
@@ -291,7 +315,7 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public String fetchUpdateManifest(String url) {
-            if (url == null || !url.startsWith(ALLOWED_URL_PREFIX)) {
+            if (!isAllowedReleaseUrl(url)) {
                 return errorJson("URL aggiornamento non consentito.");
             }
             HttpURLConnection conn = null;
@@ -332,7 +356,7 @@ public class MainActivity extends BridgeActivity {
                 final String expectedSha256,
                 final double expectedSizeDouble,
                 final int expectedVersionCode) {
-            if (apkUrl == null || !apkUrl.startsWith(ALLOWED_URL_PREFIX) || !apkUrl.endsWith(".apk")) {
+            if (!isAllowedReleaseUrl(apkUrl) || !apkUrl.endsWith(".apk")) {
                 return errorJson("URL APK non consentito.");
             }
             if ("downloading".equals(updateState) || "verifying".equals(updateState)) {

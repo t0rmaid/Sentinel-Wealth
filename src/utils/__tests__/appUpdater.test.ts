@@ -7,7 +7,7 @@ import {
 
 const VALID_SHA = 'f03deb1e98bb680aa0c6d2b29771c0108b800750226927f82c36476561cbdacd';
 const VALID_APK_URL =
-  'https://github.com/t0rmaid/Sentinel-Wealth/releases/latest/download/SentinelWealth-release.apk';
+  'https://github.com/t0rmaid/sentinel-wealth/releases/latest/download/SentinelWealth-release.apk';
 
 const validManifest = {
   schemaVersion: 1,
@@ -23,7 +23,7 @@ const validManifest = {
 describe('appUpdater (ADR-053)', () => {
   it('uses the static GitHub Releases latest manifest URL', () => {
     expect(UPDATE_MANIFEST_URL).toBe(
-      'https://github.com/t0rmaid/Sentinel-Wealth/releases/latest/download/update.json'
+      'https://github.com/t0rmaid/sentinel-wealth/releases/latest/download/update.json'
     );
   });
 
@@ -49,7 +49,7 @@ describe('appUpdater (ADR-053)', () => {
     expect(() =>
       parseUpdateManifest({
         ...validManifest,
-        apkUrl: 'https://github.com/t0rmaid/Sentinel-Wealth/releases/latest/download/update.json',
+        apkUrl: 'https://github.com/t0rmaid/sentinel-wealth/releases/latest/download/update.json',
       })
     ).toThrow();
   });
