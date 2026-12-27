@@ -2,6 +2,7 @@ package com.sentinelwealth.app;
 
 import android.Manifest;
 import android.content.ContentResolver;
+import android.content.ContentUris;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
@@ -42,10 +43,13 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 public class MainActivity extends BridgeActivity {
@@ -225,6 +229,158 @@ public class MainActivity extends BridgeActivity {
             } catch (Exception e) {
                 final String msg = e.getMessage();
                 return errorJson(msg != null && !msg.trim().isEmpty() ? msg : "Salvataggio non riuscito nella cartella Documenti.");
+            }
+        }
+
+        /**
+         * ADR-060: elenca i file in `Documents/SentinelWealth/` per la rotazione dei
+         * backup automatici. Ritorna `{ ok:true, files:[{ name, size, mtime }] }`.
+         * MediaStore (API 29+) non richiede permessi; su Android 8/9 serve WRITE_EXTERNAL_STORAGE.
+         */
+        @JavascriptInterface
+        public String listDocuments() {
+            try {
+                final JSONArray files = new JSONArray();
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    final ContentResolver resolver = getContentResolver();
+                    final String relativePath = Environment.DIRECTORY_DOCUMENTS + "/" + VAULT_FOLDER + "/";
+                    final String relativeNoSlash = Environment.DIRECTORY_DOCUMENTS + "/" + VAULT_FOLDER;
+                    final Uri collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+                    final String[] projection = new String[] {
+                            MediaStore.MediaColumns.DISPLAY_NAME,
+                            MediaStore.MediaColumns.SIZE,
+                            MediaStore.MediaColumns.DATE_MODIFIED,
+                    };
+                    final String selection = MediaStore.MediaColumns.RELATIVE_PATH + " = ? OR "
+                            + MediaStore.MediaColumns.RELATIVE_PATH + " = ?";
+                    try (Cursor cursor = resolver.query(
+                            collection,
+                            projection,
+                            selection,
+                            new String[] { relativePath, relativeNoSlash },
+                            null)) {
+                        if (cursor != null) {
+                            final int nameIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME);
+                            final int sizeIdx = cursor.getColumnIndex(MediaStore.MediaColumns.SIZE);
+                            final int mtimeIdx = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED);
+                            while (cursor.moveToNext()) {
+                                if (nameIdx < 0 || cursor.isNull(nameIdx)) continue;
+                                final String name = cursor.getString(nameIdx);
+                                if (name == null || name.trim().isEmpty()) continue;
+                                final JSONObject item = new JSONObject();
+                                item.put("name", name);
+                                if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) {
+                                    item.put("size", cursor.getLong(sizeIdx));
+                                }
+                                if (mtimeIdx >= 0 && !cursor.isNull(mtimeIdx)) {
+                                    item.put("mtime", cursor.getLong(mtimeIdx) * 1000L);
+                                }
+                                files.put(item);
+                            }
+                        }
+                    }
+                } else {
+                    if (checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                            != PackageManager.PERMISSION_GRANTED) {
+                        return errorJson("Consenti l'accesso ad Archiviazione per gestire i backup automatici.");
+                    }
+                    final File dir = new File(
+                            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS),
+                            VAULT_FOLDER);
+                    final File[] entries = dir.exists() ? dir.listFiles() : null;
+                    if (entries != null) {
+                        for (File entry : entries) {
+                            if (entry == null || !entry.isFile()) continue;
+                            final JSONObject item = new JSONObject();
+                            item.put("name", entry.getName());
+                            item.put("size", entry.length());
+                            item.put("mtime", entry.lastModified());
+                            files.put(item);
+                        }
+                    }
+                }
+                final JSONObject json = new JSONObject();
+                json.put("ok", true);
+                json.put("files", files);
+                return json.toString();
+            } catch (Exception e) {
+                final String msg = e.getMessage();
+                return errorJson(msg != null && !msg.trim().isEmpty()
+                        ? msg
+                        : "Impossibile leggere la cartella Documenti.");
+            }
+        }
+
+        /**
+         * ADR-060: elimina un backup automatico da `Documents/SentinelWealth/`.
+         * Per sicurezza il nome deve rispettare esattamente il formato dei backup
+         * automatici: i backup manuali e qualsiasi altro file non sono eliminabili da qui.
+         */
+        @JavascriptInterface
+        public String deleteDocument(String filename) {
+            final String name = filename == null ? "" : filename.trim();
+            if (!isAutoBackupFilename(name)) {
+                return errorJson("Eliminazione consentita solo per i backup automatici.");
+            }
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    final ContentResolver resolver = getContentResolver();
+                    final String relativePath = Environment.DIRECTORY_DOCUMENTS + "/" + VAULT_FOLDER + "/";
+                    final String relativeNoSlash = Environment.DIRECTORY_DOCUMENTS + "/" + VAULT_FOLDER;
+                    final Uri collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+                    final String selection = MediaStore.MediaColumns.DISPLAY_NAME + " = ? AND ("
+                            + MediaStore.MediaColumns.RELATIVE_PATH + " = ? OR "
+                            + MediaStore.MediaColumns.RELATIVE_PATH + " = ?)";
+                    final List<Uri> targets = new ArrayList<>();
+                    try (Cursor cursor = resolver.query(
+                            collection,
+                            new String[] { MediaStore.MediaColumns._ID },
+                            selection,
+                            new String[] { name, relativePath, relativeNoSlash },
+                            null)) {
+                        if (cursor != null) {
+                            final int idIdx = cursor.getColumnIndex(MediaStore.MediaColumns._ID);
+                            while (cursor.moveToNext()) {
+                                if (idIdx < 0 || cursor.isNull(idIdx)) continue;
+                                targets.add(ContentUris.withAppendedId(collection, cursor.getLong(idIdx)));
+                            }
+                        }
+                    }
+                    int deleted = 0;
+                    for (Uri uri : targets) {
+                        deleted += resolver.delete(uri, null, null);
+                    }
+                    if (deleted <= 0) {
+                        return errorJson("File non trovato o già eliminato.");
+                    }
+                    return "{\"ok\":true}";
+                }
+                if (checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                        != PackageManager.PERMISSION_GRANTED) {
+                    return errorJson("Consenti l'accesso ad Archiviazione per gestire i backup automatici.");
+                }
+                final File dir = new File(
+                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS),
+                        VAULT_FOLDER);
+                final File target = new File(dir, name);
+                if (!target.exists() || !target.isFile()) {
+                    return errorJson("File non trovato o già eliminato.");
+                }
+                final File canonicalDir = dir.getCanonicalFile();
+                final File canonicalTarget = target.getCanonicalFile();
+                if (canonicalTarget.getParentFile() == null
+                        || !canonicalTarget.getParentFile().equals(canonicalDir)) {
+                    return errorJson("Percorso non consentito.");
+                }
+                if (!canonicalTarget.delete()) {
+                    return errorJson("Impossibile eliminare il file.");
+                }
+                return "{\"ok\":true}";
+            } catch (Exception e) {
+                final String msg = e.getMessage();
+                return errorJson(msg != null && !msg.trim().isEmpty()
+                        ? msg
+                        : "Impossibile eliminare il file.");
             }
         }
 
@@ -731,6 +887,12 @@ public class MainActivity extends BridgeActivity {
                 outFile.getName(),
                 Environment.DIRECTORY_DOCUMENTS + "/" + VAULT_FOLDER + "/",
                 outFile.length());
+    }
+
+    private static boolean isAutoBackupFilename(String name) {
+        if (name == null) return false;
+        return name.matches("^sentinel-wealth-auto-\\d{4}-\\d{2}-\\d{2}_\\d{6}( \\(\\d+\\))?\\.vault$")
+                || name.matches("^sentinel-investimenti-auto-\\d{4}-\\d{2}-\\d{2}_\\d{6}( \\(\\d+\\))?\\.json$");
     }
 
     private static String sanitizeFilename(String filename) {

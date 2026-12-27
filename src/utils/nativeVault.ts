@@ -27,6 +27,25 @@ interface NativeSaveResponse {
   error?: string;
 }
 
+interface NativeListResponse {
+  ok?: boolean;
+  files?: Array<{ name?: unknown; size?: unknown; mtime?: unknown }>;
+  error?: string;
+}
+
+interface NativeDeleteResponse {
+  ok?: boolean;
+  error?: string;
+}
+
+/** ADR-060: voce della cartella `Documents/SentinelWealth/` restituita dal bridge nativo. */
+export interface NativeListedFile {
+  name: string;
+  size?: number;
+  /** Ultima modifica in millisecondi epoch (se disponibile). */
+  mtime?: number;
+}
+
 interface SentinelNativeBridge {
   setTheme?: (darkTheme: boolean) => void;
   /**
@@ -34,6 +53,10 @@ interface SentinelNativeBridge {
    * tramite MediaStore (Android 10+) e ritorna una stringa JSON con l'esito.
    */
   saveToDocuments?: (filename: string, base64: string, mimeType: string) => string;
+  /** ADR-060: elenca i file in `Documents/SentinelWealth/` (stringa JSON). */
+  listDocuments?: () => string;
+  /** ADR-060: elimina un backup automatico in `Documents/SentinelWealth/` (stringa JSON). */
+  deleteDocument?: (filename: string) => string;
 }
 
 function getNativeBridge(): SentinelNativeBridge | undefined {
@@ -43,6 +66,103 @@ function getNativeBridge(): SentinelNativeBridge | undefined {
 
 export function isNativePlatform(): boolean {
   return Capacitor.isNativePlatform();
+}
+
+/**
+ * ADR-060: i backup automatici richiedono il bridge nativo completo (salvataggio,
+ * elenco e cancellazione in `Documents/SentinelWealth/`). Su web/dev restano disattivati.
+ */
+export function isAutoBackupSupported(): boolean {
+  if (!Capacitor.isNativePlatform()) return false;
+  const bridge = getNativeBridge();
+  return Boolean(bridge?.saveToDocuments && bridge?.listDocuments && bridge?.deleteDocument);
+}
+
+/** ADR-060: elenca i file presenti in `Documents/SentinelWealth/` (solo Android nativo). */
+export async function listVaultDocuments(): Promise<NativeListedFile[]> {
+  if (!Capacitor.isNativePlatform()) return [];
+  const bridge = getNativeBridge();
+  if (!bridge?.listDocuments) {
+    throw new Error('Elenco dei backup non disponibile in questa build dell’app.');
+  }
+  let raw: string;
+  try {
+    raw = bridge.listDocuments();
+  } catch (err) {
+    throw new Error(
+      `Il sistema non ha letto la cartella Documenti${err instanceof Error && err.message ? `: ${err.message}` : '.'}`
+    );
+  }
+  let parsed: NativeListResponse | null = null;
+  try {
+    parsed = JSON.parse(raw) as NativeListResponse;
+  } catch {
+    throw new Error('Risposta nativa non valida durante la lettura dei backup.');
+  }
+  if (!parsed?.ok) {
+    throw new Error(parsed?.error || 'Impossibile leggere la cartella Documenti.');
+  }
+  const rawFiles = Array.isArray(parsed.files) ? parsed.files : [];
+  const files: NativeListedFile[] = [];
+  for (const item of rawFiles) {
+    if (!item || typeof item.name !== 'string') continue;
+    const name = item.name.trim();
+    if (!name) continue;
+    files.push({
+      name,
+      size: typeof item.size === 'number' && Number.isFinite(item.size) ? item.size : undefined,
+      mtime: typeof item.mtime === 'number' && Number.isFinite(item.mtime) ? item.mtime : undefined,
+    });
+  }
+  return files;
+}
+
+/** ADR-060: elimina un backup automatico da `Documents/SentinelWealth/` (solo Android nativo). */
+export async function deleteVaultDocument(filename: string): Promise<void> {
+  if (!Capacitor.isNativePlatform()) {
+    throw new Error('Eliminazione disponibile solo nell’app.');
+  }
+  const bridge = getNativeBridge();
+  if (!bridge?.deleteDocument) {
+    throw new Error('Eliminazione dei backup non disponibile in questa build dell’app.');
+  }
+  let raw: string;
+  try {
+    raw = bridge.deleteDocument(filename);
+  } catch (err) {
+    throw new Error(
+      `Il sistema non ha eliminato il file${err instanceof Error && err.message ? `: ${err.message}` : '.'}`
+    );
+  }
+  let parsed: NativeDeleteResponse | null = null;
+  try {
+    parsed = JSON.parse(raw) as NativeDeleteResponse;
+  } catch {
+    throw new Error('Risposta nativa non valida durante l’eliminazione.');
+  }
+  if (!parsed?.ok) {
+    throw new Error(parsed?.error || 'Eliminazione del file non riuscita.');
+  }
+}
+
+/**
+ * ADR-060: adattatore di archiviazione per i backup automatici.
+ * Oggi è il bridge Android (`Documents/SentinelWealth/`); in futuro potrà essere
+ * sostituito dall'adattatore Tauri senza toccare la logica di backup/rotazione.
+ */
+export interface AutoBackupStorageAdapter {
+  save(bytes: Uint8Array, filename: string, mimeType: string): Promise<SavedVaultFile>;
+  list(): Promise<NativeListedFile[]>;
+  remove(filename: string): Promise<void>;
+}
+
+export function getAutoBackupStorageAdapter(): AutoBackupStorageAdapter | null {
+  if (!isAutoBackupSupported()) return null;
+  return {
+    save: (bytes, filename, mimeType) => saveVaultFile(bytes, filename, mimeType),
+    list: () => listVaultDocuments(),
+    remove: (filename) => deleteVaultDocument(filename),
+  };
 }
 
 export interface SavedVaultFile {

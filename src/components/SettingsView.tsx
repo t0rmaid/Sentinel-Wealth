@@ -36,6 +36,10 @@ import { TrashSection } from './TrashSection';
 import { VaultSecuritySection } from './VaultSecuritySection';
 import { ResetAppModal } from './ResetAppModal';
 import { UpdateSection } from './UpdateSection';
+import { BackupAutomaticiSection } from './BackupAutomaticiSection';
+import { ExportNameModal } from './ExportNameModal';
+import type { AutoBackupMeta, AutoBackupSettings } from '../utils/autoBackup';
+import type { BackupKind } from '../utils/backupNaming';
 
 type SettingsTab = 'general' | 'security' | 'categories' | 'payees' | 'database';
 
@@ -99,13 +103,20 @@ interface SettingsViewProps {
   onRestoreTrash: (entryId: string) => void;
   onPurgeTrashEntry: (entryId: string) => void;
   onEmptyTrash: () => void;
-  onExportBackup: () => void | Promise<void>;
+  onExportBackup: (customName?: string) => void | Promise<void>;
   onImportSentinelBackup: (bytes: Uint8Array) => void;
   onCommitFastBudgetImport: (result: FastBudgetImportResult) => void;
   onResetDemoData: () => void;
   onWipeAllData: () => void;
-  onExportInvestmentsBackup: () => void | Promise<void>;
+  onExportInvestmentsBackup: (customName?: string) => void | Promise<void>;
   onResetInvestments: () => void;
+  /** ADR-060: backup automatici giornalieri. */
+  autoBackupAvailable: boolean;
+  autoBackupSettings: AutoBackupSettings;
+  autoBackupMeta: AutoBackupMeta;
+  autoBackupBusy: boolean;
+  onChangeAutoBackupSettings: (patch: Partial<AutoBackupSettings>) => void;
+  onRunAutoBackupNow: () => void;
   /** ADR-040: modulo Investimenti (default ON; OFF nasconde UI ma preserva i dati). */
   investmentsEnabled: boolean;
   onToggleInvestments: () => void;
@@ -204,6 +215,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onWipeAllData,
   onExportInvestmentsBackup,
   onResetInvestments,
+  autoBackupAvailable,
+  autoBackupSettings,
+  autoBackupMeta,
+  autoBackupBusy,
+  onChangeAutoBackupSettings,
+  onRunAutoBackupNow,
   investmentsEnabled,
   onToggleInvestments,
   eulerpoolApiKey,
@@ -254,28 +271,40 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [exportInvestmentsBusy, setExportInvestmentsBusy] = useState(false);
   const exportBackupBusyRef = useRef(false);
   const exportInvestmentsBusyRef = useRef(false);
+  // ADR-060: modale nome file facoltativo per gli export manuali.
+  const [exportNameKind, setExportNameKind] = useState<BackupKind | null>(null);
 
-  const handleExportBackupClick = async () => {
+  const handleExportBackupClick = async (customName?: string) => {
     if (exportBackupBusyRef.current) return;
     exportBackupBusyRef.current = true;
     setExportBackupBusy(true);
     try {
-      await onExportBackup();
+      await onExportBackup(customName);
     } finally {
       exportBackupBusyRef.current = false;
       setExportBackupBusy(false);
     }
   };
 
-  const handleExportInvestmentsClick = async () => {
+  const handleExportInvestmentsClick = async (customName?: string) => {
     if (exportInvestmentsBusyRef.current) return;
     exportInvestmentsBusyRef.current = true;
     setExportInvestmentsBusy(true);
     try {
-      await onExportInvestmentsBackup();
+      await onExportInvestmentsBackup(customName);
     } finally {
       exportInvestmentsBusyRef.current = false;
       setExportInvestmentsBusy(false);
+    }
+  };
+
+  const handleConfirmExportName = (customName: string) => {
+    const kind = exportNameKind;
+    setExportNameKind(null);
+    if (kind === 'vault') {
+      void handleExportBackupClick(customName);
+    } else if (kind === 'investments') {
+      void handleExportInvestmentsClick(customName);
     }
   };
 
@@ -1008,6 +1037,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             onEmpty={onEmptyTrash}
           />
 
+          {/* ADR-060: backup automatici giornalieri (sopra i backup manuali) */}
+          <BackupAutomaticiSection
+            available={autoBackupAvailable}
+            isDemoMode={isDemoMode}
+            investmentsEnabled={investmentsEnabled}
+            settings={autoBackupSettings}
+            meta={autoBackupMeta}
+            busy={autoBackupBusy}
+            onChangeSettings={onChangeAutoBackupSettings}
+            onRunNow={onRunAutoBackupNow}
+          />
+
           {/* SECTION A: Main Cashflow & Accounts DB */}
           <section className="hairline-b space-y-5 pb-8">
             <div className="flex items-center justify-between gap-2">
@@ -1102,7 +1143,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <button
                 type="button"
                 data-export-db
-                onClick={() => void handleExportBackupClick()}
+                onClick={() => setExportNameKind('vault')}
                 disabled={exportBackupBusy}
                 aria-busy={exportBackupBusy || undefined}
                 title="Esporta backup cifrato .vault"
@@ -1354,7 +1395,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <button
                 type="button"
                 data-export-investments
-                onClick={() => void handleExportInvestmentsClick()}
+                onClick={() => setExportNameKind('investments')}
                 disabled={exportInvestmentsBusy}
                 aria-busy={exportInvestmentsBusy || undefined}
                 className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium hover:bg-[var(--bg-elevated)] disabled:cursor-wait disabled:opacity-60 sm:min-h-9"
@@ -1381,6 +1422,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           )}
         </div>
       )}
+
+      <ExportNameModal
+        open={Boolean(exportNameKind)}
+        kind={exportNameKind ?? 'vault'}
+        onClose={() => setExportNameKind(null)}
+        onConfirm={handleConfirmExportName}
+      />
 
       <PayeeModal
         open={Boolean(managedPayee)}

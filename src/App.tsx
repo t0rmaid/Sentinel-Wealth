@@ -93,6 +93,22 @@ import { getPocketDescendantIds } from './utils/accounts';
 import { computeAccountBalances } from './utils/balances';
 import { getAutoLockTimeoutMs, isAutoLockElapsed, normalizeAutoLockMinutes } from './utils/autoLock';
 import {
+  getLocalDayKey,
+  isAutoBackupDue,
+  loadAutoBackupMeta,
+  loadAutoBackupSettings,
+  normalizeAutoBackupSettings,
+  saveAutoBackupMeta,
+  saveAutoBackupSettings,
+  selectAutoBackupsToPrune,
+  type AutoBackupMeta,
+  type AutoBackupSettings,
+} from './utils/autoBackup';
+import {
+  buildBackupFilename,
+  resolveManualExportFilename,
+} from './utils/backupNaming';
+import {
   buildInvestmentsCarryForward,
   getInvestmentsFreshness,
   isValidIsin,
@@ -120,7 +136,12 @@ import {
 } from './db/database';
 import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
-import { saveVaultFile, shareVaultFile } from './utils/nativeVault';
+import {
+  getAutoBackupStorageAdapter,
+  isAutoBackupSupported,
+  saveVaultFile,
+  shareVaultFile,
+} from './utils/nativeVault';
 import type { FastBudgetImportResult } from './db/fastBudgetImporter';
 import { filterHistoryByTimeframe, WealthChart } from './components/WealthChart';
 import { MonthCompareStrip } from './components/MonthCompareStrip';
@@ -222,6 +243,15 @@ export function App() {
   const [backupImportRequest, setBackupImportRequest] = useState<Uint8Array | null>(null);
   const [backupImportError, setBackupImportError] = useState<string | null>(null);
   const [backupImportBusy, setBackupImportBusy] = useState(false);
+  // ADR-060: backup automatici giornalieri (impostazioni in localStorage, bridge nativo).
+  const [autoBackupSettings, setAutoBackupSettings] = useState<AutoBackupSettings>(() =>
+    loadAutoBackupSettings()
+  );
+  const [autoBackupMeta, setAutoBackupMeta] = useState<AutoBackupMeta>(() => loadAutoBackupMeta());
+  const [autoBackupBusy, setAutoBackupBusy] = useState(false);
+  const autoBackupAvailable = useMemo(() => isAutoBackupSupported(), []);
+  const [currentDayKey, setCurrentDayKey] = useState<string>(() => getLocalDayKey());
+  const [autoBackupResumeTick, setAutoBackupResumeTick] = useState(0);
   const [isDemoMode, setIsDemoMode] = useState(true);
   const [theme, setTheme] = useState<ThemeMode>('dark');
   const [palette, setPalette] = useState<PaletteId>(() => {
@@ -392,6 +422,32 @@ export function App() {
   const eulerpoolApiKeyRef = useRef(eulerpoolApiKey);
   eulerpoolApiKeyRef.current = eulerpoolApiKey;
   const priceSyncingRef = useRef(false);
+  // ADR-060: refs e coda serializzata per backup automatici/pulizia senza race.
+  const autoBackupSettingsRef = useRef(autoBackupSettings);
+  autoBackupSettingsRef.current = autoBackupSettings;
+  const autoBackupMetaRef = useRef(autoBackupMeta);
+  autoBackupMetaRef.current = autoBackupMeta;
+  const autoBackupQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const autoBackupPendingCountRef = useRef(0);
+  const dbReadyRef = useRef(dbReady);
+  dbReadyRef.current = dbReady;
+  const vaultLockedRef = useRef(vaultLocked);
+  vaultLockedRef.current = vaultLocked;
+  const vaultCorruptRef = useRef(vaultCorrupt);
+  vaultCorruptRef.current = vaultCorrupt;
+  const isDemoModeRef = useRef(isDemoMode);
+  isDemoModeRef.current = isDemoMode;
+  const hasBackupableData =
+    accounts.length > 0 ||
+    payees.length > 0 ||
+    transactions.length > 0 ||
+    debtsCredits.length > 0 ||
+    recurringRules.length > 0 ||
+    brokers.length > 0 ||
+    assets.length > 0 ||
+    valuations.length > 0;
+  const hasBackupableDataRef = useRef(hasBackupableData);
+  hasBackupableDataRef.current = hasBackupableData;
   // ADR-043: stato decifrato in attesa dell'animazione di sblocco, guardia di blocco e auto-lock.
   const pendingUnlockStateRef = useRef<PersistedState | null>(null);
   const lockingRef = useRef(false);
@@ -1576,6 +1632,273 @@ export function App() {
     }
   };
 
+  // ---------------------------------------------------------------------------
+  // ADR-060: backup automatici giornalieri + rotazione (solo file `sentinel-…-auto-`).
+  // ---------------------------------------------------------------------------
+  const persistAutoBackupMetaState = (next: AutoBackupMeta) => {
+    autoBackupMetaRef.current = next;
+    setAutoBackupMeta(next);
+    saveAutoBackupMeta(next);
+  };
+
+  const persistAutoBackupSettingsState = (next: AutoBackupSettings) => {
+    const normalized = normalizeAutoBackupSettings(next);
+    autoBackupSettingsRef.current = normalized;
+    setAutoBackupSettings(normalized);
+    saveAutoBackupSettings(normalized);
+  };
+
+  const handleChangeAutoBackupSettings = (patch: Partial<AutoBackupSettings>) => {
+    persistAutoBackupSettingsState({ ...autoBackupSettingsRef.current, ...patch });
+  };
+
+  const enqueueAutoBackupTask = (task: () => Promise<void>): Promise<void> => {
+    autoBackupPendingCountRef.current += 1;
+    setAutoBackupBusy(true);
+    const run = autoBackupQueueRef.current.then(task, task);
+    autoBackupQueueRef.current = run
+      .catch(() => {})
+      .finally(() => {
+        autoBackupPendingCountRef.current = Math.max(0, autoBackupPendingCountRef.current - 1);
+        if (autoBackupPendingCountRef.current === 0) setAutoBackupBusy(false);
+      });
+    return run;
+  };
+
+  const pruneAutoBackupsWithAdapter = async (
+    settings: AutoBackupSettings,
+    adapter: NonNullable<ReturnType<typeof getAutoBackupStorageAdapter>>,
+    investmentsActive: boolean
+  ): Promise<string | null> => {
+    try {
+      const files = await adapter.list();
+      const investmentsOn = settings.includeInvestmentsJson && investmentsActive;
+      const toDelete = selectAutoBackupsToPrune(files, {
+        retention: settings.retention,
+        includeInvestmentsJson: investmentsOn,
+      });
+      let failures = 0;
+      for (const name of toDelete) {
+        try {
+          await adapter.remove(name);
+        } catch (err) {
+          failures += 1;
+          console.warn('Auto backup prune failed:', name, err);
+        }
+      }
+      return failures > 0
+        ? `Pulizia dei backup meno recenti non riuscita (${failures} file).`
+        : null;
+    } catch (err) {
+      console.warn('Auto backup list failed:', err);
+      return 'Impossibile leggere la cartella dei backup per la pulizia.';
+    }
+  };
+
+  const runRetentionPrune = async (settings: AutoBackupSettings) => {
+    const adapter = getAutoBackupStorageAdapter();
+    if (!adapter) return;
+    if (
+      !dbReadyRef.current ||
+      vaultLockedRef.current ||
+      vaultCorruptRef.current ||
+      isDemoModeRef.current
+    ) {
+      return;
+    }
+    const warning = await pruneAutoBackupsWithAdapter(settings, adapter, investmentsEnabledRef.current);
+    const current = autoBackupMetaRef.current;
+    if (warning) {
+      if (current.lastPruneWarning !== warning) {
+        persistAutoBackupMetaState({ ...current, lastPruneWarning: warning });
+      }
+    } else if (current.lastPruneWarning) {
+      persistAutoBackupMetaState({ ...current, lastPruneWarning: undefined });
+    }
+  };
+  const runRetentionPruneRef = useRef(runRetentionPrune);
+  runRetentionPruneRef.current = runRetentionPrune;
+
+  const performAutoBackup = async (trigger: 'auto' | 'manual') => {
+    const adapter = getAutoBackupStorageAdapter();
+    if (!adapter) return;
+    if (
+      !dbReadyRef.current ||
+      vaultLockedRef.current ||
+      vaultCorruptRef.current ||
+      isDemoModeRef.current
+    ) {
+      return;
+    }
+    const settings = autoBackupSettingsRef.current;
+    const now = new Date();
+    if (trigger === 'auto') {
+      if (!settings.enabled) return;
+      // ADR-060: niente backup di un caveau appena azzerato/vuoto durante il catch-up.
+      if (!hasBackupableDataRef.current) return;
+      if (!isAutoBackupDue(autoBackupMetaRef.current, now)) return;
+    }
+    const attemptIso = now.toISOString();
+    let nextMeta: AutoBackupMeta = {
+      ...autoBackupMetaRef.current,
+      lastAttemptAt: attemptIso,
+      lastError: undefined,
+      lastPruneWarning: undefined,
+      lastInvestmentsWarning: undefined,
+    };
+    try {
+      cancelPendingSave();
+      await persistState(buildPersistedState());
+      const bytes = await exportDatabaseBytes();
+      const vaultName = buildBackupFilename('vault', now, 'auto');
+      const savedVault = await adapter.save(bytes, vaultName, 'application/octet-stream');
+      nextMeta = {
+        ...nextMeta,
+        lastSuccessDate: getLocalDayKey(now),
+        lastSuccessAt: now.toISOString(),
+        lastVaultFilename: savedVault.filename,
+      };
+      // Salviamo subito il successo del caveau: un errore successivo (JSON investimenti
+      // o pulizia) non deve far ripetere il backup del giorno.
+      persistAutoBackupMetaState(nextMeta);
+
+      if (settings.includeInvestmentsJson && investmentsEnabledRef.current) {
+        try {
+          const payload = JSON.stringify(
+            {
+              version: 1,
+              exportedAt: now.toISOString(),
+              brokers: brokersRef.current,
+              assets: assetsRef.current,
+            },
+            null,
+            2
+          );
+          const invBytes = new TextEncoder().encode(payload);
+          const invName = buildBackupFilename('investments', now, 'auto');
+          const savedInv = await adapter.save(invBytes, invName, 'application/json');
+          nextMeta = { ...nextMeta, lastInvestmentsFilename: savedInv.filename };
+          persistAutoBackupMetaState(nextMeta);
+        } catch (err) {
+          console.error('Auto investments backup failed:', err);
+          const msg =
+            err instanceof Error && err.message ? err.message : 'esportazione non riuscita.';
+          nextMeta = {
+            ...nextMeta,
+            lastInvestmentsWarning: `Backup automatico investimenti non riuscito: ${msg}`,
+          };
+          persistAutoBackupMetaState(nextMeta);
+        }
+      }
+
+      const pruneWarning = await pruneAutoBackupsWithAdapter(
+        settings,
+        adapter,
+        investmentsEnabledRef.current
+      );
+      if (pruneWarning) {
+        nextMeta = { ...nextMeta, lastPruneWarning: pruneWarning };
+        persistAutoBackupMetaState(nextMeta);
+      }
+      if (trigger === 'manual') showToast('Backup creato');
+    } catch (err) {
+      console.error('Auto backup failed:', err);
+      const message =
+        err instanceof Error && err.message ? err.message : 'Backup automatico non riuscito.';
+      persistAutoBackupMetaState({ ...nextMeta, lastError: message });
+      if (trigger === 'manual') showToast('Backup non riuscito', undefined, 'error');
+    }
+  };
+  const performAutoBackupRef = useRef(performAutoBackup);
+  performAutoBackupRef.current = performAutoBackup;
+
+  const autoBackupAutoQueuedRef = useRef(false);
+  const handleRunAutoBackupNow = () => {
+    if (!autoBackupAvailable) return;
+    if (autoBackupPendingCountRef.current > 0) return;
+    void enqueueAutoBackupTask(() => performAutoBackupRef.current('manual'));
+  };
+
+  // ADR-060: rileva cambio giorno e rientro in app (visibilità/focus/resume nativo).
+  useEffect(() => {
+    const refreshDay = () => setCurrentDayKey(getLocalDayKey());
+    const onResume = () => {
+      refreshDay();
+      setAutoBackupResumeTick((t) => t + 1);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') onResume();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', onResume);
+    const intervalId = window.setInterval(refreshDay, 60_000);
+    let capDisposed = false;
+    let capHandle: { remove: () => Promise<void> | void } | null = null;
+    if (Capacitor.isNativePlatform()) {
+      const addResume = (
+        CapApp as unknown as {
+          addListener?: (
+            event: string,
+            cb: () => void
+          ) => Promise<{ remove: () => Promise<void> | void }>;
+        }
+      ).addListener;
+      if (typeof addResume === 'function') {
+        void Promise.resolve(addResume.call(CapApp, 'resume', onResume))
+          .then((handle) => {
+            if (capDisposed) void handle?.remove?.();
+            else capHandle = handle;
+          })
+          .catch(() => {});
+      }
+    }
+    return () => {
+      capDisposed = true;
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', onResume);
+      window.clearInterval(intervalId);
+      if (capHandle) void capHandle.remove();
+    };
+  }, []);
+
+  // Catch-up all'apertura/sblocco/cambio giorno/rientro: al massimo un backup automatico al giorno.
+  const autoBackupDue =
+    autoBackupAvailable &&
+    dbReady &&
+    !vaultLocked &&
+    !vaultCorrupt &&
+    !isDemoMode &&
+    autoBackupSettings.enabled &&
+    hasBackupableData &&
+    autoBackupMeta.lastSuccessDate !== currentDayKey;
+  useEffect(() => {
+    if (!autoBackupDue || autoBackupAutoQueuedRef.current) return;
+    autoBackupAutoQueuedRef.current = true;
+    void enqueueAutoBackupTask(async () => {
+      try {
+        await performAutoBackupRef.current('auto');
+      } finally {
+        autoBackupAutoQueuedRef.current = false;
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoBackupDue, autoBackupResumeTick, currentDayKey]);
+
+  // Pulizia immediata quando cambiano conservazione o export investimenti.
+  useEffect(() => {
+    if (!autoBackupAvailable || !dbReady || vaultLocked || vaultCorrupt || isDemoMode) return;
+    void enqueueAutoBackupTask(() => runRetentionPruneRef.current(autoBackupSettingsRef.current));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    autoBackupAvailable,
+    dbReady,
+    vaultLocked,
+    vaultCorrupt,
+    isDemoMode,
+    autoBackupSettings.retention,
+    autoBackupSettings.includeInvestmentsJson,
+  ]);
+
   const clearSensitiveDomainState = () => {
     setAccounts([]);
     setCategories([]);
@@ -1871,7 +2194,7 @@ export function App() {
     }
   };
 
-  const handleExportBackup = async () => {
+  const handleExportBackup = async (customName?: string) => {
     setExportOutcome(null);
     let shareBytes: Uint8Array | null = null;
     let shareName = '';
@@ -1881,9 +2204,11 @@ export function App() {
       const bytes = await exportDatabaseBytes();
       shareBytes = bytes;
       const now = new Date();
-      const pad = (n: number) => String(n).padStart(2, '0');
-      const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
-      const filename = `sentinel-wealth-${stamp}.vault`;
+      // ADR-060: nome personalizzato facoltativo; vuoto → nome automatico con data/ora locale.
+      const resolvedName = resolveManualExportFilename(customName, 'vault', now);
+      const filename = resolvedName.ok
+        ? resolvedName.filename
+        : buildBackupFilename('vault', now, 'manual');
       shareName = filename;
       const encrypted = isVaultEncryptionActive();
       const saved = await saveVaultFile(bytes, filename, 'application/octet-stream');
@@ -1972,18 +2297,20 @@ export function App() {
     setBackupImportError(null);
   };
 
-  const handleExportInvestmentsBackup = async () => {
+  const handleExportInvestmentsBackup = async (customName?: string) => {
     setExportOutcome(null);
     let shareBytes: Uint8Array | null = null;
     let shareName = '';
     try {
-      const payload = JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), brokers, assets }, null, 2);
+      const now = new Date();
+      const payload = JSON.stringify({ version: 1, exportedAt: now.toISOString(), brokers, assets }, null, 2);
       const bytes = new TextEncoder().encode(payload);
       shareBytes = bytes;
-      const now = new Date();
-      const pad = (n: number) => String(n).padStart(2, '0');
-      const stamp = `${getLocalIsoDate(now)}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
-      const filename = `sentinel-investimenti-${stamp}.json`;
+      // ADR-060: nome personalizzato facoltativo; vuoto → nome automatico con data/ora locale.
+      const resolvedName = resolveManualExportFilename(customName, 'investments', now);
+      const filename = resolvedName.ok
+        ? resolvedName.filename
+        : buildBackupFilename('investments', now, 'manual');
       shareName = filename;
       const saved = await saveVaultFile(bytes, filename, 'application/json');
       if (saved.mode === 'native') {
@@ -3431,6 +3758,12 @@ export function App() {
                   onWipeAllData={handleWipeAllData}
                   onExportInvestmentsBackup={handleExportInvestmentsBackup}
                   onResetInvestments={handleResetInvestments}
+                  autoBackupAvailable={autoBackupAvailable}
+                  autoBackupSettings={autoBackupSettings}
+                  autoBackupMeta={autoBackupMeta}
+                  autoBackupBusy={autoBackupBusy}
+                  onChangeAutoBackupSettings={handleChangeAutoBackupSettings}
+                  onRunAutoBackupNow={handleRunAutoBackupNow}
                   investmentsEnabled={investmentsEnabled}
                   onToggleInvestments={handleToggleInvestments}
                   eulerpoolApiKey={eulerpoolApiKey}
