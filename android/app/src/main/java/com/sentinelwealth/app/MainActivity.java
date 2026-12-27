@@ -102,6 +102,25 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
+    @Override
+    public void onResume() {
+        super.onResume();
+        notifyPendingExpensesIfAny();
+    }
+
+    private void notifyPendingExpensesIfAny() {
+        try {
+            if (PendingExpenseStore.count(this) <= 0) return;
+            final WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+            if (webView == null) return;
+            webView.post(() -> webView.evaluateJavascript(
+                    "window.dispatchEvent(new CustomEvent('sentinel-pending-expenses'));",
+                    null));
+        } catch (Exception ignored) {
+            // Non fatale: l'import avverrà comunque al prossimo avvio/sblocco.
+        }
+    }
+
     private void applyCanvasColor(int color, boolean dark) {
         if (contentRoot != null) {
             contentRoot.setBackgroundColor(color);
@@ -130,6 +149,22 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void setTheme(final boolean dark) {
             runOnUiThread(() -> applyCanvasColor(dark ? CANVAS_DARK : CANVAS_LIGHT, dark));
+        }
+
+        // ADR-055: coda persistente spese rapide dal widget Android (funziona a caveau bloccato).
+        @JavascriptInterface
+        public String getPendingExpenses() {
+            return PendingExpenseStore.readAllJson(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void ackPendingExpenses(String idsJson) {
+            PendingExpenseStore.acknowledge(MainActivity.this, idsJson);
+        }
+
+        @JavascriptInterface
+        public int getPendingExpensesCount() {
+            return PendingExpenseStore.count(MainActivity.this);
         }
 
         @JavascriptInterface
