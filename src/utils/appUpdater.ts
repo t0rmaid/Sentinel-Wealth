@@ -1,6 +1,10 @@
 /**
  * ADR-053 — Aggiornamenti online via GitHub Releases (manifest statico, zero API rate limit).
+ * ADR-062 — App desktop Windows: controllo/download/installazione tramite Tauri updater plugin
+ * (manifest `latest.json` firmato con chiave minisign).
  */
+
+import { isTauriRuntime } from './nativeVault';
 
 export const UPDATE_REPO = 't0rmaid/sentinel-wealth';
 export const UPDATE_MANIFEST_URL = `https://github.com/${UPDATE_REPO}/releases/latest/download/update.json`;
@@ -33,11 +37,181 @@ export interface NativeUpdateStatus {
   error?: string;
 }
 
+export interface DesktopUpdateInfo {
+  versionName: string;
+  notes: string;
+  date?: string;
+  size?: number;
+}
+
 export interface UpdateCheckResult {
   status: 'up_to_date' | 'update_available' | 'error';
   currentVersion: AppVersionInfo;
+  /** Manifest Android (`update.json`). */
   manifest?: UpdateManifest;
+  /** Informazioni aggiornamento desktop (`latest.json` gestito dal plugin Tauri). */
+  desktop?: DesktopUpdateInfo;
   error?: string;
+}
+
+export type UpdaterKind = 'android' | 'desktop' | 'web';
+
+/** Piattaforma di aggiornamento attiva: bridge Android, plugin Tauri desktop o solo link web. */
+export function getUpdaterKind(): UpdaterKind {
+  if (hasNativeUpdater()) return 'android';
+  if (isTauriRuntime()) return 'desktop';
+  return 'web';
+}
+
+/** Normalizza la percentuale di avanzamento (0–100 intero) per label e barra del pulsante. */
+export function normalizeUpdateProgress(progress: number): number {
+  if (!Number.isFinite(progress)) return 0;
+  return Math.max(0, Math.min(100, Math.round(progress)));
+}
+
+function updaterErrorMessage(err: unknown): string {
+  if (typeof err === 'string') return err.trim();
+  if (err instanceof Error) return err.message.trim();
+  return '';
+}
+
+type DesktopUpdateHandle = import('@tauri-apps/plugin-updater').Update;
+let pendingDesktopUpdate: DesktopUpdateHandle | null = null;
+
+async function closePendingDesktopUpdate(): Promise<void> {
+  const pending = pendingDesktopUpdate;
+  pendingDesktopUpdate = null;
+  if (!pending) return;
+  try {
+    await pending.close();
+  } catch {
+    // Risorsa già rilasciata o app in chiusura.
+  }
+}
+
+export async function checkForDesktopAppUpdate(): Promise<UpdateCheckResult> {
+  const currentVersion: AppVersionInfo = {
+    versionCode: 0,
+    versionName: 'Desktop',
+    packageName: 'com.sentinelwealth.desktop',
+  };
+  if (!isTauriRuntime()) {
+    return {
+      status: 'error',
+      currentVersion,
+      error: 'Controllo aggiornamenti disponibile solo nell’app desktop.',
+    };
+  }
+  try {
+    const { check } = await import('@tauri-apps/plugin-updater');
+    await closePendingDesktopUpdate();
+    const update = await check();
+    if (!update) {
+      return { status: 'up_to_date', currentVersion };
+    }
+    pendingDesktopUpdate = update;
+    currentVersion.versionName = update.currentVersion || 'Desktop';
+    return {
+      status: 'update_available',
+      currentVersion,
+      desktop: {
+        versionName: update.version.replace(/^v/i, ''),
+        notes: update.body ?? '',
+        date: update.date,
+      },
+    };
+  } catch (err) {
+    const msg = updaterErrorMessage(err);
+    return {
+      status: 'error',
+      currentVersion,
+      error: msg || 'Impossibile controllare gli aggiornamenti desktop.',
+    };
+  }
+}
+
+/**
+ * Scarica e verifica (firma minisign) l'aggiornamento desktop già trovato con
+ * `checkForDesktopAppUpdate`, notificando l'avanzamento alla UI.
+ */
+export async function downloadDesktopAppUpdate(
+  onStatus: (status: NativeUpdateStatus) => void
+): Promise<void> {
+  const update = pendingDesktopUpdate;
+  if (!update) {
+    throw new Error('Nessun aggiornamento pronto per il download.');
+  }
+  onStatus({ state: 'downloading', progress: 0, downloadedBytes: 0, totalBytes: 0 });
+  let totalBytes = 0;
+  let downloadedBytes = 0;
+  let lastProgress = -1;
+  await update.download((event) => {
+    if (event.event === 'Started') {
+      totalBytes =
+        typeof event.data.contentLength === 'number' && event.data.contentLength > 0
+          ? event.data.contentLength
+          : 0;
+      onStatus({
+        state: 'downloading',
+        progress: 0,
+        downloadedBytes,
+        totalBytes,
+      });
+    } else if (event.event === 'Progress') {
+      downloadedBytes += Math.max(0, event.data.chunkLength || 0);
+      const pct = normalizeUpdateProgress(
+        totalBytes > 0 ? (downloadedBytes / totalBytes) * 100 : 0
+      );
+      if (pct !== lastProgress) {
+        lastProgress = pct;
+        onStatus({
+          state: 'downloading',
+          progress: pct,
+          downloadedBytes,
+          totalBytes,
+        });
+      }
+    } else if (event.event === 'Finished') {
+      onStatus({
+        state: 'verifying',
+        progress: 100,
+        downloadedBytes,
+        totalBytes,
+      });
+    }
+  });
+  onStatus({
+    state: 'ready',
+    progress: 100,
+    downloadedBytes,
+    totalBytes,
+  });
+}
+
+/** Installa l'aggiornamento desktop già scaricato e verificato (su Windows riavvia l'app). */
+export async function installDesktopAppUpdate(): Promise<void> {
+  const update = pendingDesktopUpdate;
+  if (!update) {
+    throw new Error('Nessun aggiornamento pronto per l’installazione.');
+  }
+  try {
+    await update.install({ restartAfterInstall: true });
+  } catch (err) {
+    const msg = updaterErrorMessage(err);
+    throw new Error(msg || 'Impossibile installare l’aggiornamento.');
+  }
+  pendingDesktopUpdate = null;
+  // Su Windows install() termina il processo e l'installer riavvia l'app.
+  // Sulle altre piattaforme rilanciamo esplicitamente.
+  const isWindows = typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent);
+  if (!isWindows) {
+    try {
+      const { relaunch } = await import('@tauri-apps/plugin-process');
+      await relaunch();
+    } catch {
+      // L'installazione è già avvenuta; il riavvio manuale resta possibile.
+    }
+  }
 }
 
 const SHA256_RE = /^[a-f0-9]{64}$/i;

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * ADR-053 — Build, firma, genera `update.json` e pubblica una GitHub Release.
+ * ADR-053 / ADR-062 - Build, firma, genera `update.json` (Android) e `latest.json` (desktop Tauri),
+ * pubblica una GitHub Release con APK, installer Windows firmato e portable.
  *
  * Uso:
  *   node scripts/release.mjs --notes "Testo note di rilascio"
@@ -14,8 +15,12 @@ import { execSync, spawnSync } from 'node:child_process';
 
 const ROOT = process.cwd();
 const GRADLE_FILE = path.join(ROOT, 'android', 'app', 'build.gradle');
+const TAURI_CONF = path.join(ROOT, 'src-tauri', 'tauri.conf.json');
 const APK_OUT = path.join(ROOT, 'android', 'app', 'build', 'outputs', 'apk', 'release', 'app-release.apk');
 const APK_DIR = path.join(ROOT, 'apk');
+const DESKTOP_DIR = path.join(ROOT, 'release', 'desktop');
+const TAURI_RELEASE_DIR = path.join(ROOT, 'src-tauri', 'target', 'release');
+const TAURI_NSIS_DIR = path.join(TAURI_RELEASE_DIR, 'bundle', 'nsis');
 const REPO = 't0rmaid/sentinel-wealth';
 
 const args = process.argv.slice(2);
@@ -23,9 +28,46 @@ const dryRun = args.includes('--dry-run');
 const notesIdx = args.indexOf('--notes');
 const notes = notesIdx >= 0 && args[notesIdx + 1] ? args[notesIdx + 1] : '';
 
-function run(cmd) {
+// Rust/MinGW installati a livello utente (build Tauri locale su Windows).
+function ensurePathEntry(dir) {
+  if (!dir || !fs.existsSync(dir)) return;
+  const pathKey = Object.keys(process.env).find((k) => k.toLowerCase() === 'path') || 'PATH';
+  const parts = (process.env[pathKey] || '').split(path.delimiter).filter(Boolean);
+  if (!parts.some((p) => p.toLowerCase() === dir.toLowerCase())) {
+    parts.unshift(dir);
+    process.env[pathKey] = parts.join(path.delimiter);
+  }
+}
+ensurePathEntry(path.join(os.homedir(), '.cargo', 'bin'));
+ensurePathEntry(path.join(os.homedir(), '.mingw64', 'bin'));
+
+function loadTauriSigningEnv() {
+  const env = { ...process.env };
+  const externalDir = path.join(os.homedir(), '.sentinel-wealth');
+  if (!env.TAURI_SIGNING_PRIVATE_KEY) {
+    const keyPath = path.join(externalDir, 'tauri-updater.key');
+    if (!fs.existsSync(keyPath)) {
+      throw new Error(
+        `Chiave di firma updater desktop non trovata in ${keyPath} (oppure imposta TAURI_SIGNING_PRIVATE_KEY).`
+      );
+    }
+    env.TAURI_SIGNING_PRIVATE_KEY = keyPath;
+  }
+  if (!env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD) {
+    const pwdPath = path.join(externalDir, 'tauri-updater.key.password');
+    if (!fs.existsSync(pwdPath)) {
+      throw new Error(
+        `Password della chiave updater desktop non trovata in ${pwdPath} (oppure imposta TAURI_SIGNING_PRIVATE_KEY_PASSWORD).`
+      );
+    }
+    env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD = fs.readFileSync(pwdPath, 'utf8').trim();
+  }
+  return env;
+}
+
+function run(cmd, env = process.env) {
   console.log(`> ${cmd}`);
-  execSync(cmd, { stdio: 'inherit', cwd: ROOT });
+  execSync(cmd, { stdio: 'inherit', cwd: ROOT, env });
 }
 
 const gradleText = fs.readFileSync(GRADLE_FILE, 'utf8');
@@ -36,23 +78,54 @@ if (!codeMatch || !nameMatch) {
 }
 const versionCode = Number(codeMatch[1]);
 const versionName = nameMatch[1];
+const tauriConf = JSON.parse(fs.readFileSync(TAURI_CONF, 'utf8'));
+if (String(tauriConf.version) !== versionName) {
+  throw new Error(
+    `Versione desktop (${tauriConf.version}) diversa da Android (${versionName}): allinea src-tauri/tauri.conf.json e Cargo.toml prima della release.`
+  );
+}
 const tag = `v${versionName}`;
 
-console.log(`Preparazione release ${tag} (versionCode ${versionCode})${dryRun ? ' [DRY RUN]' : ''}`);
+console.log(`Preparazione release ${tag} (versionCode ${versionCode}, desktop ${tauriConf.version})${dryRun ? ' [DRY RUN]' : ''}`);
+
+const tauriEnv = loadTauriSigningEnv();
 
 run('npx tsc --noEmit -p tsconfig.json');
 run('npm test');
 run('npm run build');
 run('npx cap copy android');
 run('.\\android\\gradlew.bat -p android :app:assembleRelease');
+run('npx tauri build', tauriEnv);
 
 if (!fs.existsSync(APK_OUT)) {
   throw new Error(`APK release non trovato in ${APK_OUT}`);
 }
+const desktopSetupOut = path.join(TAURI_NSIS_DIR, `Sentinel Wealth_${versionName}_x64-setup.exe`);
+const desktopSigOut = `${desktopSetupOut}.sig`;
+const desktopPortableOut = path.join(TAURI_RELEASE_DIR, 'sentinel-wealth.exe');
+const desktopWebView2Dll = path.join(TAURI_RELEASE_DIR, 'WebView2Loader.dll');
+for (const [label, file] of [
+  ['Installer desktop NSIS', desktopSetupOut],
+  ['Firma updater desktop', desktopSigOut],
+  ['Eseguibile portable desktop', desktopPortableOut],
+  ['Loader WebView2 (portable)', desktopWebView2Dll],
+]) {
+  if (!fs.existsSync(file)) throw new Error(`${label} non trovato in ${file}`);
+}
 
 const bytes = fs.readFileSync(APK_OUT);
 const sha256 = crypto.createHash('sha256').update(bytes).digest('hex');
+const desktopBytes = fs.readFileSync(desktopSetupOut);
+const desktopSha256 = crypto.createHash('sha256').update(desktopBytes).digest('hex');
+const desktopPortableBytes = fs.readFileSync(desktopPortableOut);
+const desktopWebView2Bytes = fs.readFileSync(desktopWebView2Dll);
+const desktopPortableSha256 = crypto.createHash('sha256').update(desktopPortableBytes).digest('hex');
+const desktopSignature = fs.readFileSync(desktopSigOut, 'utf8').trim();
+if (!desktopSignature) {
+  throw new Error(`Firma updater desktop vuota in ${desktopSigOut}`);
+}
 const notesText = notes || `Release ${versionName}`;
+const publishedAt = new Date().toISOString();
 const manifest = {
   schemaVersion: 1,
   versionCode,
@@ -60,12 +133,30 @@ const manifest = {
   apkUrl: `https://github.com/${REPO}/releases/latest/download/SentinelWealth-release.apk`,
   sha256,
   size: bytes.length,
-  publishedAt: new Date().toISOString(),
+  publishedAt,
   notes: notesText,
+};
+const desktopInstallerAssetName = `SentinelWealth-${versionName}-windows-x64-setup.exe`;
+const latestManifest = {
+  version: versionName,
+  notes: notesText,
+  pub_date: publishedAt,
+  platforms: {
+    'windows-x86_64': {
+      signature: desktopSignature,
+      url: `https://github.com/${REPO}/releases/download/${tag}/${desktopInstallerAssetName}`,
+    },
+  },
 };
 
 if (dryRun) {
+  console.log('--- update.json (Android) ---');
   console.log(JSON.stringify(manifest, null, 2));
+  console.log('--- latest.json (desktop) ---');
+  console.log(JSON.stringify(latestManifest, null, 2));
+  console.log(
+    `Desktop: setup ${desktopBytes.length} byte (${desktopSha256}), portable exe ${desktopPortableBytes.length} byte (${desktopPortableSha256}) + WebView2Loader.dll ${desktopWebView2Bytes.length} byte (zippati in pubblicazione)`
+  );
   console.log('Dry-run completato: nessun artefatto locale modificato, nessuna release pubblicata su GitHub.');
   process.exit(0);
 }
@@ -78,8 +169,52 @@ fs.copyFileSync(APK_OUT, versionedApk);
 
 const manifestPath = path.join(APK_DIR, 'update.json');
 fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
-console.log(`Manifest scritto in ${manifestPath}`);
+console.log(`Manifest Android scritto in ${manifestPath}`);
+
+fs.mkdirSync(DESKTOP_DIR, { recursive: true });
+const desktopSetupAsset = path.join(DESKTOP_DIR, desktopInstallerAssetName);
+const desktopSetupStable = path.join(DESKTOP_DIR, 'SentinelWealth-windows-x64-setup.exe');
+const desktopSigAsset = path.join(DESKTOP_DIR, `${desktopInstallerAssetName}.sig`);
+const desktopPortableAsset = path.join(DESKTOP_DIR, `SentinelWealth-${versionName}-windows-x64-portable.zip`);
+const latestManifestPath = path.join(DESKTOP_DIR, 'latest.json');
+fs.copyFileSync(desktopSetupOut, desktopSetupAsset);
+fs.copyFileSync(desktopSetupOut, desktopSetupStable);
+fs.copyFileSync(desktopSigOut, desktopSigAsset);
+// Portable in ZIP con WebView2Loader.dll accanto all'eseguibile (build GNU: loader dinamico).
+const portableStage = fs.mkdtempSync(path.join(os.tmpdir(), 'sentinel-portable-'));
+try {
+  fs.copyFileSync(desktopPortableOut, path.join(portableStage, 'SentinelWealth.exe'));
+  fs.copyFileSync(desktopWebView2Dll, path.join(portableStage, 'WebView2Loader.dll'));
+  fs.rmSync(desktopPortableAsset, { force: true });
+  const tarResult = spawnSync(
+    'tar',
+    ['-a', '-c', '-f', desktopPortableAsset, '-C', portableStage, 'SentinelWealth.exe', 'WebView2Loader.dll'],
+    { stdio: 'inherit', cwd: ROOT }
+  );
+  if (tarResult.error) throw tarResult.error;
+  if (tarResult.status !== 0 || !fs.existsSync(desktopPortableAsset)) {
+    throw new Error('Creazione ZIP portable desktop non riuscita.');
+  }
+} finally {
+  fs.rmSync(portableStage, { recursive: true, force: true });
+}
+const portableZipBytes = fs.readFileSync(desktopPortableAsset);
+const portableZipSha256 = crypto.createHash('sha256').update(portableZipBytes).digest('hex');
+console.log(
+  `Portable desktop: ${desktopPortableAsset} (${portableZipBytes.length} byte, SHA-256 ${portableZipSha256})`
+);
+fs.writeFileSync(latestManifestPath, `${JSON.stringify(latestManifest, null, 2)}\n`, 'utf8');
+console.log(`Manifest desktop scritto in ${latestManifestPath}`);
+console.log('--- update.json (Android) ---');
 console.log(JSON.stringify(manifest, null, 2));
+console.log('--- latest.json (desktop) ---');
+console.log(
+  JSON.stringify(
+    { ...latestManifest, platforms: { 'windows-x86_64': { ...latestManifest.platforms['windows-x86_64'], signature: '<firma>' } } },
+    null,
+    2
+  )
+);
 
 // Le note vengono inviate all'API GitHub come JSON UTF-8: su Windows `gh release create --notes-file`
 // interpreta il file con la codepage OEM e può corrompere accenti e caratteri italiani.
@@ -93,6 +228,11 @@ try {
     manifestPath,
     stableApk,
     versionedApk,
+    latestManifestPath,
+    desktopSetupAsset,
+    desktopSetupStable,
+    desktopSigAsset,
+    desktopPortableAsset,
     '--repo',
     REPO,
     '--title',

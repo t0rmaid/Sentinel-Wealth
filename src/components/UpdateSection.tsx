@@ -1,12 +1,24 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CheckCircle2, Download, ExternalLink, RefreshCw, ShieldAlert, X } from 'lucide-react';
+import {
+  CheckCircle2,
+  Download,
+  ExternalLink,
+  LoaderCircle,
+  RefreshCw,
+  ShieldAlert,
+  X,
+} from 'lucide-react';
 import {
   UPDATE_RELEASES_PAGE_URL,
   canInstallUnknownApps,
   checkForAppUpdate,
+  checkForDesktopAppUpdate,
+  downloadDesktopAppUpdate,
   getInstalledAppVersion,
-  hasNativeUpdater,
+  getUpdaterKind,
+  installDesktopAppUpdate,
+  normalizeUpdateProgress,
   openInstallPermissionSettings,
   pollNativeUpdateStatus,
   startNativeUpdateDownload,
@@ -14,6 +26,7 @@ import {
   type NativeUpdateStatus,
   type UpdateCheckResult,
 } from '../utils/appUpdater';
+import { getDesktopAppVersion } from '../utils/nativeVault';
 import { formatFileSize } from '../utils/format';
 import { useModalA11y } from '../hooks/useModalA11y';
 
@@ -33,26 +46,47 @@ function parseReleaseNotesBullets(notes: string): string[] {
 }
 
 const MAX_INLINE_NOTES = 3;
+const IDLE_STATUS: NativeUpdateStatus = {
+  state: 'idle',
+  progress: 0,
+  downloadedBytes: 0,
+  totalBytes: 0,
+};
 
 /**
- * ADR-053: card "Aggiornamenti" dentro `Impostazioni → Generale`.
- * Controllo esclusivamente manuale via manifest statico GitHub Releases.
+ * ADR-053 / ADR-062: card "Aggiornamenti" dentro `Impostazioni → Generale`.
+ * Controllo esclusivamente manuale: bridge nativo Android (`update.json`) o
+ * plugin Tauri updater su desktop (`latest.json` firmato). Il pulsante stesso
+ * fa da barra di avanzamento durante download/verifica e diventa `Installa`.
  */
 export const UpdateSection: React.FC = () => {
-  const native = hasNativeUpdater();
+  const updaterKind = getUpdaterKind();
+  const native = updaterKind === 'android';
+  const desktop = updaterKind === 'desktop';
+  const supported = native || desktop;
   const [installed] = useState(() => getInstalledAppVersion());
+  const [desktopVersion, setDesktopVersion] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const [checkResult, setCheckResult] = useState<UpdateCheckResult | null>(null);
-  const [dlStatus, setDlStatus] = useState<NativeUpdateStatus>({
-    state: 'idle',
-    progress: 0,
-    downloadedBytes: 0,
-    totalBytes: 0,
-  });
+  const [dlStatus, setDlStatus] = useState<NativeUpdateStatus>(IDLE_STATUS);
+  const [installing, setInstalling] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [canInstall, setCanInstall] = useState<boolean>(() => (native ? canInstallUnknownApps() : false));
+  const [canInstall, setCanInstall] = useState<boolean>(() =>
+    native ? canInstallUnknownApps() : desktop
+  );
   const [notesModalOpen, setNotesModalOpen] = useState(false);
   const notesDialogRef = useModalA11y<HTMLDivElement>(notesModalOpen, () => setNotesModalOpen(false));
+
+  useEffect(() => {
+    if (!desktop) return;
+    let active = true;
+    void getDesktopAppVersion().then((version) => {
+      if (active && version) setDesktopVersion(version);
+    });
+    return () => {
+      active = false;
+    };
+  }, [desktop]);
 
   useEffect(() => {
     if (!native) return;
@@ -81,12 +115,30 @@ export const UpdateSection: React.FC = () => {
     return () => window.clearInterval(id);
   }, [native, dlStatus.state]);
 
+  const manifest = checkResult?.manifest;
+  const desktopInfo = checkResult?.desktop;
+  const availableVersion = desktopInfo?.versionName ?? manifest?.versionName;
+  const availableNotes = desktopInfo?.notes ?? manifest?.notes ?? '';
+  const availableSize =
+    native && manifest && manifest.size > 0 ? manifest.size : desktopInfo?.size;
+
+  const isDownloading = dlStatus.state === 'downloading';
+  const isVerifying = dlStatus.state === 'verifying';
+  const isReady = dlStatus.state === 'ready';
+  const inProgress = isDownloading || isVerifying;
+  const busy = inProgress || installing;
+  const hasUpdate = checkResult?.status === 'update_available' && Boolean(availableVersion);
+  const progress = normalizeUpdateProgress(dlStatus.progress);
+  const fillWidth = isVerifying ? 100 : isDownloading ? progress : 0;
+
   const handleCheck = async () => {
-    if (checking) return;
+    if (checking || busy) return;
     setActionError(null);
+    setDlStatus(IDLE_STATUS);
+    setInstalling(false);
     setChecking(true);
     try {
-      const res = await checkForAppUpdate();
+      const res = desktop ? await checkForDesktopAppUpdate() : await checkForAppUpdate();
       setCheckResult(res);
       if (res.status === 'error') {
         setActionError(res.error ?? 'Impossibile controllare gli aggiornamenti.');
@@ -97,9 +149,22 @@ export const UpdateSection: React.FC = () => {
   };
 
   const handleDownload = () => {
-    const manifest = checkResult?.manifest;
-    if (!manifest) return;
+    if (checking || busy) return;
     setActionError(null);
+    if (desktop) {
+      void downloadDesktopAppUpdate((status) => setDlStatus(status)).catch((err) => {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : typeof err === 'string'
+              ? err
+              : '';
+        setActionError(msg || 'Download aggiornamento non riuscito. Riprova.');
+        setDlStatus(IDLE_STATUS);
+      });
+      return;
+    }
+    if (!manifest) return;
     const res = startNativeUpdateDownload(manifest);
     if (!res.ok) {
       setActionError(res.error ?? 'Impossibile avviare il download.');
@@ -114,7 +179,26 @@ export const UpdateSection: React.FC = () => {
   };
 
   const handleInstall = () => {
+    if (checking || busy) return;
     setActionError(null);
+    if (desktop) {
+      setInstalling(true);
+      void installDesktopAppUpdate()
+        .then(() => {
+          setInstalling(false);
+        })
+        .catch((err) => {
+          setInstalling(false);
+          const msg =
+            err instanceof Error
+              ? err.message
+              : typeof err === 'string'
+                ? err
+                : '';
+          setActionError(msg || 'Impossibile installare l’aggiornamento. Riprova.');
+        });
+      return;
+    }
     if (!canInstallUnknownApps()) {
       setCanInstall(false);
       openInstallPermissionSettings();
@@ -126,72 +210,154 @@ export const UpdateSection: React.FC = () => {
     }
   };
 
-  const manifest = checkResult?.manifest;
-  const busy = dlStatus.state === 'downloading' || dlStatus.state === 'verifying';
-  const isReady = dlStatus.state === 'ready';
-  const hasUpdate = checkResult?.status === 'update_available' && Boolean(manifest);
-
   const handlePrimaryAction = () => {
+    if (checking || busy) return;
     if (isReady) {
       handleInstall();
       return;
     }
-    if (hasUpdate && manifest) {
+    if (hasUpdate) {
       handleDownload();
       return;
     }
     void handleCheck();
   };
 
+  let primaryLabel: string;
+  if (installing) {
+    primaryLabel = 'Installo…';
+  } else if (isReady) {
+    primaryLabel = native && !canInstall ? 'Consenti' : 'Installa';
+  } else if (isVerifying) {
+    primaryLabel = 'Verifica…';
+  } else if (isDownloading) {
+    primaryLabel = progress > 0 ? `Scarica ${progress}%` : 'Scarica…';
+  } else if (checking) {
+    primaryLabel = 'Controllo…';
+  } else if (hasUpdate) {
+    primaryLabel = actionError ? 'Riprova' : 'Scarica';
+  } else {
+    primaryLabel = 'Update';
+  }
+
+  const primaryState = installing
+    ? 'installing'
+    : isReady
+      ? 'ready'
+      : isVerifying
+        ? 'verifying'
+        : isDownloading
+          ? 'downloading'
+          : checking
+            ? 'checking'
+            : hasUpdate
+              ? 'available'
+              : 'idle';
+
+  const liveMessage = installing
+    ? 'Installazione aggiornamento in corso.'
+    : isVerifying
+      ? 'Verifica aggiornamento in corso.'
+      : isDownloading
+        ? 'Download aggiornamento in corso.'
+        : isReady
+          ? native && !canInstall
+            ? 'Serve il permesso per installare aggiornamenti.'
+            : 'Aggiornamento pronto per l’installazione.'
+          : checking
+            ? 'Controllo aggiornamenti in corso.'
+            : '';
+
+  const buttonStyle: React.CSSProperties = isReady
+    ? { backgroundColor: 'var(--accent-fill)', color: 'var(--on-accent)' }
+    : hasUpdate && !busy
+      ? { backgroundColor: 'var(--accent-fill)', color: 'var(--on-accent)' }
+      : inProgress
+        ? {
+            backgroundColor: 'var(--bg-surface)',
+            border: '1px solid var(--accent-primary)',
+            color: 'var(--text-primary)',
+          }
+        : {
+            backgroundColor: 'var(--bg-surface)',
+            border: '1px solid var(--border-strong)',
+            color: 'var(--text-primary)',
+          };
+
+  const subtitle = native
+    ? `Versione ${installed.versionName} (build ${installed.versionCode})`
+    : desktop
+      ? desktopVersion
+        ? `Versione ${desktopVersion} (desktop)`
+        : 'App desktop'
+      : 'Disponibile nell’app Android o desktop.';
+
+  const notesBullets = availableNotes ? parseReleaseNotesBullets(availableNotes) : [];
+  const hasMoreNotes = notesBullets.length > MAX_INLINE_NOTES;
+  const visibleNotes = hasMoreNotes ? notesBullets.slice(0, MAX_INLINE_NOTES) : notesBullets;
+
   return (
-    <div className="space-y-3" data-updates-section>
+    <div className="space-y-3" data-updates-section data-updater-kind={updaterKind}>
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
             Aggiornamenti
           </div>
           <div className="mt-0.5 text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-            {native
-              ? `Versione ${installed.versionName} (build ${installed.versionCode})`
-              : 'Disponibile nell’app Android.'}
+            {subtitle}
           </div>
         </div>
 
-        {native ? (
+        {supported ? (
           <button
             type="button"
             data-check-update
+            data-update-state={primaryState}
+            data-update-progress={inProgress ? progress : undefined}
+            aria-busy={busy || checking || undefined}
+            aria-disabled={checking || busy || undefined}
+            aria-live="off"
             onClick={handlePrimaryAction}
-            disabled={checking || busy}
-            className="m3-pressable inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold disabled:opacity-50 sm:min-h-9 sm:px-3.5 sm:py-1.5 sm:text-xs"
-            style={
-              isReady
-                ? { backgroundColor: 'var(--semantic-positive-fill)', color: 'var(--on-accent)' }
-                : hasUpdate
-                ? { backgroundColor: 'var(--accent-fill)', color: 'var(--on-accent)' }
-                : {
-                    backgroundColor: 'var(--bg-surface)',
-                    border: '1px solid var(--border-strong)',
-                    color: 'var(--text-primary)',
-                  }
-            }
+            className={`m3-pressable relative inline-flex h-11 w-[144px] shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-xl px-3 text-sm font-semibold whitespace-nowrap sm:h-9 sm:w-[128px] sm:text-xs ${
+              busy || checking ? 'cursor-progress' : ''
+            }`}
+            style={buttonStyle}
           >
-            {isReady ? (
-              <Download size={14} strokeWidth={1.9} />
-            ) : (
-              <RefreshCw size={14} strokeWidth={1.7} className={checking || busy ? 'animate-spin' : ''} />
+            {inProgress && (
+              <span
+                aria-hidden="true"
+                data-update-fill
+                className="pointer-events-none absolute inset-y-0 left-0 transition-[width] duration-200 ease-linear motion-reduce:transition-none"
+                style={{
+                  width: `${fillWidth}%`,
+                  backgroundColor: 'var(--accent-soft)',
+                  boxShadow:
+                    fillWidth > 0 && fillWidth < 100
+                      ? 'inset -2px 0 0 var(--accent-primary)'
+                      : undefined,
+                }}
+              />
             )}
-            {isReady
-              ? canInstall
-                ? 'Installa'
-                : 'Consenti'
-              : busy
-              ? 'Attendere…'
-              : checking
-              ? 'Controllo…'
-              : hasUpdate
-              ? 'Scarica'
-              : 'Update'}
+            <span className="relative z-10 inline-flex items-center justify-center gap-2 whitespace-nowrap">
+              {installing || isVerifying || checking ? (
+                <LoaderCircle size={14} strokeWidth={1.8} className="shrink-0 animate-spin motion-reduce:animate-none" />
+              ) : isReady || hasUpdate ? (
+                <Download size={14} strokeWidth={1.9} className="shrink-0" />
+              ) : (
+                <RefreshCw size={14} strokeWidth={1.7} className="shrink-0" />
+              )}
+              <span>{primaryLabel}</span>
+            </span>
+            {inProgress && (
+              <span
+                role="progressbar"
+                aria-label={isVerifying ? 'Verifica aggiornamento' : 'Download aggiornamento'}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={progress}
+                className="sr-only"
+              />
+            )}
           </button>
         ) : (
           <a
@@ -211,35 +377,9 @@ export const UpdateSection: React.FC = () => {
         )}
       </div>
 
-      {hasUpdate && manifest && (
-        <div data-update-progress-slot aria-live="polite" className="flex h-10 items-center">
-          {busy && (
-            <div className="w-full space-y-1.5">
-              <div
-                className="flex items-center justify-between text-xs tabular-nums"
-                style={{ color: 'var(--text-secondary)' }}
-              >
-                <span>{dlStatus.state === 'verifying' ? 'Verifica SHA-256 e firma…' : 'Download…'}</span>
-                <span>{dlStatus.progress}%</span>
-              </div>
-              <div
-                role="progressbar"
-                aria-label={dlStatus.state === 'verifying' ? 'Verifica aggiornamento' : 'Download aggiornamento'}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={Math.round(dlStatus.progress)}
-                className="h-2 w-full overflow-hidden rounded-full"
-                style={{ backgroundColor: 'var(--bg-elevated)' }}
-              >
-                <div
-                  className="h-full rounded-full transition-all duration-200"
-                  style={{ width: `${dlStatus.progress}%`, backgroundColor: 'var(--accent-primary)' }}
-                />
-              </div>
-            </div>
-          )}
-        </div>
-      )}
+      <span role="status" aria-live="polite" data-update-live className="sr-only">
+        {liveMessage}
+      </span>
 
       {checkResult?.status === 'up_to_date' && (
         <div
@@ -255,7 +395,7 @@ export const UpdateSection: React.FC = () => {
         </div>
       )}
 
-      {hasUpdate && manifest && (
+      {hasUpdate && availableVersion && (
         <div
           data-update-status="available"
           className="space-y-2.5 rounded-xl p-3"
@@ -266,38 +406,35 @@ export const UpdateSection: React.FC = () => {
         >
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <div className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-              Disponibile: {manifest.versionName}
+              Disponibile: {availableVersion}
             </div>
-            <span className="text-xs tabular-nums" style={{ color: 'var(--text-muted)' }}>
-              {formatFileSize(manifest.size)}
-            </span>
+            {availableSize ? (
+              <span className="text-xs tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                {formatFileSize(availableSize)}
+              </span>
+            ) : null}
           </div>
 
-          {manifest.notes && (() => {
-            const bullets = parseReleaseNotesBullets(manifest.notes);
-            const hasMore = bullets.length > MAX_INLINE_NOTES;
-            const visible = hasMore ? bullets.slice(0, MAX_INLINE_NOTES) : bullets;
-            return (
-              <div className="space-y-1.5">
-                <ul className="space-y-1 pl-4 text-xs leading-relaxed list-disc" style={{ color: 'var(--text-secondary)' }}>
-                  {visible.map((item, idx) => (
-                    <li key={idx}>{item}</li>
-                  ))}
-                </ul>
-                {hasMore && (
-                  <button
-                    type="button"
-                    data-expand-release-notes
-                    onClick={() => setNotesModalOpen(true)}
-                    className="cursor-pointer text-xs font-medium hover:underline"
-                    style={{ color: 'var(--accent-primary)' }}
-                  >
-                    Vedi tutte le modifiche ({bullets.length})
-                  </button>
-                )}
-              </div>
-            );
-          })()}
+          {notesBullets.length > 0 && (
+            <div className="space-y-1.5">
+              <ul className="list-disc space-y-1 pl-4 text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                {visibleNotes.map((item, idx) => (
+                  <li key={idx}>{item}</li>
+                ))}
+              </ul>
+              {hasMoreNotes && (
+                <button
+                  type="button"
+                  data-expand-release-notes
+                  onClick={() => setNotesModalOpen(true)}
+                  className="cursor-pointer text-xs font-medium hover:underline"
+                  style={{ color: 'var(--accent-primary)' }}
+                >
+                  Vedi tutte le modifiche ({notesBullets.length})
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -316,7 +453,7 @@ export const UpdateSection: React.FC = () => {
         </div>
       )}
 
-      {notesModalOpen && manifest &&
+      {notesModalOpen && availableVersion &&
         createPortal(
           <div
             data-picker-open="true"
@@ -329,7 +466,7 @@ export const UpdateSection: React.FC = () => {
               tabIndex={-1}
               role="dialog"
               aria-modal="true"
-              aria-label={`Novità versione ${manifest.versionName}`}
+              aria-label={`Novità versione ${availableVersion}`}
               className="m3-sheet-enter flex max-h-[82dvh] w-full max-w-[440px] flex-col overflow-hidden rounded-t-[26px] px-5 pt-3 pb-5 outline-none sm:rounded-[20px] sm:p-6"
               style={{
                 backgroundColor: 'var(--bg-surface)',
@@ -343,7 +480,7 @@ export const UpdateSection: React.FC = () => {
               />
               <div className="hairline-b mb-3 flex shrink-0 items-center justify-between gap-2 pb-2.5">
                 <h2 className="text-base font-semibold" style={{ color: 'var(--text-primary)' }}>
-                  Novità versione {manifest.versionName}
+                  Novità versione {availableVersion}
                 </h2>
                 <button
                   type="button"
@@ -356,10 +493,10 @@ export const UpdateSection: React.FC = () => {
                 </button>
               </div>
               <ul
-                className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain pl-5 text-sm leading-relaxed list-disc"
+                className="min-h-0 flex-1 list-disc space-y-2 overflow-y-auto overscroll-contain pl-5 text-sm leading-relaxed"
                 style={{ color: 'var(--text-secondary)' }}
               >
-                {parseReleaseNotesBullets(manifest.notes).map((item, idx) => (
+                {notesBullets.map((item, idx) => (
                   <li key={idx}>{item}</li>
                 ))}
               </ul>

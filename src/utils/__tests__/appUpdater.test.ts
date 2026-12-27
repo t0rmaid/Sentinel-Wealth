@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   UPDATE_MANIFEST_URL,
+  checkForDesktopAppUpdate,
+  getUpdaterKind,
   isNewerVersion,
+  normalizeUpdateProgress,
   parseUpdateManifest,
 } from '../appUpdater';
 
@@ -64,5 +67,22 @@ describe('appUpdater (ADR-053)', () => {
     expect(isNewerVersion(2, parsed)).toBe(true);
     expect(isNewerVersion(3, parsed)).toBe(false);
     expect(isNewerVersion(4, parsed)).toBe(false);
+  });
+
+  it('normalizza la percentuale del pulsante progresso tra 0 e 100', () => {
+    expect(normalizeUpdateProgress(-5)).toBe(0);
+    expect(normalizeUpdateProgress(0)).toBe(0);
+    expect(normalizeUpdateProgress(41.4)).toBe(41);
+    expect(normalizeUpdateProgress(99.6)).toBe(100);
+    expect(normalizeUpdateProgress(150)).toBe(100);
+    expect(normalizeUpdateProgress(Number.NaN)).toBe(0);
+    expect(normalizeUpdateProgress(Number.POSITIVE_INFINITY)).toBe(0);
+  });
+
+  it('riconosce il tipo updater e rifiuta il controllo desktop fuori da Tauri', async () => {
+    expect(getUpdaterKind()).toBe('web');
+    const res = await checkForDesktopAppUpdate();
+    expect(res.status).toBe('error');
+    expect(res.error).toContain('app desktop');
   });
 });
