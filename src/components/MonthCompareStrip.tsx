@@ -1,4 +1,5 @@
 import React from 'react';
+import { CheckCircle2, Hourglass } from 'lucide-react';
 import { formatEur, formatPct } from '../utils/format';
 
 export interface MonthSummaryData {
@@ -57,22 +58,25 @@ const MonthBlock: React.FC<{
       onClick={onSelect}
       className="relative flex w-full cursor-pointer flex-col rounded-lg p-1.5 text-left transition-colors hover:bg-[var(--bg-surface)] sm:p-2.5"
     >
-      {/* Header row: month + year | subtle status dot */}
+      {/* Header row: month + year | semantic status icon */}
       <div className="flex items-center justify-between gap-2">
         <div className="truncate text-[13px] font-semibold sm:text-sm" style={{ color: 'var(--text-primary)' }}>
           {data.label}
         </div>
         <span
-          className="flex h-2 w-2 shrink-0 rounded-full"
+          className="flex shrink-0 items-center justify-center"
           title={isInProgress ? 'Mese in corso' : 'Mese terminato'}
           aria-label={isInProgress ? 'Mese in corso' : 'Mese terminato'}
           style={{
-            backgroundColor: isInProgress ? 'var(--accent-primary)' : 'var(--semantic-positive)',
-            boxShadow: isInProgress
-              ? '0 0 0 3px var(--accent-soft)'
-              : '0 0 0 3px var(--semantic-positive-soft)',
+            color: isInProgress ? 'var(--accent-primary)' : 'var(--semantic-positive)',
           }}
-        />
+        >
+          {isInProgress ? (
+            <Hourglass size={14} strokeWidth={1.8} />
+          ) : (
+            <CheckCircle2 size={15} strokeWidth={1.85} />
+          )}
+        </span>
       </div>
 
       {/* Dual comparative horizontal bars (scaled across both months) */}

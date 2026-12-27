@@ -86,6 +86,8 @@ export function isNewerVersion(currentVersionCode: number, manifest: UpdateManif
 
 interface SentinelNativeUpdaterBridge {
   getAppVersion?: () => string;
+  startUpdateCheck?: (url: string) => string;
+  getUpdateCheckStatus?: () => string;
   fetchUpdateManifest?: (url: string) => string;
   startUpdateDownload?: (apkUrl: string, expectedSha256: string, expectedSize: number, expectedVersionCode: number) => string;
   getUpdateStatus?: () => string;
@@ -133,7 +135,7 @@ export function getInstalledAppVersion(): AppVersionInfo {
 export async function checkForAppUpdate(): Promise<UpdateCheckResult> {
   const currentVersion = getInstalledAppVersion();
   const bridge = getBridge();
-  if (!bridge || typeof bridge.fetchUpdateManifest !== 'function') {
+  if (!bridge || (typeof bridge.startUpdateCheck !== 'function' && typeof bridge.fetchUpdateManifest !== 'function')) {
     return {
       status: 'error',
       currentVersion,
@@ -141,8 +143,47 @@ export async function checkForAppUpdate(): Promise<UpdateCheckResult> {
     };
   }
   try {
-    const rawRes = bridge.fetchUpdateManifest(UPDATE_MANIFEST_URL);
-    const parsedRes = JSON.parse(rawRes) as { ok?: boolean; body?: string; error?: string };
+    let parsedRes: { ok?: boolean; body?: string; error?: string };
+    if (typeof bridge.startUpdateCheck === 'function' && typeof bridge.getUpdateCheckStatus === 'function') {
+      const startRaw = JSON.parse(bridge.startUpdateCheck(UPDATE_MANIFEST_URL)) as { ok?: boolean; error?: string };
+      if (!startRaw.ok) {
+        return { status: 'error', currentVersion, error: startRaw.error || 'Impossibile avviare il controllo.' };
+      }
+      // Async polling on background Java thread so React immediately paints the spinner!
+      parsedRes = await new Promise<{ ok?: boolean; body?: string; error?: string }>((resolve) => {
+        const startTime = Date.now();
+        const timer = window.setInterval(() => {
+          try {
+            const st = JSON.parse(bridge.getUpdateCheckStatus!()) as {
+              state?: string;
+              ok?: boolean;
+              body?: string;
+              error?: string;
+            };
+            if (st.state === 'done') {
+              window.clearInterval(timer);
+              resolve({ ok: true, body: st.body });
+            } else if (st.state === 'error') {
+              window.clearInterval(timer);
+              resolve({ ok: false, error: st.error || 'Impossibile controllare gli aggiornamenti.' });
+            } else if (Date.now() - startTime > 20_000) {
+              window.clearInterval(timer);
+              resolve({ ok: false, error: 'Timeout controllo aggiornamenti.' });
+            }
+          } catch {
+            window.clearInterval(timer);
+            resolve({ ok: false, error: 'Risposta aggiornamento non valida.' });
+          }
+        }, 120);
+      });
+    } else {
+      parsedRes = JSON.parse(bridge.fetchUpdateManifest!(UPDATE_MANIFEST_URL)) as {
+        ok?: boolean;
+        body?: string;
+        error?: string;
+      };
+    }
+
     if (!parsedRes.ok || typeof parsedRes.body !== 'string') {
       return {
         status: 'error',

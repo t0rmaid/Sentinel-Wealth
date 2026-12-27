@@ -58,6 +58,8 @@ interface SettingsViewProps {
   payeeCategorySuggestionsEnabled: boolean;
   dateFormat: DateFormatId;
   showBankLogos: boolean;
+  palette?: 'slate' | 'sage' | 'indigo' | 'terracotta';
+  onChangePalette?: (palette: 'slate' | 'sage' | 'indigo' | 'terracotta') => void;
   onToggleTransfersInRecent: () => void;
   onTogglePayeeCategorySuggestions: () => void;
   onChangeDateFormat: (format: DateFormatId) => void;
@@ -153,6 +155,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   payeeCategorySuggestionsEnabled,
   dateFormat,
   showBankLogos,
+  palette = 'slate',
+  onChangePalette,
   onToggleTransfersInRecent,
   onTogglePayeeCategorySuggestions,
   onChangeDateFormat,
@@ -634,6 +638,54 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </div>
             )}
           </div>
+
+          {/* Palette colore Material 3 Expressive */}
+          {onChangePalette && (
+            <div className="hairline-t flex flex-wrap items-center justify-between gap-3 pt-5">
+              <div className="min-w-0">
+                <div className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
+                  Palette colore
+                </div>
+                <div className="mt-0.5 text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                  Scegli la tinta dell’app (compatibile con Scuro e Chiaro).
+                </div>
+              </div>
+              <div className="flex items-center gap-2.5" role="radiogroup" aria-label="Palette colore">
+                {(
+                  [
+                    { id: 'slate', label: 'Ardesia', color: '#4B83E8' },
+                    { id: 'sage', label: 'Salvia', color: '#5BB98C' },
+                    { id: 'indigo', label: 'Indaco', color: '#9B8AFB' },
+                    { id: 'terracotta', label: 'Terracotta', color: '#E09A6A' },
+                  ] as const
+                ).map((opt) => {
+                  const active = palette === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      aria-label={opt.label}
+                      title={opt.label}
+                      data-palette-option={opt.id}
+                      onClick={() => onChangePalette(opt.id)}
+                      className="m3-pressable flex h-10 w-10 cursor-pointer items-center justify-center rounded-full"
+                      style={{
+                        backgroundColor: active ? 'var(--bg-elevated)' : 'transparent',
+                        border: `2px solid ${active ? opt.color : 'var(--border-hairline)'}`,
+                      }}
+                    >
+                      <span
+                        className="h-5 w-5 rounded-full"
+                        style={{ backgroundColor: opt.color }}
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Aggiornamenti app (ADR-053): controllo manuale via GitHub Releases */}
           <div className="hairline-t pt-5">

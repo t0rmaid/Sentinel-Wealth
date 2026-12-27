@@ -117,6 +117,61 @@
   --fab-fg: #F8FAFC;
 }
 
+/* ==========================================================================
+   Material 3 Expressive Color Palettes (Dark & Light compatible)
+   Default = "slate" (Ardesia). Selected via document.documentElement.dataset.palette
+   ========================================================================== */
+[data-palette="sage"] {
+  --accent-primary: #5BB98C;
+  --accent-fill: #2B7A57;
+  --accent-soft: rgba(91, 185, 140, 0.14);
+  --chart-networth: #5BB98C;
+  --fab-bg: #6FD3A3;
+  --fab-fg: #0B1912;
+}
+[data-theme="light"][data-palette="sage"] {
+  --accent-primary: #1F7A54;
+  --accent-fill: #1F7A54;
+  --accent-soft: rgba(31, 122, 84, 0.10);
+  --chart-networth: #1F7A54;
+  --fab-bg: #1F7A54;
+  --fab-fg: #F8FAFC;
+}
+
+[data-palette="indigo"] {
+  --accent-primary: #9B8AFB;
+  --accent-fill: #6452D6;
+  --accent-soft: rgba(155, 138, 251, 0.14);
+  --chart-networth: #9B8AFB;
+  --fab-bg: #B0A2FF;
+  --fab-fg: #120E24;
+}
+[data-theme="light"][data-palette="indigo"] {
+  --accent-primary: #5B4BC4;
+  --accent-fill: #5B4BC4;
+  --accent-soft: rgba(91, 75, 196, 0.10);
+  --chart-networth: #5B4BC4;
+  --fab-bg: #5B4BC4;
+  --fab-fg: #F8FAFC;
+}
+
+[data-palette="terracotta"] {
+  --accent-primary: #E09A6A;
+  --accent-fill: #B56031;
+  --accent-soft: rgba(224, 154, 106, 0.14);
+  --chart-networth: #E09A6A;
+  --fab-bg: #EEAD7E;
+  --fab-fg: #1C120B;
+}
+[data-theme="light"][data-palette="terracotta"] {
+  --accent-primary: #A85A2A;
+  --accent-fill: #A85A2A;
+  --accent-soft: rgba(168, 90, 42, 0.10);
+  --chart-networth: #A85A2A;
+  --fab-bg: #A85A2A;
+  --fab-fg: #F8FAFC;
+}
+
 @layer base {
   html,
   body,

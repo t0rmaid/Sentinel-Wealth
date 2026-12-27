@@ -66,6 +66,9 @@ public class MainActivity extends BridgeActivity {
     private volatile long updateTotalBytes = 0L;
     private volatile String updateError = "";
     private volatile File readyUpdateFile = null;
+    private volatile String checkState = "idle";
+    private volatile String checkBody = "";
+    private volatile String checkError = "";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -175,6 +178,73 @@ public class MainActivity extends BridgeActivity {
                 return json.toString();
             } catch (Exception e) {
                 return "{\"versionCode\":0,\"versionName\":\"0.0\",\"packageName\":\"com.sentinelwealth.app\"}";
+            }
+        }
+
+        @JavascriptInterface
+        public String startUpdateCheck(final String url) {
+            if (url == null || !url.startsWith(ALLOWED_URL_PREFIX)) {
+                return errorJson("URL aggiornamento non consentito.");
+            }
+            if ("checking".equals(checkState)) {
+                return "{\"ok\":true}";
+            }
+            checkState = "checking";
+            checkBody = "";
+            checkError = "";
+            new Thread(() -> {
+                HttpURLConnection conn = null;
+                try {
+                    conn = openHttpsWithRedirects(url, 15000);
+                    final int code = conn.getResponseCode();
+                    if (code < 200 || code >= 300) {
+                        checkError = "Impossibile leggere gli aggiornamenti (HTTP " + code + ").";
+                        checkState = "error";
+                        return;
+                    }
+                    final StringBuilder sb = new StringBuilder();
+                    try (BufferedReader reader = new BufferedReader(
+                            new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+                        String line;
+                        while ((line = reader.readLine()) != null) {
+                            sb.append(line).append('\n');
+                            if (sb.length() > 128 * 1024) {
+                                checkError = "Manifest aggiornamento troppo grande.";
+                                checkState = "error";
+                                return;
+                            }
+                        }
+                    }
+                    checkBody = sb.toString();
+                    checkState = "done";
+                } catch (Exception e) {
+                    final String msg = e.getMessage();
+                    checkError = msg != null && !msg.trim().isEmpty()
+                            ? "Errore di rete: " + msg
+                            : "Nessuna connessione per controllare gli aggiornamenti.";
+                    checkState = "error";
+                } finally {
+                    if (conn != null) conn.disconnect();
+                }
+            }, "sentinel-update-check").start();
+            return "{\"ok\":true}";
+        }
+
+        @JavascriptInterface
+        public String getUpdateCheckStatus() {
+            try {
+                final JSONObject json = new JSONObject();
+                json.put("state", checkState);
+                if ("done".equals(checkState)) {
+                    json.put("ok", true);
+                    json.put("body", checkBody);
+                } else if ("error".equals(checkState)) {
+                    json.put("ok", false);
+                    json.put("error", checkError);
+                }
+                return json.toString();
+            } catch (Exception e) {
+                return "{\"state\":\"error\",\"ok\":false,\"error\":\"Stato controllo non disponibile.\"}";
             }
         }
 

@@ -12,6 +12,7 @@ import {
   EyeOff,
   LayoutDashboard,
   Lock,
+  LockOpen,
   Menu,
   Moon,
   PieChart as PieChartIcon,
@@ -26,6 +27,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import { getInstalledAppVersion } from './utils/appUpdater';
 import {
   DEFAULT_HOME_SECTIONS,
   DEMO_PRICE_SYNC_AT,
@@ -220,6 +222,29 @@ export function App() {
   const [backupImportBusy, setBackupImportBusy] = useState(false);
   const [isDemoMode, setIsDemoMode] = useState(true);
   const [theme, setTheme] = useState<ThemeMode>('dark');
+  const [palette, setPalette] = useState<'slate' | 'sage' | 'indigo' | 'terracotta'>(() => {
+    try {
+      const saved = localStorage.getItem('pw_palette');
+      if (saved === 'sage' || saved === 'indigo' || saved === 'terracotta') return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return 'slate';
+  });
+
+  useEffect(() => {
+    document.documentElement.dataset.palette = palette;
+    try {
+      localStorage.setItem('pw_palette', palette);
+    } catch {
+      // ignore storage errors
+    }
+  }, [palette]);
+
+  const installedVersionLabel = useMemo(() => {
+    const info = getInstalledAppVersion();
+    return info.versionCode > 0 ? `v${info.versionName}` : 'Web';
+  }, []);
   const [view, setView] = useState<AppView>('dashboard');
   const [budgetMonthKey, setBudgetMonthKey] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -2355,7 +2380,7 @@ export function App() {
                 {BRAND.name}
               </div>
               <div className="mt-0.5 text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                {isDemoMode ? 'Dati demo · SQLite' : 'Locale · SQLite'}
+                {isDemoMode ? 'Dati demo · SQLite' : installedVersionLabel}
               </div>
             </div>
           </div>
@@ -2449,7 +2474,7 @@ export function App() {
           className="flex items-center gap-2.5 px-3 py-2 text-xs lg:gap-2 lg:px-2.5 lg:py-1.5"
           style={{ color: vaultEncrypted ? 'var(--semantic-positive)' : 'var(--text-muted)' }}
         >
-          <Lock size={13} strokeWidth={1.5} />
+          {vaultEncrypted ? <Lock size={13} strokeWidth={1.5} /> : <LockOpen size={13} strokeWidth={1.5} />}
           {vaultEncrypted ? 'Master Password attiva' : 'Master Password disattiva'}
         </div>
       </div>
@@ -3279,6 +3304,8 @@ export function App() {
                   payeeCategorySuggestionsEnabled={payeeCategorySuggestionsEnabled}
                   dateFormat={dateFormat}
                   showBankLogos={showBankLogos}
+                  palette={palette}
+                  onChangePalette={setPalette}
                   onToggleTransfersInRecent={() => setShowTransfersInRecent((v) => !v)}
                   onTogglePayeeCategorySuggestions={() => {
                     const next = !payeeCategorySuggestionsEnabled;
@@ -3362,8 +3389,8 @@ export function App() {
           <div className="fade-in flex flex-col items-end gap-2.5 pb-1.5 lg:gap-1.5">
             {(
               [
-                { tab: 'transfer', label: 'Trasferisci fondi', icon: <ArrowLeftRight size={20} strokeWidth={1.7} className="lg:h-[14px] lg:w-[14px]" />, color: 'var(--accent-primary)' },
-                { tab: 'income', label: 'Guadagno / Rimborso', icon: <ArrowDownLeft size={20} strokeWidth={1.7} className="lg:h-[14px] lg:w-[14px]" />, color: 'var(--semantic-positive)' },
+                { tab: 'transfer', label: 'Trasferisci', icon: <ArrowLeftRight size={20} strokeWidth={1.7} className="lg:h-[14px] lg:w-[14px]" />, color: 'var(--accent-primary)' },
+                { tab: 'income', label: 'Entrata', icon: <ArrowDownLeft size={20} strokeWidth={1.7} className="lg:h-[14px] lg:w-[14px]" />, color: 'var(--semantic-positive)' },
                 { tab: 'expense', label: 'Spesa', icon: <ArrowUpRight size={20} strokeWidth={1.7} className="lg:h-[14px] lg:w-[14px]" />, color: 'var(--semantic-negative)' },
               ] as const
             ).map((opt) => (

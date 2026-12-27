@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, Download, ExternalLink, RefreshCw, ShieldAlert } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { CheckCircle2, Download, ExternalLink, RefreshCw, ShieldAlert, X } from 'lucide-react';
 import {
   UPDATE_RELEASES_PAGE_URL,
   canInstallUnknownApps,
@@ -14,6 +15,24 @@ import {
   type UpdateCheckResult,
 } from '../utils/appUpdater';
 import { formatFileSize } from '../utils/format';
+import { useModalA11y } from '../hooks/useModalA11y';
+
+function parseReleaseNotesBullets(notes: string): string[] {
+  const trimmed = notes.trim();
+  if (!trimmed) return [];
+  const rawLines = trimmed
+    .split(/\r?\n/)
+    .map((l) => l.replace(/^[-*•]\s+/, '').trim())
+    .filter(Boolean);
+  if (rawLines.length > 1) return rawLines;
+  // Single-line comma/semicolon summary → clean bullet list
+  return trimmed
+    .split(/[;]|,\s+(?=[A-Za-zÀ-ÿ0-9])/)
+    .map((s) => s.replace(/\.$/, '').trim())
+    .filter(Boolean);
+}
+
+const MAX_INLINE_NOTES = 3;
 
 /**
  * ADR-053: card "Aggiornamenti" dentro `Impostazioni → Generale`.
@@ -32,6 +51,8 @@ export const UpdateSection: React.FC = () => {
   });
   const [actionError, setActionError] = useState<string | null>(null);
   const [canInstall, setCanInstall] = useState<boolean>(() => (native ? canInstallUnknownApps() : false));
+  const [notesModalOpen, setNotesModalOpen] = useState(false);
+  const notesDialogRef = useModalA11y<HTMLDivElement>(notesModalOpen, () => setNotesModalOpen(false));
 
   useEffect(() => {
     if (!native) return;
@@ -222,11 +243,31 @@ export const UpdateSection: React.FC = () => {
             </span>
           </div>
 
-          {manifest.notes && (
-            <p className="whitespace-pre-line text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              {manifest.notes}
-            </p>
-          )}
+          {manifest.notes && (() => {
+            const bullets = parseReleaseNotesBullets(manifest.notes);
+            const hasMore = bullets.length > MAX_INLINE_NOTES;
+            const visible = hasMore ? bullets.slice(0, MAX_INLINE_NOTES) : bullets;
+            return (
+              <div className="space-y-1.5">
+                <ul className="space-y-1 pl-4 text-xs leading-relaxed list-disc" style={{ color: 'var(--text-secondary)' }}>
+                  {visible.map((item, idx) => (
+                    <li key={idx}>{item}</li>
+                  ))}
+                </ul>
+                {hasMore && (
+                  <button
+                    type="button"
+                    data-expand-release-notes
+                    onClick={() => setNotesModalOpen(true)}
+                    className="cursor-pointer text-xs font-medium hover:underline"
+                    style={{ color: 'var(--accent-primary)' }}
+                  >
+                    Vedi tutte le modifiche ({bullets.length})
+                  </button>
+                )}
+              </div>
+            );
+          })()}
 
           {busy && (
             <div className="space-y-1.5 pt-0.5">
@@ -259,6 +300,58 @@ export const UpdateSection: React.FC = () => {
           <span>{actionError}</span>
         </div>
       )}
+
+      {notesModalOpen && manifest &&
+        createPortal(
+          <div
+            data-picker-open="true"
+            className="fixed inset-0 z-[100] flex items-end justify-center sm:items-center sm:p-4"
+            style={{ backgroundColor: 'rgba(0, 0, 0, 0.55)' }}
+            onClick={() => setNotesModalOpen(false)}
+          >
+            <div
+              ref={notesDialogRef}
+              tabIndex={-1}
+              role="dialog"
+              aria-modal="true"
+              aria-label={`Novità versione ${manifest.versionName}`}
+              className="m3-sheet-enter flex max-h-[82dvh] w-full max-w-[440px] flex-col overflow-hidden rounded-t-[26px] px-5 pt-3 pb-5 outline-none sm:rounded-[20px] sm:p-6"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                border: '1px solid var(--border-strong)',
+              }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div
+                className="mx-auto mb-2.5 h-1 w-10 shrink-0 rounded-full sm:hidden"
+                style={{ backgroundColor: 'var(--border-strong)' }}
+              />
+              <div className="hairline-b mb-3 flex shrink-0 items-center justify-between gap-2 pb-2.5">
+                <h2 className="text-base font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  Novità versione {manifest.versionName}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setNotesModalOpen(false)}
+                  aria-label="Chiudi novità"
+                  className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-[var(--bg-elevated)]"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  <X size={18} strokeWidth={1.6} />
+                </button>
+              </div>
+              <ul
+                className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain pl-5 text-sm leading-relaxed list-disc"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                {parseReleaseNotesBullets(manifest.notes).map((item, idx) => (
+                  <li key={idx}>{item}</li>
+                ))}
+              </ul>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };
