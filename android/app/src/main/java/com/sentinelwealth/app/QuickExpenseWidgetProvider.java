@@ -5,53 +5,34 @@ import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
 import android.content.Context;
 import android.content.Intent;
-import android.view.View;
 import android.widget.RemoteViews;
 
 /**
- * Widget home screen per inserimento rapido spese in coda locale (funziona anche a caveau bloccato).
+ * Widget home screen 1x1 minimalista: apre direttamente l'app sulla schermata "Nuova spesa".
  */
 public class QuickExpenseWidgetProvider extends AppWidgetProvider {
 
+    public static final String EXTRA_QUICK_ACTION = "quick_action";
+    public static final String ACTION_EXPENSE = "expense";
+
     @Override
     public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
-        updateAll(context, appWidgetManager, appWidgetIds);
-    }
-
-    public static void updateAll(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
-        final int pendingCount = PendingExpenseStore.count(context);
-
         for (int widgetId : appWidgetIds) {
             final RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_quick_expense);
 
-            if (pendingCount > 0) {
-                final String badge = pendingCount == 1
-                        ? "1 in attesa"
-                        : pendingCount + " in attesa";
-                views.setTextViewText(R.id.widget_pending_badge, badge);
-                views.setViewVisibility(R.id.widget_pending_badge, View.VISIBLE);
-            } else {
-                views.setViewVisibility(R.id.widget_pending_badge, View.GONE);
-            }
+            final Intent intent = new Intent(context, MainActivity.class);
+            intent.setAction(Intent.ACTION_VIEW);
+            intent.putExtra(EXTRA_QUICK_ACTION, ACTION_EXPENSE);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
 
-            final Intent quickIntent = new Intent(context, QuickExpenseActivity.class);
-            quickIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            final PendingIntent quickPending = PendingIntent.getActivity(
+            final PendingIntent pendingIntent = PendingIntent.getActivity(
                     context,
-                    1001,
-                    quickIntent,
+                    2001,
+                    intent,
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-            views.setOnClickPendingIntent(R.id.widget_btn_add_expense, quickPending);
 
-            final Intent openAppIntent = new Intent(context, MainActivity.class);
-            openAppIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            final PendingIntent openAppPending = PendingIntent.getActivity(
-                    context,
-                    1002,
-                    openAppIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-            views.setOnClickPendingIntent(R.id.widget_btn_open_app, openAppPending);
-            views.setOnClickPendingIntent(R.id.widget_header, openAppPending);
+            views.setOnClickPendingIntent(R.id.widget_root, pendingIntent);
+            views.setOnClickPendingIntent(R.id.widget_expense_btn, pendingIntent);
 
             appWidgetManager.updateAppWidget(widgetId, views);
         }

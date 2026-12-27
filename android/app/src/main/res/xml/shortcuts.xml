@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="new_expense"
+        android:enabled="true"
+        android:icon="@drawable/widget_expense_icon"
+        android:shortcutShortLabel="@string/shortcut_new_expense_short"
+        android:shortcutLongLabel="@string/shortcut_new_expense_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.sentinelwealth.app"
+            android:targetClass="com.sentinelwealth.app.MainActivity">
+            <extra android:name="quick_action" android:value="expense" />
+        </intent>
+    </shortcut>
+</shortcuts>

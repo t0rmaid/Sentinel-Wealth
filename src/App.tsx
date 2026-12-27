@@ -29,11 +29,6 @@ import {
 } from 'lucide-react';
 import { getInstalledAppVersion } from './utils/appUpdater';
 import {
-  ackPendingExpensesInNative,
-  buildTransactionsFromPendingExpenses,
-  readPendingExpensesFromNative,
-} from './utils/pendingExpenses';
-import {
   DEFAULT_HOME_SECTIONS,
   DEMO_PRICE_SYNC_AT,
   DEMO_TODAY,
@@ -478,44 +473,23 @@ export function App() {
       }
     }
 
-    // ADR-055: importa eventuali spese rapide in coda dal widget Android (idempotente).
-    const pendingWidget = readPendingExpensesFromNative();
-    if (pendingWidget.length > 0) {
-      if (!loaded.prefs.isDemoMode) {
-        const res = buildTransactionsFromPendingExpenses({
-          pending: pendingWidget,
-          existingTransactions: loaded.transactions,
-          accounts: loaded.accounts,
-          categories: loaded.categories,
-          defaultExpenseAccountId: loaded.prefs.defaultExpenseAccountId,
-          payeeCategorySuggestionsEnabled: loaded.prefs.payeeCategorySuggestionsEnabled ?? true,
-        });
-        if (res.imported.length > 0) {
-          loaded.transactions = [...res.imported, ...loaded.transactions];
-          const label =
-            res.imported.length === 1
-              ? `1 spesa dal widget importata (${formatEur(res.imported[0].amountCents)})`
-              : `${res.imported.length} spese dal widget importate`;
-          showToast(label);
-        }
-        const toAck = [...res.importedIds, ...res.skippedIds];
-        if (toAck.length > 0) ackPendingExpensesInNative(toAck);
-      } else {
-        showToast(
-          pendingWidget.length === 1
-            ? '1 spesa in coda dal widget (esci dalla demo per importarla)'
-            : `${pendingWidget.length} spese in coda dal widget (esci dalla demo per importarle)`
-        );
-      }
-    }
-
     applyLoadedState(loaded);
     setVaultEncrypted(isVaultEncryptionActive());
     setVaultLocked(false);
     setDbReady(true);
 
-    // Support direct home-screen shortcut ?action=expense (Point I)
-    const actionParam = new URLSearchParams(window.location.search).get('action');
+    // Support direct home-screen shortcut/widget ?action=expense or native quick_action extra
+    let actionParam = new URLSearchParams(window.location.search).get('action');
+    if (!actionParam) {
+      try {
+        const nativeBridge = (window as unknown as { SentinelNative?: { consumePendingQuickAction?: () => string } })
+          .SentinelNative;
+        const nativeAction = nativeBridge?.consumePendingQuickAction?.();
+        if (nativeAction) actionParam = nativeAction;
+      } catch {
+        // Ignore bridge read errors
+      }
+    }
     if (actionParam === 'expense' || actionParam === 'income' || actionParam === 'transfer') {
       setEditingTransaction(null);
       setQuickAddTab(actionParam);
@@ -555,35 +529,26 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // ADR-055: importa spese dal widget aggiunte mentre l'app era aperta in background.
+  // ADR-056: gestisce il tap sul widget 1x1 / shortcut quando l'app è già aperta e sbloccata.
   useEffect(() => {
-    if (!dbReady || vaultLocked || isDemoMode) return;
-    const onPending = () => {
-      const pendingWidget = readPendingExpensesFromNative();
-      if (pendingWidget.length === 0) return;
-      const res = buildTransactionsFromPendingExpenses({
-        pending: pendingWidget,
-        existingTransactions: transactions,
-        accounts,
-        categories,
-        defaultExpenseAccountId,
-        payeeCategorySuggestionsEnabled,
-      });
-      if (res.imported.length > 0) {
-        setTransactions((prev) => [...res.imported, ...prev]);
-        const label =
-          res.imported.length === 1
-            ? `1 spesa dal widget importata (${formatEur(res.imported[0].amountCents)})`
-            : `${res.imported.length} spese dal widget importate`;
-        showToast(label);
+    if (!dbReady || vaultLocked) return;
+    const onQuickAction = (evt: Event) => {
+      const detail = (evt as CustomEvent<string>).detail;
+      if (detail !== 'expense' && detail !== 'income' && detail !== 'transfer') return;
+      try {
+        const nativeBridge = (window as unknown as { SentinelNative?: { consumePendingQuickAction?: () => string } })
+          .SentinelNative;
+        nativeBridge?.consumePendingQuickAction?.();
+      } catch {
+        // Ignore bridge read errors
       }
-      const toAck = [...res.importedIds, ...res.skippedIds];
-      if (toAck.length > 0) ackPendingExpensesInNative(toAck);
+      setEditingTransaction(null);
+      setQuickAddTab(detail);
+      setQuickAddOpen(true);
     };
-    window.addEventListener('sentinel-pending-expenses', onPending);
-    return () => window.removeEventListener('sentinel-pending-expenses', onPending);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dbReady, vaultLocked, isDemoMode, transactions, accounts, categories, defaultExpenseAccountId, payeeCategorySuggestionsEnabled]);
+    window.addEventListener('sentinel-quick-action', onQuickAction);
+    return () => window.removeEventListener('sentinel-quick-action', onQuickAction);
+  }, [dbReady, vaultLocked]);
 
   // ADR-043: verifica la password e prepara lo stato; l'ingresso avviene al termine dell'animazione.
   const handleUnlockVault = async (password: string): Promise<string | null> => {

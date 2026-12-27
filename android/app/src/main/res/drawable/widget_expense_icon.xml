@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="72dp"
+    android:height="72dp"
+    android:viewportWidth="72"
+    android:viewportHeight="72">
+
+    <!-- Base card squircle in app dark surface tone (#272A2F) -->
+    <path
+        android:fillColor="#272A2F"
+        android:pathData="M20,6h32c7.73,0 14,6.27 14,14v32c0,7.73 -6.27,14 -14,14H20c-7.73,0 -14,-6.27 -14,-14V20c0,-7.73 6.27,-14 14,-14z" />
+
+    <!-- Subtle inner border -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#3D434D"
+        android:strokeWidth="1.5"
+        android:pathData="M20,6.75h32c7.32,0 13.25,5.93 13.25,13.25v32c0,7.32 -5.93,13.25 -13.25,13.25H20c-7.32,0 -13.25,-5.93 -13.25,-13.25V20c0,-7.32 5.93,-13.25 13.25,-13.25z" />
+
+    <!-- Soft warm-red circle behind expense arrow -->
+    <path
+        android:fillColor="#3A2326"
+        android:pathData="M34,15c9.94,0 18,8.06 18,18s-8.06,18 -18,18 -18,-8.06 -18,-18 8.06,-18 18,-18z" />
+
+    <!-- Crisp expense arrow (down-right / outflow) in muted coral-red -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#F06B6B"
+        android:strokeWidth="3.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M26,25L41,40M41,28L41,40L29,40" />
+
+    <!-- Small minus badge accent on top-left inside circle -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#F8A5A5"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:pathData="M22,36h6" />
+
+    <!-- Mini Sentinel Wealth tower emblem badge in bottom-right corner -->
+    <path
+        android:fillColor="#14181E"
+        android:strokeColor="#272A2F"
+        android:strokeWidth="2.2"
+        android:pathData="M55,44c6.08,0 11,4.92 11,11s-4.92,11 -11,11 -11,-4.92 -11,-11 4.92,-11 11,-11z" />
+
+    <!-- Minimalist tower silhouette (#F6F7F2) -->
+    <path
+        android:fillColor="#F6F7F2"
+        android:pathData="M50.5,49.5h2v2h1.5v-2h2v2h1.5v-2h2v3.2l-1,0.9v7.4h-7v-7.4l-1,-0.9v-3.2z" />
+
+    <!-- Tiny warm accent wave dot under tower -->
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M50.5,61.6h9v1.4h-9z" />
+</vector>

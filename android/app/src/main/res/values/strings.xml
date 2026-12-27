@@ -4,5 +4,7 @@
     <string name="title_activity_main">Sentinel Wealth</string>
     <string name="package_name">com.sentinelwealth.app</string>
     <string name="custom_url_scheme">com.sentinelwealth.app</string>
-    <string name="widget_quick_expense_desc">Aggiungi rapidamente una spesa in coda locale, anche a caveau bloccato.</string>
+    <string name="widget_quick_expense_desc">Apri direttamente Nuova spesa</string>
+    <string name="shortcut_new_expense_short">Nuova spesa</string>
+    <string name="shortcut_new_expense_long">Apri Nuova spesa</string>
 </resources>

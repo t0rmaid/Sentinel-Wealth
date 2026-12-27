@@ -69,6 +69,7 @@ public class MainActivity extends BridgeActivity {
     private volatile String checkState = "idle";
     private volatile String checkBody = "";
     private volatile String checkError = "";
+    private volatile String pendingQuickAction = "";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -77,6 +78,7 @@ public class MainActivity extends BridgeActivity {
 
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
+        captureQuickAction(getIntent(), false);
 
         // Match dark canvas behind system bars so there is never a harsh white flash.
         contentRoot = findViewById(android.R.id.content);
@@ -103,21 +105,33 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
-    public void onResume() {
-        super.onResume();
-        notifyPendingExpensesIfAny();
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        captureQuickAction(intent, true);
     }
 
-    private void notifyPendingExpensesIfAny() {
-        try {
-            if (PendingExpenseStore.count(this) <= 0) return;
-            final WebView webView = getBridge() != null ? getBridge().getWebView() : null;
-            if (webView == null) return;
-            webView.post(() -> webView.evaluateJavascript(
-                    "window.dispatchEvent(new CustomEvent('sentinel-pending-expenses'));",
-                    null));
-        } catch (Exception ignored) {
-            // Non fatale: l'import avverrà comunque al prossimo avvio/sblocco.
+    private void captureQuickAction(Intent intent, boolean dispatchEvent) {
+        if (intent == null) return;
+        final String action = intent.getStringExtra(QuickExpenseWidgetProvider.EXTRA_QUICK_ACTION);
+        if (action == null || action.trim().isEmpty()) return;
+        final String normalized = action.trim();
+        if (!"expense".equals(normalized) && !"income".equals(normalized) && !"transfer".equals(normalized)) {
+            return;
+        }
+        pendingQuickAction = normalized;
+        intent.removeExtra(QuickExpenseWidgetProvider.EXTRA_QUICK_ACTION);
+        if (dispatchEvent) {
+            try {
+                final WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+                if (webView != null) {
+                    webView.post(() -> webView.evaluateJavascript(
+                            "window.dispatchEvent(new CustomEvent('sentinel-quick-action', { detail: '" + normalized + "' }));",
+                            null));
+                }
+            } catch (Exception ignored) {
+                // Verrà consumato da finalizeLoadedState al caricamento/sblocco.
+            }
         }
     }
 
@@ -151,20 +165,12 @@ public class MainActivity extends BridgeActivity {
             runOnUiThread(() -> applyCanvasColor(dark ? CANVAS_DARK : CANVAS_LIGHT, dark));
         }
 
-        // ADR-055: coda persistente spese rapide dal widget Android (funziona a caveau bloccato).
+        // ADR-056: legge e consuma un'eventuale azione rapida lanciata dal widget 1x1 o dallo shortcut.
         @JavascriptInterface
-        public String getPendingExpenses() {
-            return PendingExpenseStore.readAllJson(MainActivity.this);
-        }
-
-        @JavascriptInterface
-        public void ackPendingExpenses(String idsJson) {
-            PendingExpenseStore.acknowledge(MainActivity.this, idsJson);
-        }
-
-        @JavascriptInterface
-        public int getPendingExpensesCount() {
-            return PendingExpenseStore.count(MainActivity.this);
+        public String consumePendingQuickAction() {
+            final String action = pendingQuickAction;
+            pendingQuickAction = "";
+            return action == null ? "" : action;
         }
 
         @JavascriptInterface
