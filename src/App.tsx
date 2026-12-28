@@ -1144,6 +1144,10 @@ export function App() {
       setTxMonthFilter(null);
       setTxReturnBudgetMonth(null);
     }
+    if (nextView === 'settings') {
+      // ADR-066: in Impostazioni il FAB non è montato; evita stato aperto residuo.
+      setFabOpen(false);
+    }
     setView(nextView);
     setMobileMenuOpen(false);
   };
@@ -3718,9 +3722,9 @@ export function App() {
                                 className="m3-pressable min-h-10 cursor-pointer px-3 py-2 text-sm font-medium sm:min-h-0 sm:px-2.5 sm:py-1 sm:text-xs"
                                 style={{
                                   borderRadius: allActive ? '9px' : '6px',
-                                  backgroundColor: allActive ? 'var(--bg-elevated)' : 'transparent',
-                                  color: allActive ? 'var(--text-primary)' : 'var(--text-muted)',
-                                  border: `1px solid ${allActive ? 'var(--border-strong)' : 'transparent'}`,
+                                  backgroundColor: allActive ? 'var(--accent-soft)' : 'transparent',
+                                  color: allActive ? 'var(--accent-primary)' : 'var(--text-muted)',
+                                  border: `1px solid ${allActive ? 'var(--accent-primary)' : 'transparent'}`,
                                 }}
                               >
                                 Tutti
@@ -4042,7 +4046,9 @@ export function App() {
         </div>
       </div>
 
-      {/* Bottom-right Expandable FAB "+" — morph fluido squircle ↔ tondo e icona a 45° */}
+      {/* Bottom-right Expandable FAB "+" — morph fluido squircle ↔ tondo e icona a 45° (ADR-066: assente in Impostazioni) */}
+      {view !== 'settings' && (
+        <>
       <div
         aria-hidden="true"
         data-open={fabOpen ? 'true' : 'false'}
@@ -4050,7 +4056,7 @@ export function App() {
         style={{ backgroundColor: 'rgba(0, 0, 0, 0.28)' }}
         onClick={() => setFabOpen(false)}
       />
-      <div className="fixed right-5 bottom-5 z-40 flex flex-col items-end gap-3 lg:right-6 lg:bottom-6 lg:gap-2">
+      <div className="pointer-events-none fixed right-5 bottom-5 z-40 flex flex-col items-end gap-3 lg:right-6 lg:bottom-6 lg:gap-2">
         <div
           data-fab-menu
           data-open={fabOpen ? 'true' : 'false'}
@@ -4096,7 +4102,7 @@ export function App() {
           onClick={() => setFabOpen((o) => !o)}
           aria-label={fabOpen ? 'Chiudi menu rapido' : 'Apri menu rapido'}
           aria-expanded={fabOpen}
-          className="fab-morph m3-pressable flex h-16 w-16 cursor-pointer items-center justify-center shadow-lg lg:h-14 lg:w-14"
+          className="fab-morph m3-pressable pointer-events-auto flex h-16 w-16 cursor-pointer items-center justify-center shadow-lg lg:h-14 lg:w-14"
           style={{
             backgroundColor: 'var(--fab-bg)',
             color: 'var(--fab-fg)',
@@ -4112,6 +4118,8 @@ export function App() {
           />
         </button>
       </div>
+        </>
+      )}
 
       {/* Modals */}
       <QuickAddModal
