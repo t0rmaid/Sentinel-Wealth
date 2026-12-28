@@ -293,11 +293,11 @@ export function getInvestmentsFreshness(input: FreshnessInput): InvestmentsFresh
 
   if (!Number.isFinite(staleDays) || staleDays > threshold) {
     const daysLabel = Number.isFinite(staleDays) ? ` (${staleDays} gg)` : '';
-    const eodPart = latestValuedAt ? ` · EOD ${formatDayMonthIt(latestValuedAt)}` : '';
+    const eodPart = latestValuedAt ? `EOD ${formatDayMonthIt(latestValuedAt)}` : 'Da aggiornare';
     return {
       state: 'stale',
-      label: `Da aggiornare${eodPart}${daysLabel}`,
-      shortLabel: 'Da aggiornare',
+      label: `${eodPart}${daysLabel}`,
+      shortLabel: eodPart,
       detail: `Ultimo prezzo automatico: ${formatDayIt(latestValuedAt)}. Soglia di freschezza: ${threshold} giorni.`,
       staleDays,
       autoEtfCount: autoEtfs.length,

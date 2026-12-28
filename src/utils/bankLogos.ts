@@ -14,15 +14,15 @@ export const BANK_LOGO_LABELS: Record<BankLogoId, string> = {
   paypal: 'PayPal',
 };
 
-/** Voci proposte dal datalist nel campo "Banca / Istituto". */
+/** Voci proposte dal picker "Banca / Istituto" (ordinate alfabeticamente). */
 export const BANK_INSTITUTION_OPTIONS: string[] = [
-  'Revolut',
   'BPER',
-  'Directa',
   'Buddybank',
   'Crypto.com',
+  'Directa',
   'PayPal',
-];
+  'Revolut',
+].sort((a, b) => a.localeCompare(b, 'it', { sensitivity: 'base' }));
 
 function normalizeInstitution(raw: string): string {
   return raw

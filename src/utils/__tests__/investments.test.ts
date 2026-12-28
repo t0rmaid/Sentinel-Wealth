@@ -10,6 +10,7 @@ import {
   recomputeEtfFromLots,
   upsertAssetValuation,
 } from '../investments';
+import { parseEulerpoolExchangePayload } from '../eulerpool';
 
 describe('strumenti finanziari (ADR-037/038)', () => {
   it('normalizza e valida gli ISIN', () => {
@@ -100,5 +101,25 @@ describe('strumenti finanziari (ADR-037/038)', () => {
       ['2026-01-01', '2026-01-02', '2026-01-03', '2026-01-04']
     );
     expect(series).toEqual([10000, 15000, 17000, 17000]);
+  });
+
+  it('parseEulerpoolExchangePayload preferisce piazze EUR e rifiuta solo valute estere', () => {
+    const eurRes = parseEulerpoolExchangePayload([
+      { exchange: 'XLON', currency: 'GBP', price: 85.2, timestamp: 1798120000000 },
+      { exchange: 'XETR', currency: 'EUR', price: 100.4, timestamp: 1798120000000 },
+      { exchange: 'XMIL', currency: 'EUR', price: 100.5, timestamp: 1798120000000 },
+    ]);
+    expect(eurRes.kind).toBe('ok');
+    if (eurRes.kind === 'ok') {
+      expect(eurRes.quote.exchange).toBe('XMIL');
+      expect(eurRes.quote.price).toBe(100.5);
+      expect(eurRes.quote.currency).toBe('EUR');
+    }
+
+    const nonEur = parseEulerpoolExchangePayload([
+      { exchange: 'XLON', currency: 'USD', price: 112.1, timestamp: 1798120000000 },
+      { exchange: 'XLON', currency: 'GBP', price: 88.4, timestamp: 1798120000000 },
+    ]);
+    expect(nonEur).toEqual({ kind: 'wrong_currency', currencies: ['GBP', 'USD'] });
   });
 });

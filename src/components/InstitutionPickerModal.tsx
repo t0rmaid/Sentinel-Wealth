@@ -25,7 +25,9 @@ export const InstitutionPickerModal: React.FC<InstitutionPickerModalProps> = ({
   const current = value.trim();
   const known = BANK_INSTITUTION_OPTIONS;
   const extra = current && !known.some((opt) => opt.toLowerCase() === current.toLowerCase()) ? [current] : [];
-  const options = [...extra, ...known];
+  const options = [...extra, ...known].sort((a, b) =>
+    a.localeCompare(b, 'it', { sensitivity: 'base' })
+  );
 
   return createPortal(
     <div

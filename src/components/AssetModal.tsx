@@ -1,13 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Check, ChevronDown, ChevronRight, Plus, Trash2, X } from 'lucide-react';
 import type { AssetClass, AssetPriceSource, Broker, EtfLot, InvestmentAsset } from '../types';
 import { formatDateFull, formatEur } from '../utils/format';
 import { newId } from '../utils/ids';
 import { useModalA11y } from '../hooks/useModalA11y';
 import { PickerSelect } from './PickerSelect';
+import { ConfirmDialog } from './ConfirmDialog';
 import {
   formatEuroInput,
   formatQuantity,
+  getAssetPriceBadge,
   isValidIsin,
   normalizeIsin,
   parseEuroToCentsAllowZero,
@@ -18,12 +21,12 @@ import {
 interface AssetModalProps {
   open: boolean;
   editingAsset?: InvestmentAsset | null;
-  /** ADR-037: broker preselezionato quando si apre "Nuovo strumento" da un broker. */
   initialBrokerId?: string;
   brokers: Broker[];
   todayIso: string;
   onClose: () => void;
   onSave: (asset: InvestmentAsset) => void;
+  onDelete?: (asset: InvestmentAsset) => void;
 }
 
 const fieldStyle: React.CSSProperties = {
@@ -33,14 +36,12 @@ const fieldStyle: React.CSSProperties = {
   color: 'var(--text-primary)',
 };
 
-const smallFieldStyle: React.CSSProperties = {
-  ...fieldStyle,
-  borderRadius: '6px',
-};
-
-const labelStyle: React.CSSProperties = { color: 'var(--text-muted)' };
-
-/** ADR-037: creazione/modifica strumento (ETF con lotti o Obbligazione/BOT). */
+/**
+ * ADR-069: modale strumento ridisegnata.
+ * Separa nettamente Anagrafica (collassabile, chiusa in modifica) da Acquisti/Lotti,
+ * con tipografia leggibile (input 16px, label 13px, righe ≥44px), form quota compatto
+ * con anteprima live del PMC e rimozione di tutte le icone penna/cestino sulle righe.
+ */
 export const AssetModal: React.FC<AssetModalProps> = ({
   open,
   editingAsset,
@@ -49,6 +50,7 @@ export const AssetModal: React.FC<AssetModalProps> = ({
   todayIso,
   onClose,
   onSave,
+  onDelete,
 }) => {
   const [brokerId, setBrokerId] = useState('');
   const [assetClass, setAssetClass] = useState<AssetClass>('etf');
@@ -56,7 +58,11 @@ export const AssetModal: React.FC<AssetModalProps> = ({
   const [name, setName] = useState('');
   const [isin, setIsin] = useState('');
 
-  // ETF
+  // Sezioni collassabili
+  const [anagraficaOpen, setAnagraficaOpen] = useState(true);
+  const [lotFormOpen, setLotFormOpen] = useState(false);
+
+  // ETF lotti
   const [lots, setLots] = useState<EtfLot[]>([]);
   const [lotEditingId, setLotEditingId] = useState<string | null>(null);
   const [lotDate, setLotDate] = useState(todayIso);
@@ -71,23 +77,29 @@ export const AssetModal: React.FC<AssetModalProps> = ({
   const [purchaseCostText, setPurchaseCostText] = useState('');
   const [maturityDate, setMaturityDate] = useState('');
 
-  // Valore attuale (fallback manuale per ETF, principale per BOT)
+  // Valore attuale (override manuale per ETF, principale per BOT)
   const [currentValueText, setCurrentValueText] = useState('');
   const [currentValueTouched, setCurrentValueTouched] = useState(false);
 
   const [error, setError] = useState<string | null>(null);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
 
-  useEffect(() => {
-    if (!open) return;
-    setError(null);
-    setCurrentValueTouched(false);
-    setLotError(null);
+  const resetLotForm = () => {
     setLotEditingId(null);
     setLotDate(todayIso);
     setLotQuantity('');
     setLotUnitPrice('');
     setLotFees('0,00');
     setLotNote('');
+    setLotError(null);
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    setError(null);
+    setCurrentValueTouched(false);
+    setDeleteConfirmOpen(false);
+    resetLotForm();
     if (editingAsset) {
       setBrokerId(editingAsset.brokerId);
       setAssetClass(editingAsset.assetClass);
@@ -103,6 +115,9 @@ export const AssetModal: React.FC<AssetModalProps> = ({
       );
       setMaturityDate(editingAsset.maturityDate ?? '');
       setCurrentValueText(formatEuroInput(editingAsset.currentValueCents));
+      // In modifica: Anagrafica collassata, form nuovo acquisto chiuso (focus sui lotti esistenti)
+      setAnagraficaOpen(false);
+      setLotFormOpen(false);
     } else {
       setBrokerId(initialBrokerId ?? brokers[0]?.id ?? '');
       setAssetClass('etf');
@@ -114,655 +129,896 @@ export const AssetModal: React.FC<AssetModalProps> = ({
       setPurchaseCostText('');
       setMaturityDate('');
       setCurrentValueText('');
+      // In creazione: entrambe le sezioni aperte
+      setAnagraficaOpen(true);
+      setLotFormOpen(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, editingAsset]);
 
-  const etfTotals = useMemo(() => recomputeEtfFromLots(lots), [lots]);
+  const dialogRef = useModalA11y<HTMLDivElement>(open, () => {
+    if (deleteConfirmOpen) return;
+    onClose();
+  });
 
-  const dialogRef = useModalA11y<HTMLDivElement>(open, onClose);
+  const normalizedIsin = normalizeIsin(isin);
+  const isinValid = normalizedIsin.length > 0 && isValidIsin(normalizedIsin);
+  const brokerName = brokers.find((b) => b.id === brokerId)?.name ?? 'Broker';
+
+  const lotTotals = useMemo(() => recomputeEtfFromLots(lots), [lots]);
+
+  // Anteprima live del totale ordine e del nuovo PMC mentre l'utente compila il form quota
+  const liveLotPreview = useMemo(() => {
+    const qty = parsePositiveQuantity(lotQuantity);
+    const priceCents = parseEuroToCentsAllowZero(lotUnitPrice);
+    const feesCents = parseEuroToCentsAllowZero(lotFees) ?? 0;
+    if (qty === null || qty <= 0 || priceCents === null || priceCents <= 0) return null;
+    const orderTotal = Math.round(qty * priceCents) + Math.max(0, feesCents);
+    const draftLot: EtfLot = {
+      id: lotEditingId ?? '__preview__',
+      date: lotDate || todayIso,
+      quantity: qty,
+      unitPriceCents: priceCents,
+      feesCents: Math.max(0, feesCents),
+    };
+    const nextLots = lotEditingId
+      ? lots.map((l) => (l.id === lotEditingId ? draftLot : l))
+      : [...lots, draftLot];
+    const nextSummary = recomputeEtfFromLots(nextLots);
+    return { orderTotal, nextAvgPriceCents: nextSummary.avgUnitPriceCents };
+  }, [lotQuantity, lotUnitPrice, lotFees, lotEditingId, lotDate, todayIso, lots]);
 
   if (!open) return null;
 
-  const resetLotForm = () => {
-    setLotEditingId(null);
-    setLotDate(todayIso);
-    setLotQuantity('');
-    setLotUnitPrice('');
-    setLotFees('0,00');
-    setLotNote('');
-    setLotError(null);
+  const priceBadge = editingAsset ? getAssetPriceBadge(editingAsset) : null;
+
+  const openNewLotForm = () => {
+    resetLotForm();
+    setLotFormOpen(true);
   };
 
-  const startEditLot = (lot: EtfLot) => {
+  const openEditLotForm = (lot: EtfLot) => {
     setLotEditingId(lot.id);
-    setLotDate(lot.date.slice(0, 10));
-    setLotQuantity(String(lot.quantity).replace('.', ','));
+    setLotDate(lot.date);
+    setLotQuantity(formatQuantity(lot.quantity));
     setLotUnitPrice(formatEuroInput(lot.unitPriceCents));
-    setLotFees(formatEuroInput(lot.feesCents));
+    setLotFees(formatEuroInput(lot.feesCents ?? 0));
     setLotNote(lot.note ?? '');
     setLotError(null);
+    setLotFormOpen(true);
   };
 
   const handleSaveLot = () => {
-    const quantity = parsePositiveQuantity(lotQuantity);
+    const qty = parsePositiveQuantity(lotQuantity);
+    if (qty === null || qty <= 0) {
+      setLotError('Inserisci una quantità valida.');
+      return;
+    }
     const unitPriceCents = parseEuroToCentsAllowZero(lotUnitPrice);
-    const feesCents = parseEuroToCentsAllowZero(lotFees);
-    if (!lotDate || !/^\d{4}-\d{2}-\d{2}$/.test(lotDate)) {
-      setLotError('Indica la data di acquisto del lotto.');
-      return;
-    }
-    if (quantity === null) {
-      setLotError('Inserisci una quantità valida maggiore di zero.');
-      return;
-    }
     if (unitPriceCents === null || unitPriceCents <= 0) {
       setLotError('Inserisci un prezzo unitario valido.');
       return;
     }
-    if (feesCents === null) {
-      setLotError('Inserisci commissioni valide (anche 0).');
+    const feesCents = parseEuroToCentsAllowZero(lotFees);
+    if (feesCents === null || feesCents < 0) {
+      setLotError('Commissioni non valide.');
       return;
     }
-    if (lotEditingId) {
-      setLots((prev) =>
-        prev.map((l) =>
-          l.id === lotEditingId
-            ? {
-                ...l,
-                date: lotDate,
-                quantity,
-                unitPriceCents,
-                feesCents,
-                note: lotNote.trim() || undefined,
-              }
-            : l
-        )
-      );
-    } else {
-      setLots((prev) => [
-        ...prev,
-        {
-          id: newId('lot'),
-          date: lotDate,
-          quantity,
-          unitPriceCents,
-          feesCents,
-          note: lotNote.trim() || undefined,
-        },
-      ]);
-    }
+    const nextLot: EtfLot = {
+      id: lotEditingId ?? newId('lot'),
+      date: lotDate || todayIso,
+      quantity: qty,
+      unitPriceCents,
+      feesCents,
+      note: lotNote.trim() || undefined,
+    };
+    setLots((prev) =>
+      lotEditingId
+        ? prev.map((l) => (l.id === lotEditingId ? nextLot : l))
+        : [...prev, nextLot].sort((a, b) => b.date.localeCompare(a.date))
+    );
     resetLotForm();
+    setLotFormOpen(false);
   };
 
-  const handleDeleteLot = (id: string) => {
-    setLots((prev) => prev.filter((l) => l.id !== id));
-    if (lotEditingId === id) resetLotForm();
+  const handleDeleteLot = (lotId: string) => {
+    setLots((prev) => prev.filter((l) => l.id !== lotId));
+    if (lotEditingId === lotId) {
+      resetLotForm();
+      setLotFormOpen(false);
+    }
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (!brokerId || !brokers.some((b) => b.id === brokerId)) {
+
+    if (!brokerId) {
       setError('Seleziona un broker.');
       return;
     }
-    const cleanTicker = ticker.trim();
+    const cleanTicker = ticker.trim().toUpperCase();
     const cleanName = name.trim();
-    const cleanIsin = normalizeIsin(isin);
     if (!cleanTicker) {
+      setAnagraficaOpen(true);
       setError('Inserisci il ticker dello strumento.');
       return;
     }
     if (!cleanName) {
+      setAnagraficaOpen(true);
       setError('Inserisci il nome dello strumento.');
       return;
     }
-    if (!cleanIsin) {
-      setError('Inserisci il codice ISIN dello strumento.');
-      return;
-    }
-    if (!isValidIsin(cleanIsin)) {
-      setError('ISIN non valido: usa 12 caratteri nel formato standard (es. IE00BK5BQT80).');
+    if (!isinValid) {
+      setAnagraficaOpen(true);
+      setError('Inserisci un ISIN valido (12 caratteri).');
       return;
     }
 
     if (assetClass === 'etf') {
-      if (lots.length === 0) {
-        setError('Aggiungi almeno un lotto di acquisto per l’ETF.');
+      // Se l'utente sta creando e ha compilato la quota ma non ha premuto "Aggiungi acquisto", salviamola al volo!
+      let finalLots = lots;
+      if (lotFormOpen && (lotQuantity.trim() || lotUnitPrice.trim())) {
+        const qty = parsePositiveQuantity(lotQuantity);
+        const unitPriceCents = parseEuroToCentsAllowZero(lotUnitPrice);
+        const feesCents = parseEuroToCentsAllowZero(lotFees) ?? 0;
+        if (qty && qty > 0 && unitPriceCents && unitPriceCents > 0 && feesCents >= 0) {
+          const inlineLot: EtfLot = {
+            id: lotEditingId ?? newId('lot'),
+            date: lotDate || todayIso,
+            quantity: qty,
+            unitPriceCents,
+            feesCents,
+            note: lotNote.trim() || undefined,
+          };
+          finalLots = lotEditingId
+            ? lots.map((l) => (l.id === lotEditingId ? inlineLot : l))
+            : [...lots, inlineLot];
+        }
+      }
+
+      if (finalLots.length === 0) {
+        setError('Aggiungi almeno un acquisto (lotto) per questo ETF.');
         return;
       }
-      if (lotEditingId) {
-        setError('Salva o annulla il lotto in modifica prima di salvare lo strumento.');
-        return;
-      }
-      const totals = recomputeEtfFromLots(lots);
-      if (totals.quantity <= 0) {
-        setError('I lotti devono avere una quantità maggiore di zero.');
-        return;
-      }
+
+      const summary = recomputeEtfFromLots(finalLots);
       const parsedCurrent = currentValueText.trim() ? parseEuroToCentsAllowZero(currentValueText) : null;
-      if (currentValueText.trim() && parsedCurrent === null) {
+      if (currentValueText.trim() && (parsedCurrent === null || parsedCurrent < 0)) {
         setError('Valore attuale non valido.');
         return;
       }
-      let newCurrent: number;
-      let priceSource: AssetPriceSource;
-      let lastValuedAt: string;
-      let lastPriceError: string | undefined;
-      if (!editingAsset) {
-        newCurrent = parsedCurrent ?? totals.costBasisCents;
-        priceSource = 'manual';
-        lastValuedAt = todayIso;
-        lastPriceError = undefined;
-      } else if (currentValueTouched) {
-        newCurrent = parsedCurrent ?? totals.costBasisCents;
-        const currentChanged = newCurrent !== editingAsset.currentValueCents;
-        priceSource = currentChanged ? 'manual' : editingAsset.priceSource ?? 'manual';
-        lastValuedAt = currentChanged ? todayIso : editingAsset.lastValuedAt;
-        lastPriceError = currentChanged ? undefined : editingAsset.lastPriceError;
-      } else {
-        // Valore non toccato: se cambiano le quote, scala il valore esistente
-        // (implica lo stesso prezzo per quota) mantenendo la fonte Auto/Manuale.
-        const existingQty = editingAsset.quantity ?? 0;
-        if (existingQty > 0 && totals.quantity !== existingQty) {
-          newCurrent = Math.round((editingAsset.currentValueCents * totals.quantity) / existingQty);
-        } else {
-          newCurrent = editingAsset.currentValueCents;
-        }
-        priceSource = editingAsset.priceSource ?? 'manual';
-        lastValuedAt = editingAsset.lastValuedAt;
-        lastPriceError = editingAsset.lastPriceError;
-      }
-      const asset: InvestmentAsset = {
+      const nextCurrentValue =
+        parsedCurrent !== null ? parsedCurrent : summary.costBasisCents;
+      const priceSource: AssetPriceSource =
+        currentValueTouched || !editingAsset
+          ? 'manual'
+          : editingAsset.priceSource ?? 'manual';
+
+      onSave({
         id: editingAsset?.id ?? newId('as'),
         brokerId,
         assetClass: 'etf',
         ticker: cleanTicker,
         name: cleanName,
-        isin: cleanIsin,
-        quantity: totals.quantity,
-        avgUnitPriceCents: totals.avgUnitPriceCents,
-        lots: lots.map((l) => ({ ...l })),
-        currentValueCents: newCurrent,
-        lastValuedAt,
+        isin: normalizedIsin,
+        quantity: summary.quantity,
+        avgUnitPriceCents: summary.avgUnitPriceCents,
+        lots: finalLots,
+        currentValueCents: nextCurrentValue,
+        lastValuedAt:
+          currentValueTouched || !editingAsset ? todayIso : editingAsset.lastValuedAt,
         priceSource,
-        lastPriceSyncAt: editingAsset?.lastPriceSyncAt,
-        lastPriceError,
-      };
-      onSave(asset);
+        lastPriceSyncAt: currentValueTouched ? undefined : editingAsset?.lastPriceSyncAt,
+        lastPriceError: currentValueTouched ? undefined : editingAsset?.lastPriceError,
+      });
       onClose();
       return;
     }
 
-    // Obbligazioni / BOT
-    const nominal = parseEuroToCentsAllowZero(nominalText);
-    const purchaseCost = parseEuroToCentsAllowZero(purchaseCostText);
-    if (nominal === null || nominal <= 0) {
+    // Obbligazione / BOT
+    const nominalCents = parseEuroToCentsAllowZero(nominalText);
+    if (nominalCents === null || nominalCents <= 0) {
       setError('Inserisci un valore nominale valido.');
       return;
     }
-    if (purchaseCost === null) {
+    const costCents = parseEuroToCentsAllowZero(purchaseCostText);
+    if (costCents === null || costCents <= 0) {
       setError('Inserisci un costo di acquisto valido.');
       return;
     }
-    if (!maturityDate || !/^\d{4}-\d{2}-\d{2}$/.test(maturityDate)) {
-      setError('Indica la data di scadenza del titolo.');
-      return;
-    }
-    const parsedCurrent = currentValueText.trim() ? parseEuroToCentsAllowZero(currentValueText) : null;
-    if (currentValueText.trim() && parsedCurrent === null) {
+    const parsedCurrent = currentValueText.trim() ? parseEuroToCentsAllowZero(currentValueText) : costCents;
+    if (parsedCurrent === null || parsedCurrent < 0) {
       setError('Valore attuale non valido.');
       return;
     }
-    const newCurrent = parsedCurrent ?? purchaseCost;
-    const currentChanged = !editingAsset || newCurrent !== editingAsset.currentValueCents;
-    const asset: InvestmentAsset = {
+
+    onSave({
       id: editingAsset?.id ?? newId('as'),
       brokerId,
       assetClass: 'bond_bot',
       ticker: cleanTicker,
       name: cleanName,
-      isin: cleanIsin,
-      nominalValueCents: nominal,
-      purchaseCostCents: purchaseCost,
-      maturityDate,
-      currentValueCents: newCurrent,
-      lastValuedAt: currentChanged || !editingAsset ? todayIso : editingAsset.lastValuedAt,
+      isin: normalizedIsin,
+      nominalValueCents: nominalCents,
+      purchaseCostCents: costCents,
+      maturityDate: maturityDate || undefined,
+      currentValueCents: parsedCurrent,
+      lastValuedAt: todayIso,
       priceSource: 'manual',
-    };
-    onSave(asset);
+    });
     onClose();
   };
 
-  const etfUntouchedScaledCurrent =
-    editingAsset &&
-    !currentValueTouched &&
-    (editingAsset.quantity ?? 0) > 0 &&
-    etfTotals.quantity !== (editingAsset.quantity ?? 0)
-      ? Math.round((editingAsset.currentValueCents * etfTotals.quantity) / (editingAsset.quantity ?? 1))
-      : null;
-  const currentPreviewCents =
-    assetClass === 'etf'
-      ? etfUntouchedScaledCurrent ??
-        parseEuroToCentsAllowZero(currentValueText) ??
-        etfTotals.costBasisCents
-      : parseEuroToCentsAllowZero(currentValueText) ?? parseEuroToCentsAllowZero(purchaseCostText) ?? 0;
+  const anagraficaSummary = [
+    ticker.trim().toUpperCase() || 'Ticker',
+    assetClass === 'etf' ? 'ETF' : 'Obbl.',
+    normalizedIsin || 'ISIN',
+    brokerName,
+  ].join(' · ');
 
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4"
-      style={{ backgroundColor: 'rgba(0, 0, 0, 0.55)' }}
-    >
+  return createPortal(
+    <>
       <div
-        ref={dialogRef}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-label={editingAsset ? 'Modifica strumento' : 'Nuovo strumento'}
-        data-asset-modal
-        className="fade-in max-h-[92dvh] w-full max-w-[560px] overflow-y-auto overscroll-contain rounded-t-[26px] p-5 pb-6 outline-none sm:rounded-[20px] sm:p-6"
-        style={{
-          backgroundColor: 'var(--bg-surface)',
-          border: '1px solid var(--border-strong)',
-        }}
-        onClick={(e) => e.stopPropagation()}
+        className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4"
+        style={{ backgroundColor: 'rgba(0, 0, 0, 0.55)' }}
+        onClick={onClose}
       >
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-            {editingAsset ? 'Modifica strumento' : 'Nuovo strumento'}
-          </h2>
-          <button type="button" onClick={onClose} className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl hover:bg-[var(--bg-elevated)] sm:h-9 sm:w-9" style={{ color: 'var(--text-muted)' }} aria-label="Chiudi">
-            <X size={16} strokeWidth={1.5} />
-          </button>
-        </div>
+        <div
+          ref={dialogRef}
+          tabIndex={-1}
+          role="dialog"
+          aria-modal="true"
+          aria-label={editingAsset ? `Gestisci ${editingAsset.ticker}` : 'Nuovo strumento'}
+          data-asset-modal
+          className="m3-sheet-enter flex max-h-[92dvh] w-full max-w-[540px] flex-col overflow-hidden rounded-t-[26px] outline-none sm:rounded-[20px]"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            border: '1px solid var(--border-strong)',
+          }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {/* Drag handle mobile */}
+          <div className="shrink-0 pt-2.5 sm:hidden">
+            <div
+              className="mx-auto h-1 w-10 rounded-full"
+              style={{ backgroundColor: 'var(--border-strong)' }}
+            />
+          </div>
 
-        <form onSubmit={handleSubmit} className="space-y-3">
-          {/* Tipo strumento */}
-          <div
-            role="group"
-            aria-label="Tipo strumento"
-            className="grid grid-cols-2 gap-1 p-0.5"
-            style={{ backgroundColor: 'var(--bg-canvas)', borderRadius: 'var(--radius-sm)' }}
-          >
-            {(
-              [
-                { id: 'etf', label: 'ETF' },
-                { id: 'bond_bot', label: 'Obbligazione / BOT' },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                data-asset-class-option={opt.id}
-                aria-pressed={assetClass === opt.id}
-                onClick={() => setAssetClass(opt.id)}
-                className="cursor-pointer rounded-md py-1.5 text-xs font-medium"
-                style={{
-                  backgroundColor: assetClass === opt.id ? 'var(--bg-elevated)' : 'transparent',
-                  color: assetClass === opt.id ? 'var(--text-primary)' : 'var(--text-muted)',
-                }}
+          {/* Header fisso */}
+          <div className="hairline-b flex shrink-0 items-center justify-between gap-2 px-5 py-3.5 sm:px-6">
+            <div className="min-w-0">
+              <h2
+                className="truncate text-[18px] font-semibold"
+                style={{ color: 'var(--text-primary)' }}
               >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-[11px]" style={labelStyle}>
-                Broker
-              </label>
-              <PickerSelect
-                ariaLabel="Broker"
-                title="Broker"
-                value={brokerId}
-                onChange={setBrokerId}
-                placeholder="Seleziona broker…"
-                options={[
-                  { value: '', label: 'Seleziona broker…' },
-                  ...brokers.map((b) => ({ value: b.id, label: b.name })),
-                ]}
-                triggerClassName="min-h-11 w-full px-3 py-2 text-sm sm:min-h-9"
-                triggerStyle={fieldStyle}
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-[11px]" style={labelStyle}>
-                Ticker *
-              </label>
-              <input
-                type="text"
-                aria-label="Ticker"
-                placeholder="Es. VWCE"
-                value={ticker}
-                onChange={(e) => setTicker(e.target.value)}
-                className="w-full px-3 py-2 text-sm"
-                style={fieldStyle}
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="mb-1 block text-[11px]" style={labelStyle}>
-              Nome strumento *
-            </label>
-            <input
-              type="text"
-              aria-label="Nome strumento"
-              placeholder="Es. Vanguard FTSE All-World UCITS ETF"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="w-full px-3 py-2 text-sm"
-              style={fieldStyle}
-            />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-[11px]" style={labelStyle}>
-              ISIN * <span style={{ opacity: 0.75 }}>(obbligatorio, usato per i prezzi automatici)</span>
-            </label>
-            <input
-              type="text"
-              aria-label="ISIN"
-              placeholder="Es. IE00BK5BQT80"
-              value={isin}
-              onChange={(e) => setIsin(e.target.value.toUpperCase())}
-              className="w-full px-3 py-2 text-sm uppercase"
-              style={fieldStyle}
-            />
-          </div>
-
-          {assetClass === 'etf' ? (
-            <div className="space-y-2.5 pt-1">
-              <div className="flex items-center justify-between">
-                <div className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                  Lotti di acquisto
-                </div>
-                <div className="text-[11px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-                  {formatQuantity(etfTotals.quantity)} quote · PMC {formatEur(etfTotals.avgUnitPriceCents)}
-                </div>
-              </div>
-
-              {lots.length === 0 ? (
-                <div
-                  className="rounded-lg px-3 py-2.5 text-xs"
-                  style={{
-                    backgroundColor: 'var(--bg-canvas)',
-                    border: '1px dashed var(--border-hairline)',
-                    color: 'var(--text-muted)',
-                  }}
-                >
-                  Nessun lotto. Aggiungi il primo acquisto: quantità e PMC vengono calcolati automaticamente.
-                </div>
-              ) : (
-                <div
-                  className="overflow-hidden rounded-lg"
-                  style={{ border: '1px solid var(--border-hairline)' }}
-                >
-                  {lots.map((lot) => (
-                    <div
-                      key={lot.id}
-                      data-lot-row
-                      className="hairline-b flex items-center justify-between gap-2 px-2.5 py-2 text-xs last:border-b-0"
-                      style={{ color: 'var(--text-secondary)' }}
-                    >
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums">
-                          <span style={{ color: 'var(--text-primary)' }}>{formatDateFull(lot.date)}</span>
-                          <span>{formatQuantity(lot.quantity)} q</span>
-                          <span>@ {formatEur(lot.unitPriceCents)}</span>
-                          <span style={{ color: 'var(--text-muted)' }}>comm. {formatEur(lot.feesCents)}</span>
-                        </div>
-                        {lot.note && (
-                          <div className="truncate text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                            {lot.note}
-                          </div>
-                        )}
-                      </div>
-                      <div className="flex shrink-0 items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => startEditLot(lot)}
-                          aria-label={`Modifica lotto ${lot.date}`}
-                          className="cursor-pointer rounded p-1 hover:bg-[var(--bg-elevated)]"
-                          style={{ color: 'var(--text-muted)' }}
-                        >
-                          <Pencil size={13} strokeWidth={1.5} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteLot(lot.id)}
-                          aria-label={`Elimina lotto ${lot.date}`}
-                          className="cursor-pointer rounded p-1 hover:bg-[var(--bg-elevated)]"
-                          style={{ color: 'var(--semantic-negative)' }}
-                        >
-                          <Trash2 size={13} strokeWidth={1.5} />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+                {editingAsset ? editingAsset.ticker : 'Nuovo strumento'}
+              </h2>
+              {editingAsset && (
+                <div className="truncate text-[13px]" style={{ color: 'var(--text-muted)' }}>
+                  {editingAsset.name}
                 </div>
               )}
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Chiudi"
+              className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl hover:bg-[var(--bg-elevated)] sm:h-9 sm:w-9"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              <X size={18} strokeWidth={1.6} />
+            </button>
+          </div>
 
-              {/* Lot editor */}
+          {/* Corpo scrollabile */}
+          <form
+            id="asset-modal-form"
+            onSubmit={handleSubmit}
+            className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-4 sm:px-6"
+          >
+            {/* Riepilogo rapido in modifica (ETF) */}
+            {editingAsset && assetClass === 'etf' && (
               <div
-                data-lot-form
-                className="space-y-2 rounded-xl p-3"
-                style={{ backgroundColor: 'var(--bg-canvas)', border: '1px solid var(--border-hairline)' }}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-[14px] tabular-nums"
+                style={{
+                  backgroundColor: 'var(--bg-canvas)',
+                  border: '1px solid var(--border-hairline)',
+                }}
               >
-                <div className="text-[11px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  {lotEditingId ? 'Modifica lotto' : 'Aggiungi lotto'}
-                </div>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  <div className="col-span-2 sm:col-span-1">
-                    <label className="mb-0.5 block text-[10px]" style={labelStyle}>Data</label>
-                    <input
-                      type="date"
-                      aria-label="Data lotto"
-                      value={lotDate}
-                      onChange={(e) => setLotDate(e.target.value)}
-                      className="w-full px-2 py-1.5 text-xs"
-                      style={smallFieldStyle}
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-0.5 block text-[10px]" style={labelStyle}>Quantità</label>
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      aria-label="Quantità lotto"
-                      placeholder="10"
-                      value={lotQuantity}
-                      onChange={(e) => setLotQuantity(e.target.value)}
-                      className="w-full px-2 py-1.5 text-xs tabular-nums"
-                      style={smallFieldStyle}
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-0.5 block text-[10px]" style={labelStyle}>Prezzo unit.</label>
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      aria-label="Prezzo unitario lotto"
-                      placeholder="0,00"
-                      value={lotUnitPrice}
-                      onChange={(e) => setLotUnitPrice(e.target.value)}
-                      className="w-full px-2 py-1.5 text-xs tabular-nums"
-                      style={smallFieldStyle}
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-0.5 block text-[10px]" style={labelStyle}>Commissioni</label>
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      aria-label="Commissioni lotto"
-                      placeholder="0,00"
-                      value={lotFees}
-                      onChange={(e) => setLotFees(e.target.value)}
-                      className="w-full px-2 py-1.5 text-xs tabular-nums"
-                      style={smallFieldStyle}
-                    />
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <input
-                    type="text"
-                    aria-label="Nota lotto"
-                    placeholder="Nota (opzionale)"
-                    value={lotNote}
-                    onChange={(e) => setLotNote(e.target.value)}
-                    className="min-w-0 flex-1 px-2 py-1.5 text-xs"
-                    style={smallFieldStyle}
-                  />
-                  <button
-                    type="button"
-                    data-save-lot
-                    onClick={handleSaveLot}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium"
-                    style={{ backgroundColor: 'var(--accent-fill)',
-              color: 'var(--on-accent)' }}
+                <span style={{ color: 'var(--text-secondary)' }}>
+                  <strong style={{ color: 'var(--text-primary)' }}>
+                    {formatQuantity(lotTotals.quantity)}
+                  </strong>{' '}
+                  quote · PMC{' '}
+                  <strong style={{ color: 'var(--text-primary)' }}>
+                    {formatEur(lotTotals.avgUnitPriceCents)}
+                  </strong>
+                </span>
+                <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  {formatEur(lotTotals.costBasisCents)}
+                </span>
+              </div>
+            )}
+
+            {/* SEZIONE 1 — ANAGRAFICA (collassabile, chiusa di default in modifica) */}
+            <section
+              className="overflow-hidden rounded-2xl"
+              style={{
+                backgroundColor: 'var(--bg-canvas)',
+                border: '1px solid var(--border-hairline)',
+              }}
+            >
+              <button
+                type="button"
+                data-toggle-anagrafica
+                aria-expanded={anagraficaOpen}
+                onClick={() => setAnagraficaOpen((o) => !o)}
+                className="flex min-h-[50px] w-full cursor-pointer items-center justify-between gap-2 px-4 py-2.5 text-left hover:bg-[var(--bg-elevated)]"
+              >
+                <div className="min-w-0">
+                  <div
+                    className="text-[13px] font-semibold uppercase tracking-wide"
+                    style={{ color: 'var(--text-secondary)' }}
                   >
-                    {lotEditingId ? <Check size={13} strokeWidth={1.75} /> : <Plus size={13} strokeWidth={1.75} />}
-                    {lotEditingId ? 'Salva lotto' : 'Aggiungi lotto'}
-                  </button>
-                  {lotEditingId && (
+                    Anagrafica
+                  </div>
+                  {!anagraficaOpen && (
+                    <div
+                      className="truncate text-[13px]"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      {anagraficaSummary}
+                    </div>
+                  )}
+                </div>
+                <span className="shrink-0" style={{ color: 'var(--text-muted)' }}>
+                  {anagraficaOpen ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
+                </span>
+              </button>
+
+              {anagraficaOpen && (
+                <div className="hairline-t space-y-3.5 px-4 py-3.5">
+                  {/* Tipo strumento */}
+                  <div
+                    className="grid grid-cols-2 gap-1 rounded-xl p-1"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      border: '1px solid var(--border-hairline)',
+                    }}
+                  >
+                    {(
+                      [
+                        { id: 'etf', label: 'ETF' },
+                        { id: 'bond_bot', label: 'Obbligazione / BOT' },
+                      ] as const
+                    ).map((opt) => {
+                      const active = assetClass === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setAssetClass(opt.id)}
+                          className="min-h-[40px] cursor-pointer rounded-lg px-2 text-[14px] font-semibold transition-colors"
+                          style={{
+                            backgroundColor: active ? 'var(--bg-elevated)' : 'transparent',
+                            color: active ? 'var(--text-primary)' : 'var(--text-muted)',
+                          }}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Ticker + Nome */}
+                  <div className="grid grid-cols-3 gap-2.5">
+                    <div>
+                      <label className="mb-1 block text-[13px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                        Ticker
+                      </label>
+                      <input
+                        type="text"
+                        aria-label="Ticker"
+                        placeholder="VALL"
+                        value={ticker}
+                        onChange={(e) => setTicker(e.target.value.toUpperCase())}
+                        className="min-h-[46px] w-full px-3 py-2 text-[16px] font-semibold uppercase"
+                        style={fieldStyle}
+                      />
+                    </div>
+                    <div className="col-span-2">
+                      <label className="mb-1 block text-[13px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                        Nome prodotto
+                      </label>
+                      <input
+                        type="text"
+                        aria-label="Nome prodotto"
+                        placeholder="Es. Vanguard FTSE Global..."
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        className="min-h-[46px] w-full px-3 py-2 text-[16px]"
+                        style={fieldStyle}
+                      />
+                    </div>
+                  </div>
+
+                  {/* ISIN */}
+                  <div>
+                    <label className="mb-1 flex items-center justify-between text-[13px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                      <span>ISIN</span>
+                      {normalizedIsin.length > 0 && (
+                        <span
+                          className="inline-flex items-center gap-1 text-[12px]"
+                          style={{
+                            color: isinValid
+                              ? 'var(--semantic-positive)'
+                              : 'var(--semantic-negative)',
+                          }}
+                        >
+                          {isinValid ? (
+                            <>
+                              <Check size={13} strokeWidth={2.5} /> Valido
+                            </>
+                          ) : (
+                            '12 caratteri richiesti'
+                          )}
+                        </span>
+                      )}
+                    </label>
+                    <input
+                      type="text"
+                      aria-label="ISIN"
+                      placeholder="IE000VAHT5T0"
+                      value={isin}
+                      onChange={(e) => setIsin(e.target.value.toUpperCase())}
+                      className="min-h-[46px] w-full px-3 py-2 font-mono text-[16px] uppercase tracking-wider"
+                      style={{
+                        ...fieldStyle,
+                        borderColor:
+                          normalizedIsin.length > 0
+                            ? isinValid
+                              ? 'var(--semantic-positive)'
+                              : 'var(--semantic-negative)'
+                            : 'var(--border-hairline)',
+                      }}
+                    />
+                  </div>
+
+                  {/* Broker */}
+                  <div>
+                    <label className="mb-1 block text-[13px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                      Broker
+                    </label>
+                    <PickerSelect
+                      value={brokerId}
+                      onChange={setBrokerId}
+                      title="Scegli broker"
+                      options={brokers.map((b) => ({ value: b.id, label: b.name }))}
+                      triggerClassName="min-h-[46px] text-[15px]"
+                    />
+                  </div>
+                </div>
+              )}
+            </section>
+
+            {/* SEZIONE 2 — ETF: ACQUISTI / LOTTI */}
+            {assetClass === 'etf' ? (
+              <section
+                className="overflow-hidden rounded-2xl"
+                style={{
+                  backgroundColor: 'var(--bg-canvas)',
+                  border: '1px solid var(--border-hairline)',
+                }}
+              >
+                <div className="hairline-b flex min-h-[50px] items-center justify-between gap-2 px-4 py-2">
+                  <div
+                    className="text-[13px] font-semibold uppercase tracking-wide"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    Acquisti ({lots.length})
+                  </div>
+                  {!lotFormOpen && (
                     <button
                       type="button"
-                      onClick={resetLotForm}
-                      className="cursor-pointer rounded-lg px-2 py-1.5 text-xs"
-                      style={{ color: 'var(--text-secondary)' }}
+                      data-add-lot-btn
+                      onClick={openNewLotForm}
+                      className="m3-pressable inline-flex min-h-[38px] cursor-pointer items-center gap-1 rounded-lg px-3 py-1.5 text-[13px] font-semibold"
+                      style={{
+                        backgroundColor: 'var(--accent-soft)',
+                        color: 'var(--accent-primary)',
+                      }}
                     >
-                      Annulla
+                      <Plus size={15} strokeWidth={2.2} />
+                      Nuovo acquisto
                     </button>
                   )}
                 </div>
-                {lotError && (
-                  <div role="alert" className="text-[11px] font-medium" style={{ color: 'var(--semantic-negative)' }}>
-                    {lotError}
+
+                {/* Form compatto inserimento/modifica quota */}
+                {lotFormOpen && (
+                  <div
+                    className="hairline-b space-y-3 px-4 py-3.5"
+                    style={{ backgroundColor: 'var(--bg-surface)' }}
+                  >
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="mb-1 block text-[13px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                          Quote
+                        </label>
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          aria-label="Quantità quote"
+                          placeholder="10"
+                          value={lotQuantity}
+                          onChange={(e) => setLotQuantity(e.target.value)}
+                          className="min-h-[46px] w-full px-3 py-2 text-[16px] tabular-nums"
+                          style={fieldStyle}
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[13px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                          Prezzo (€)
+                        </label>
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          aria-label="Prezzo unitario"
+                          placeholder="102,50"
+                          value={lotUnitPrice}
+                          onChange={(e) => setLotUnitPrice(e.target.value)}
+                          className="min-h-[46px] w-full px-3 py-2 text-[16px] tabular-nums"
+                          style={fieldStyle}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="mb-1 block text-[13px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                          Data
+                        </label>
+                        <input
+                          type="date"
+                          aria-label="Data acquisto"
+                          value={lotDate}
+                          onChange={(e) => setLotDate(e.target.value)}
+                          className="min-h-[46px] w-full px-3 py-2 text-[15px] tabular-nums"
+                          style={fieldStyle}
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[13px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                          Commissioni (€)
+                        </label>
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          aria-label="Commissioni"
+                          placeholder="0,00"
+                          value={lotFees}
+                          onChange={(e) => setLotFees(e.target.value)}
+                          className="min-h-[46px] w-full px-3 py-2 text-[16px] tabular-nums"
+                          style={fieldStyle}
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <input
+                        type="text"
+                        aria-label="Nota acquisto"
+                        placeholder="Nota opzionale (es. PAC mensile)"
+                        value={lotNote}
+                        onChange={(e) => setLotNote(e.target.value)}
+                        className="min-h-[42px] w-full px-3 py-2 text-[14px]"
+                        style={fieldStyle}
+                      />
+                    </div>
+
+                    {liveLotPreview && (
+                      <div
+                        className="rounded-lg px-3 py-2 text-[13px] tabular-nums"
+                        style={{
+                          backgroundColor: 'var(--accent-soft)',
+                          color: 'var(--accent-primary)',
+                        }}
+                      >
+                        Totale: <strong>{formatEur(liveLotPreview.orderTotal)}</strong> → Nuovo PMC:{' '}
+                        <strong>{formatEur(liveLotPreview.nextAvgPriceCents)}</strong>
+                      </div>
+                    )}
+
+                    {lotError && (
+                      <div
+                        role="alert"
+                        className="text-[13px] font-medium"
+                        style={{ color: 'var(--semantic-negative)' }}
+                      >
+                        {lotError}
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-between gap-2 pt-0.5">
+                      {lotEditingId ? (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteLot(lotEditingId)}
+                          className="inline-flex min-h-[42px] cursor-pointer items-center gap-1.5 rounded-xl px-3 text-[13px] font-medium hover:bg-[var(--semantic-negative-soft)]"
+                          style={{ color: 'var(--semantic-negative)' }}
+                        >
+                          <Trash2 size={16} strokeWidth={1.7} />
+                          Elimina
+                        </button>
+                      ) : (
+                        <span />
+                      )}
+                      <div className="flex gap-2">
+                        {lots.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              resetLotForm();
+                              setLotFormOpen(false);
+                            }}
+                            className="min-h-[42px] cursor-pointer rounded-xl px-3.5 text-[14px] font-medium hover:bg-[var(--bg-elevated)]"
+                            style={{ color: 'var(--text-secondary)' }}
+                          >
+                            Annulla
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={handleSaveLot}
+                          className="m3-pressable min-h-[42px] cursor-pointer rounded-xl px-4 text-[14px] font-semibold"
+                          style={{
+                            backgroundColor: 'var(--accent-fill)',
+                            color: 'var(--on-accent)',
+                          }}
+                        >
+                          {lotEditingId ? 'Salva quota' : 'Aggiungi'}
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 )}
-                <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                  Le commissioni restano tracciate ma sono escluse dal PMC. Il PMC è la media ponderata dei lotti.
-                </div>
-              </div>
 
-              <div>
-                <label className="mb-1 block text-[11px]" style={labelStyle}>
-                  Valore attuale manuale di fallback (opzionale)
-                </label>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  aria-label="Valore attuale"
-                  placeholder={formatEuroInput(etfTotals.costBasisCents)}
-                  value={currentValueText}
-                  onChange={(e) => {
-                    setCurrentValueText(e.target.value);
-                    setCurrentValueTouched(true);
-                  }}
-                  className="w-full px-3 py-2 text-sm tabular-nums"
-                  style={fieldStyle}
-                />
-                <div className="mt-1 text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                  Usato se Eulerpool non copre l’ISIN, in assenza di chiave API o offline. Verrà sostituito al prossimo
-                  aggiornamento automatico riuscito. Anteprima valore: {formatEur(currentPreviewCents)}.
+                {/* Elenco lotti tappabili (zero penna/cestino) */}
+                {lots.length > 0 && (
+                  <div className="divide-y divide-[var(--border-hairline)]">
+                    {lots.map((lot) => {
+                      const lotCost = Math.round(lot.quantity * lot.unitPriceCents) + (lot.feesCents ?? 0);
+                      return (
+                        <button
+                          key={lot.id}
+                          type="button"
+                          onClick={() => openEditLotForm(lot)}
+                          className="flex min-h-[54px] w-full cursor-pointer items-center justify-between gap-3 px-4 py-2.5 text-left hover:bg-[var(--bg-elevated)]"
+                        >
+                          <div className="min-w-0">
+                            <div
+                              className="text-[15px] font-medium tabular-nums"
+                              style={{ color: 'var(--text-primary)' }}
+                            >
+                              {formatDateFull(lot.date)}
+                            </div>
+                            <div
+                              className="truncate text-[13px] tabular-nums"
+                              style={{ color: 'var(--text-muted)' }}
+                            >
+                              {formatQuantity(lot.quantity)} × {formatEur(lot.unitPriceCents)}
+                              {(lot.feesCents ?? 0) > 0
+                                ? ` · comm. ${formatEur(lot.feesCents ?? 0)}`
+                                : ''}
+                            </div>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1">
+                            <span
+                              className="text-[15px] font-semibold tabular-nums"
+                              style={{ color: 'var(--text-primary)' }}
+                            >
+                              {formatEur(lotCost)}
+                            </span>
+                            <ChevronRight size={16} style={{ color: 'var(--text-muted)' }} />
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            ) : (
+              /* SEZIONE 2 — OBBLIGAZIONE / BOT */
+              <section
+                className="space-y-3.5 rounded-2xl p-4"
+                style={{
+                  backgroundColor: 'var(--bg-canvas)',
+                  border: '1px solid var(--border-hairline)',
+                }}
+              >
+                <div
+                  className="text-[13px] font-semibold uppercase tracking-wide"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  Dettagli titolo
                 </div>
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-2.5 pt-1">
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className="mb-1 block text-[11px]" style={labelStyle}>Valore nominale *</label>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    aria-label="Valore nominale"
-                    placeholder="0,00"
-                    value={nominalText}
-                    onChange={(e) => setNominalText(e.target.value)}
-                    className="w-full px-3 py-2 text-sm tabular-nums"
-                    style={fieldStyle}
-                  />
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="mb-1 block text-[13px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                      Nominale (€)
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      aria-label="Valore nominale"
+                      placeholder="1000,00"
+                      value={nominalText}
+                      onChange={(e) => setNominalText(e.target.value)}
+                      className="min-h-[46px] w-full px-3 py-2 text-[16px] tabular-nums"
+                      style={fieldStyle}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[13px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                      Costo (€)
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      aria-label="Costo di acquisto"
+                      placeholder="980,00"
+                      value={purchaseCostText}
+                      onChange={(e) => setPurchaseCostText(e.target.value)}
+                      className="min-h-[46px] w-full px-3 py-2 text-[16px] tabular-nums"
+                      style={fieldStyle}
+                    />
+                  </div>
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px]" style={labelStyle}>Costo di acquisto *</label>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    aria-label="Costo di acquisto"
-                    placeholder="0,00"
-                    value={purchaseCostText}
-                    onChange={(e) => setPurchaseCostText(e.target.value)}
-                    className="w-full px-3 py-2 text-sm tabular-nums"
-                    style={fieldStyle}
-                  />
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className="mb-1 block text-[11px]" style={labelStyle}>Data di scadenza *</label>
+                  <label className="mb-1 block text-[13px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                    Scadenza
+                  </label>
                   <input
                     type="date"
                     aria-label="Data di scadenza"
                     value={maturityDate}
                     onChange={(e) => setMaturityDate(e.target.value)}
-                    className="w-full px-3 py-2 text-sm"
+                    className="min-h-[46px] w-full px-3 py-2 text-[15px] tabular-nums"
                     style={fieldStyle}
                   />
                 </div>
-                <div>
-                  <label className="mb-1 block text-[11px]" style={labelStyle}>Valore attuale *</label>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    aria-label="Valore attuale"
-                    placeholder="0,00"
-                    value={currentValueText}
-                    onChange={(e) => {
-                      setCurrentValueText(e.target.value);
-                      setCurrentValueTouched(true);
+              </section>
+            )}
+
+            {/* SEZIONE 3 — Valore attuale (override manuale) */}
+            <section
+              className="rounded-2xl px-4 py-3.5"
+              style={{
+                backgroundColor: 'var(--bg-canvas)',
+                border: '1px solid var(--border-hairline)',
+              }}
+            >
+              <label
+                className="mb-1.5 flex items-center justify-between gap-2 text-[13px] font-medium"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                <span>Valore attuale (€)</span>
+                {priceBadge && (
+                  <span
+                    className="rounded-md px-2 py-0.5 text-[11px] font-medium"
+                    style={{
+                      backgroundColor:
+                        priceBadge.kind === 'auto'
+                          ? 'var(--semantic-positive-soft)'
+                          : 'var(--bg-elevated)',
+                      color:
+                        priceBadge.kind === 'auto'
+                          ? 'var(--semantic-positive)'
+                          : 'var(--text-muted)',
                     }}
-                    className="w-full px-3 py-2 text-sm tabular-nums"
-                    style={fieldStyle}
-                  />
-                </div>
-              </div>
-              <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                Per obbligazioni/BOT il valore attuale e i ratei non sono gestiti automaticamente: aggiornalo a mano.
-                Anteprima valore: {formatEur(currentPreviewCents)}.
-              </div>
-            </div>
-          )}
+                  >
+                    {priceBadge.label}
+                  </span>
+                )}
+              </label>
+              <input
+                type="text"
+                inputMode="decimal"
+                aria-label="Valore attuale manuale"
+                placeholder={
+                  assetClass === 'etf'
+                    ? 'Opzionale (aggiornato da API o manuale)'
+                    : 'Es. 985,00'
+                }
+                value={currentValueText}
+                onChange={(e) => {
+                  setCurrentValueText(e.target.value);
+                  setCurrentValueTouched(true);
+                }}
+                className="min-h-[46px] w-full px-3 py-2 text-[16px] font-semibold tabular-nums"
+                style={fieldStyle}
+              />
+            </section>
 
-          {error && (
-            <div role="alert" className="text-xs font-medium" style={{ color: 'var(--semantic-negative)' }}>
-              {error}
-            </div>
-          )}
+            {error && (
+              <div
+                role="alert"
+                className="text-[13px] font-medium"
+                style={{ color: 'var(--semantic-negative)' }}
+              >
+                {error}
+              </div>
+            )}
+          </form>
 
-          <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-            <button
-              type="button"
-              onClick={onClose}
-              className="m3-pressable cursor-pointer rounded-xl px-3.5 py-2 text-xs font-medium hover:bg-[var(--bg-elevated)]"
-              style={{ color: 'var(--text-secondary)', border: '1px solid var(--border-hairline)' }}
-            >
-              Annulla
-            </button>
-            <button
-              type="submit"
-              className="m3-pressable cursor-pointer rounded-xl px-4 py-2 text-xs font-medium"
-              style={{ backgroundColor: 'var(--accent-fill)',
-              color: 'var(--on-accent)' }}
-            >
-              {editingAsset ? 'Salva strumento' : 'Aggiungi strumento'}
-            </button>
+          {/* Footer fisso pulito */}
+          <div className="hairline-t flex shrink-0 items-center justify-between gap-2.5 px-5 py-3.5 sm:px-6">
+            {editingAsset && onDelete ? (
+              <button
+                type="button"
+                data-asset-delete
+                onClick={() => setDeleteConfirmOpen(true)}
+                className="m3-pressable inline-flex min-h-[46px] cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-2 text-[14px] font-medium hover:bg-[var(--semantic-negative-soft)]"
+                style={{ color: 'var(--semantic-negative)' }}
+                aria-label="Elimina strumento"
+              >
+                <Trash2 size={17} strokeWidth={1.7} />
+                <span className="hidden sm:inline">Elimina</span>
+              </button>
+            ) : (
+              <span />
+            )}
+
+            <div className="flex gap-2.5">
+              <button
+                type="button"
+                onClick={onClose}
+                className="m3-pressable min-h-[46px] cursor-pointer rounded-xl px-4 py-2 text-[14px] font-medium hover:bg-[var(--bg-elevated)]"
+                style={{
+                  color: 'var(--text-secondary)',
+                  border: '1px solid var(--border-hairline)',
+                }}
+              >
+                Annulla
+              </button>
+              <button
+                type="submit"
+                form="asset-modal-form"
+                className="m3-pressable min-h-[46px] cursor-pointer rounded-xl px-5 py-2 text-[14px] font-semibold"
+                style={{
+                  backgroundColor: 'var(--accent-fill)',
+                  color: 'var(--on-accent)',
+                }}
+              >
+                Salva
+              </button>
+            </div>
           </div>
-        </form>
+        </div>
       </div>
-    </div>
+
+      <ConfirmDialog
+        open={deleteConfirmOpen}
+        title="Eliminare lo strumento?"
+        description={
+          editingAsset
+            ? `«${editingAsset.ticker} · ${editingAsset.name}» verrà spostato nel Cestino (recuperabile per 30 giorni).`
+            : ''
+        }
+        confirmLabel="Sposta nel Cestino"
+        tone="danger"
+        onCancel={() => setDeleteConfirmOpen(false)}
+        onConfirm={() => {
+          setDeleteConfirmOpen(false);
+          if (editingAsset && onDelete) {
+            onDelete(editingAsset);
+            onClose();
+          }
+        }}
+      />
+    </>,
+    document.body
   );
 };

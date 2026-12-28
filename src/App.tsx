@@ -592,6 +592,7 @@ export function App() {
       }
     }
     if (actionParam === 'expense' || actionParam === 'income' || actionParam === 'transfer') {
+      setView('dashboard');
       setEditingTransaction(null);
       setQuickAddTab(actionParam);
       setQuickAddOpen(true);
@@ -653,6 +654,7 @@ export function App() {
       } catch {
         // Ignore bridge read errors
       }
+      setView('dashboard');
       setEditingTransaction(null);
       setQuickAddTab(detail);
       setQuickAddOpen(true);
@@ -1150,8 +1152,8 @@ export function App() {
       setTxMonthFilter(null);
       setTxReturnBudgetMonth(null);
     }
-    if (nextView === 'settings') {
-      // ADR-066: in Impostazioni il FAB non è montato; evita stato aperto residuo.
+    if (nextView === 'settings' || nextView === 'investments') {
+      // ADR-066/069: in Impostazioni e Investimenti il FAB non è montato; evita stato aperto residuo.
       setFabOpen(false);
     }
     setView(nextView);
@@ -4040,8 +4042,8 @@ export function App() {
         </div>
       </div>
 
-      {/* Bottom-right Expandable FAB "+" — morph fluido squircle ↔ tondo e icona a 45° (ADR-066: assente in Impostazioni) */}
-      {view !== 'settings' && (
+      {/* Bottom-right Expandable FAB "+" — morph fluido squircle ↔ tondo e icona a 45° (ADR-066/069: assente in Impostazioni e Investimenti) */}
+      {view !== 'settings' && view !== 'investments' && (
         <>
       <div
         aria-hidden="true"
@@ -4213,11 +4215,18 @@ export function App() {
       <BrokerModal
         open={brokerModalOpen}
         editingBroker={editingBroker}
+        assetCount={editingBroker ? assets.filter((a) => a.brokerId === editingBroker.id).length : 0}
         onClose={() => {
           setBrokerModalOpen(false);
           setEditingBroker(null);
         }}
         onSave={handleSaveBroker}
+        onAddAsset={(brokerId) => {
+          setEditingAsset(null);
+          setAssetModalBrokerId(brokerId);
+          setAssetModalOpen(true);
+        }}
+        onDeleteBroker={handleDeleteBroker}
       />
 
       <AssetModal
@@ -4232,6 +4241,7 @@ export function App() {
           setAssetModalBrokerId(undefined);
         }}
         onSave={handleSaveAsset}
+        onDelete={handleDeleteAsset}
       />
 
       <BackupPasswordModal

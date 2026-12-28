@@ -1,8 +1,9 @@
 import { isValidIsin, normalizeIsin } from './investments.ts';
 import { getLocalIsoDate } from './format.ts';
 
-/** ADR-039: endpoint documentato Eulerpool per le quotazioni storiche ETF. */
+/** ADR-039: endpoint documentati Eulerpool per quotazioni ETF e multi-borsa. */
 export const EULERPOOL_QUOTES_BASE = 'https://api.eulerpool.com/api/1/etf/quotes';
+export const EULERPOOL_EXCHANGES_BASE = 'https://api.eulerpool.com/api/1/market/quotes/exchanges';
 
 export type EulerpoolErrorCode =
   | 'missing_key'
@@ -13,6 +14,7 @@ export type EulerpoolErrorCode =
   | 'http'
   | 'network'
   | 'no_data'
+  | 'wrong_currency'
   | 'parse'
   | 'invalid_isin';
 
@@ -22,8 +24,10 @@ export interface EulerpoolQuoteSuccess {
   price: number;
   priceCents: number;
   timestampMs: number;
-  /** Giorno di riferimento della quotazione EOD (YYYY-MM-DD, UTC). */
+  /** Giorno di riferimento della quotazione EOD (YYYY-MM-DD, locale). */
   quoteDate: string;
+  currency?: string;
+  exchange?: string;
 }
 
 export interface EulerpoolQuoteFailure {
@@ -38,6 +42,19 @@ export interface ParsedEulerpoolQuote {
   price: number;
   timestampMs: number;
   quoteDate: string;
+  currency?: string;
+  exchange?: string;
+}
+
+function normalizeTsMs(rawTs: unknown, fallbackMs: number): number {
+  if (typeof rawTs === 'string' && rawTs.includes('-')) {
+    const parsed = Date.parse(rawTs);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  let ts = Number(rawTs);
+  if (!Number.isFinite(ts) || ts <= 0) return fallbackMs;
+  if (ts < 1e12) ts *= 1000;
+  return ts;
 }
 
 /**
@@ -79,10 +96,116 @@ export function parseEulerpoolQuotePayload(payload: unknown): ParsedEulerpoolQuo
   };
 }
 
+function exchangePriority(exchangeRaw: string): number {
+  const ex = exchangeRaw.toUpperCase();
+  // Preferenza per le piazze EUR più usate su Directa / Europa
+  if (ex.includes('XMIL') || ex.includes('MIL') || ex.includes('BIT') || ex.includes('ITALIA')) return 1;
+  if (ex.includes('XETR') || ex.includes('XETRA') || ex.endsWith('.DE')) return 2;
+  if (ex.includes('XFRA') || ex.includes('FRANKFURT') || ex.includes('GETTEX') || ex.includes('MUNC')) return 3;
+  if (ex.includes('XAMS') || ex.includes('XPAR') || ex.includes('EURONEXT')) return 4;
+  return 5;
+}
+
+export interface ExchangeParseOutcome {
+  kind: 'ok';
+  quote: ParsedEulerpoolQuote;
+}
+
+export interface ExchangeWrongCurrencyOutcome {
+  kind: 'wrong_currency';
+  currencies: string[];
+}
+
+export interface ExchangeEmptyOutcome {
+  kind: 'empty';
+}
+
+/**
+ * ADR-069: seleziona la quotazione in EUR dall'endpoint multi-borsa
+ * GET /api/1/market/quotes/exchanges/{identifier}.
+ * Se trova solo quotazioni in valuta diversa da EUR (es. USD/GBP/CHF), ritorna
+ * `wrong_currency` così non viene mai attaccato il simbolo € a una valuta estera.
+ */
+export function parseEulerpoolExchangePayload(
+  payload: unknown,
+  fallbackNowMs: number = Date.now()
+): ExchangeParseOutcome | ExchangeWrongCurrencyOutcome | ExchangeEmptyOutcome {
+  const list: unknown[] | null = Array.isArray(payload)
+    ? payload
+    : payload && typeof payload === 'object'
+    ? (() => {
+        const obj = payload as Record<string, unknown>;
+        if (Array.isArray(obj.quotes)) return obj.quotes;
+        if (Array.isArray(obj.exchanges)) return obj.exchanges;
+        if (Array.isArray(obj.data)) return obj.data;
+        return null;
+      })()
+    : null;
+
+  if (!list || list.length === 0) return { kind: 'empty' };
+
+  const eurCandidates: Array<{ quote: ParsedEulerpoolQuote; priority: number }> = [];
+  const otherCurrencies = new Set<string>();
+
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    const rawPrice = obj.price ?? obj.close ?? obj.lastPrice ?? obj.value;
+    const price = Number(rawPrice);
+    if (!Number.isFinite(price) || price <= 0) continue;
+
+    const currency = typeof obj.currency === 'string' ? obj.currency.trim().toUpperCase() : '';
+    const exchange = String(
+      obj.exchange ?? obj.exchangeCode ?? obj.mic ?? obj.venue ?? obj.market ?? ''
+    ).trim();
+
+    if (currency && currency !== 'EUR') {
+      otherCurrencies.add(currency);
+      continue;
+    }
+    if (!currency) continue;
+
+    const ts = normalizeTsMs(obj.timestamp ?? obj.date ?? obj.time ?? obj.updatedAt, fallbackNowMs);
+    const d = new Date(ts);
+    if (!Number.isFinite(d.getTime())) continue;
+
+    eurCandidates.push({
+      quote: {
+        price,
+        timestampMs: ts,
+        quoteDate: getLocalIsoDate(d),
+        currency: 'EUR',
+        exchange: exchange || undefined,
+      },
+      priority: exchangePriority(exchange),
+    });
+  }
+
+  if (eurCandidates.length > 0) {
+    eurCandidates.sort(
+      (a, b) => a.priority - b.priority || b.quote.timestampMs - a.quote.timestampMs
+    );
+    return { kind: 'ok', quote: eurCandidates[0].quote };
+  }
+
+  if (otherCurrencies.size > 0) {
+    return {
+      kind: 'wrong_currency',
+      currencies: Array.from(otherCurrencies).sort(),
+    };
+  }
+
+  return { kind: 'empty' };
+}
+
 export function buildEulerpoolQuotesUrl(isin: string, apiKey: string, nowMs: number): string {
   const start = nowMs - 21 * 24 * 60 * 60 * 1000;
   const end = nowMs + 24 * 60 * 60 * 1000;
   return `${EULERPOOL_QUOTES_BASE}/${encodeURIComponent(normalizeIsin(isin))}?startdate=${start}&enddate=${end}&token=${encodeURIComponent(apiKey)}`;
+}
+
+export function buildEulerpoolExchangesUrl(isin: string, apiKey: string): string {
+  return `${EULERPOOL_EXCHANGES_BASE}/${encodeURIComponent(normalizeIsin(isin))}?token=${encodeURIComponent(apiKey)}`;
 }
 
 export function classifyEulerpoolHttpError(status: number): { error: EulerpoolErrorCode; message: string } {
@@ -109,9 +232,11 @@ export interface FetchEulerpoolQuoteOptions {
 }
 
 /**
- * Recupera l'ultima quotazione EOD per ISIN da Eulerpool.
- * Non lancia mai: restituisce sempre un risultato tipizzato per gestire il fallback manuale.
- * La chiave viaggia solo nella richiesta query `token` e non viene mai inclusa nei messaggi d'errore.
+ * Recupera l'ultima quotazione EOD in EUR per ISIN da Eulerpool.
+ * 1) Tenta prima `/api/1/market/quotes/exchanges/{ISIN}` per filtrare per valuta `EUR`
+ *    (priorità Milano / Xetra / Francoforte / Euronext).
+ * 2) Se trova solo valute estere (USD/GBP/CHF), blocca con errore `wrong_currency`.
+ * 3) Se l'endpoint multi-borsa non risponde dati (404/vuoto), ripiega su `/api/1/etf/quotes/{ISIN}`.
  */
 export async function fetchEulerpoolEtfQuote(
   options: FetchEulerpoolQuoteOptions
@@ -134,6 +259,52 @@ export async function fetchEulerpoolEtfQuote(
   }
   const nowMs = options.nowMs ?? Date.now();
   const doFetch = options.fetchImpl ?? fetch;
+
+  // Passo 1: endpoint multi-borsa con valuta esplicita (evita prezzi USD/GBP mostrati come €)
+  try {
+    const exUrl = buildEulerpoolExchangesUrl(isin, apiKey);
+    const exResp = await doFetch(exUrl, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+    });
+    if (exResp.ok) {
+      const exText = await exResp.text().catch(() => '');
+      if (exText) {
+        try {
+          const exPayload = JSON.parse(exText);
+          const outcome = parseEulerpoolExchangePayload(exPayload, nowMs);
+          if (outcome.kind === 'ok') {
+            return {
+              ok: true,
+              isin,
+              price: outcome.quote.price,
+              priceCents: Math.round(outcome.quote.price * 100),
+              timestampMs: outcome.quote.timestampMs,
+              quoteDate: outcome.quote.quoteDate,
+              currency: outcome.quote.currency,
+              exchange: outcome.quote.exchange,
+            };
+          }
+          if (outcome.kind === 'wrong_currency') {
+            return {
+              ok: false,
+              error: 'wrong_currency',
+              message: `Quotazione trovata solo in ${outcome.currencies.join('/')}, non in EUR. Inserisci il valore manuale in €.`,
+            };
+          }
+        } catch {
+          // Risposta non JSON: prova il fallback storico
+        }
+      }
+    } else if (exResp.status === 401 || exResp.status === 403 || exResp.status === 429) {
+      const info = classifyEulerpoolHttpError(exResp.status);
+      return { ok: false, error: info.error, message: info.message };
+    }
+  } catch {
+    // Rete non disponibile o endpoint bloccato: lascia gestire il fallback/errore sotto
+  }
+
+  // Passo 2: fallback storico ETF
   const url = buildEulerpoolQuotesUrl(isin, apiKey, nowMs);
   let response: Response;
   try {
