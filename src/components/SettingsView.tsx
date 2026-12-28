@@ -57,12 +57,12 @@ const PALETTE_OPTIONS: ReadonlyArray<{
   dark: string;
   light: string;
 }> = [
-  { id: 'slate', label: 'Ardesia', dark: '#AEB9C8', light: '#3D4858' },
+  { id: 'yellow', label: 'Giallo', dark: '#F2C94C', light: '#8A6A00' },
   { id: 'berry', label: 'Ciclamino', dark: '#E58FCB', light: '#9A2F70' },
   { id: 'indigo', label: 'Indaco', dark: '#9B8AFB', light: '#5B4BC4' },
   { id: 'terracotta', label: 'Terracotta', dark: '#E09A6A', light: '#A85A2A' },
   { id: 'sand', label: 'Sabbia', dark: '#D8C5A6', light: '#745C40' },
-  { id: 'malva', label: 'Malva', dark: '#D0A5D6', light: '#7E4E86' },
+  { id: 'turquoise', label: 'Turchese', dark: '#45D6C8', light: '#0F766E' },
 ];
 
 interface DbStats {
@@ -92,14 +92,12 @@ interface SettingsViewProps {
   periodGrouping: PeriodGrouping;
   payeeCategorySuggestionsEnabled: boolean;
   dateFormat: DateFormatId;
-  showBankLogos: boolean;
   theme?: ThemeMode;
   palette?: PaletteId;
   onChangePalette?: (palette: PaletteId) => void;
   onToggleTransfersInRecent: () => void;
   onTogglePayeeCategorySuggestions: () => void;
   onChangeDateFormat: (format: DateFormatId) => void;
-  onToggleShowBankLogos: () => void;
   onChangeDefaultExpenseAccount: (accountId: string) => void;
   onChangeDefaultIncomeAccount: (accountId: string) => void;
   onChangePeriodGrouping: (mode: PeriodGrouping) => void;
@@ -203,14 +201,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   periodGrouping,
   payeeCategorySuggestionsEnabled,
   dateFormat,
-  showBankLogos,
   theme = 'dark',
-  palette = 'slate',
+  palette = 'yellow',
   onChangePalette,
   onToggleTransfersInRecent,
   onTogglePayeeCategorySuggestions,
   onChangeDateFormat,
-  onToggleShowBankLogos,
   onChangeDefaultExpenseAccount,
   onChangeDefaultIncomeAccount,
   onChangePeriodGrouping,
@@ -635,7 +631,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 Conti predefiniti
               </div>
               <div className="mt-0.5 text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                Contrassegnati in Conti con una stellina rossa (uscite) e verde (entrate).
+                Stellina in Conti: rossa uscite, verde entrate.
               </div>
             </div>
 
@@ -648,7 +644,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <AccountSelect
                   value={defaultExpenseAccountId}
                   accounts={accounts.filter((a) => !a.isArchived)}
-                  showLogo={showBankLogos}
                   onChange={onChangeDefaultExpenseAccount}
                 />
               </div>
@@ -661,7 +656,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <AccountSelect
                   value={defaultIncomeAccountId}
                   accounts={accounts.filter((a) => !a.isArchived)}
-                  showLogo={showBankLogos}
                   onChange={onChangeDefaultIncomeAccount}
                 />
               </div>
@@ -676,7 +670,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   Formato data
                 </div>
                 <div className="mt-0.5 text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                  Si applica a campi data, scadenze e dettagli. Non cambia il badge giorno/mese di Home e Transazioni.
+                  Per campi data, scadenze e dettagli.
                 </div>
               </div>
               <div className="w-full shrink-0 sm:w-[300px]">
@@ -721,32 +715,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 Suggerimenti categoria da beneficiario
               </div>
               <div className="mt-0.5 text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                Propone fino a 3 categorie dallo storico del beneficiario e preseleziona quella ad alta confidenza (≥85%).
-                Se disattivato, la categoria si sceglie sempre a mano.
+                Suggerisce la categoria dallo storico del beneficiario.
               </div>
             </div>
             <SettingsSwitch
               checked={payeeCategorySuggestionsEnabled}
               onChange={onTogglePayeeCategorySuggestions}
               label="Suggerimenti categoria da beneficiario"
-            />
-          </div>
-
-          {/* Bank logos toggle (ADR-032) */}
-          <div className="hairline-b flex items-center justify-between gap-4 pb-5">
-            <div>
-              <div className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
-                Mostra logo accanto al nome del conto
-              </div>
-              <div className="mt-0.5 text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                Loghi minimal di Revolut, BPER, Directa e Buddybank, riconosciuti dal campo Banca / Istituto. Vale per
-                conti, carte e broker.
-              </div>
-            </div>
-            <SettingsSwitch
-              checked={showBankLogos}
-              onChange={onToggleShowBankLogos}
-              label="Mostra logo accanto al nome del conto"
             />
           </div>
 
@@ -757,7 +732,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 Separatore periodi nelle liste
               </div>
               <div className="mt-0.5 text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                Divide visivamente le transazioni per mese o per giorno.
+                Divide le transazioni per mese o giorno.
               </div>
             </div>
 
@@ -802,7 +777,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 Mostra trasferimenti in Transazioni recenti
               </div>
               <div className="mt-0.5 text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                Se disattivato, in Dashboard vedi solo spese e guadagni reali.
+                Nasconde i trasferimenti da Home.
               </div>
             </div>
             <SettingsSwitch
@@ -819,8 +794,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 Moduli
               </div>
               <div className="mt-0.5 text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                Attiva o disattiva moduli opzionali. Se disattivi un modulo, i suoi dati restano salvati e ricompaiono
-                riattivandolo.
+                I moduli disattivati mantengono i dati.
               </div>
             </div>
 
@@ -830,8 +804,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   Investimenti
                 </div>
                 <div className="mt-0.5 text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                  Portafoglio ETF, obbligazioni/BOT e prezzi automatici, separato dai conti. Se disattivato, l’app
-                  funziona come un budget senza investimenti.
+                  ETF, BOT e prezzi automatici, separati dai conti.
                 </div>
               </div>
               <SettingsSwitch
@@ -852,8 +825,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     Elimina dati investimenti
                   </div>
                   <div className="mt-0.5 text-[11px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                    Azione distruttiva e irreversibile: cancella broker, strumenti, lotti, storico valutazioni, chiave
-                    API Eulerpool e voci del Cestino di broker/strumenti.
+                    Cancella tutti i dati investimenti. Irreversibile.
                   </div>
                 </div>
                 <button
@@ -878,7 +850,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   Palette colore
                 </div>
                 <div className="mt-0.5 text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                  Scegli la tinta dell’app (compatibile con Scuro e Chiaro).
+                  Tinta dell’app.
                 </div>
               </div>
               <div
@@ -1140,8 +1112,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     Possibili duplicati ({duplicatePayeeGroups.length})
                   </div>
                   <div className="mt-0.5 text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                    Nomi equivalenti ignorando maiuscole, accenti e punteggiatura. Scegli il nome da mantenere e unisci
-                    manualmente: nessuna fusione automatica.
+                    Scegli il nome da mantenere e unisci.
                   </div>
                 </div>
               </div>
@@ -1300,7 +1271,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {/* SECTION 0: Cestino (ADR-033) */}
           <TrashSection
             trash={trash}
-            showBankLogos={showBankLogos}
             onRestore={onRestoreTrash}
             onPurge={onPurgeTrashEntry}
             onEmpty={onEmptyTrash}
@@ -1502,7 +1472,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               >
                 <div className="flex items-center justify-between">
                   <h3 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--accent-primary)' }}>
-                    Anteprima importazione (Dry Run — 100% offline)
+                    Anteprima importazione (offline)
                   </h3>
                   <button type="button" onClick={() => setFbPreview(null)} className="cursor-pointer p-0.5" style={{ color: 'var(--text-muted)' }}>
                     <X size={14} strokeWidth={1.5} />

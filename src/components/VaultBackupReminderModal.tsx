@@ -62,7 +62,7 @@ export const VaultBackupReminderModal: React.FC<VaultBackupReminderModalProps> =
               Password attivata
             </h2>
             <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              Se dimentichi la password o perdi il dispositivo, senza un backup i dati non sono recuperabili.
+              Senza password o backup i dati non sono recuperabili.
             </p>
           </div>
         </div>
@@ -76,12 +76,12 @@ export const VaultBackupReminderModal: React.FC<VaultBackupReminderModalProps> =
             data-vault-reminder-check
             checked={checked}
             onChange={(e) => setChecked(e.target.checked)}
-            aria-label="Ho compreso: senza password o backup posso perdere i dati"
+            aria-label="Ho compreso: posso perdere i dati"
             className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer"
             style={{ accentColor: 'var(--accent-primary)' }}
           />
           <span className="text-[11px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-            Ho compreso: senza password o backup posso perdere i dati.
+            Ho compreso: posso perdere i dati.
           </span>
         </label>
 

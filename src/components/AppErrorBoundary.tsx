@@ -46,7 +46,7 @@ export class AppErrorBoundary extends React.Component<
             Qualcosa è andato storto
           </h1>
           <p className="mt-2 text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-            L’app ha incontrato un errore imprevisto. I dati salvati non sono stati modificati.
+            Errore imprevisto. I dati salvati non sono stati modificati.
           </p>
           {this.state.message && (
             <div

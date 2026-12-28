@@ -8,6 +8,7 @@ import type {
   DebtCredit,
   HomeSectionId,
   InvestmentAsset,
+  PaletteId,
   Payee,
   PeriodGrouping,
   RecurringRule,
@@ -71,6 +72,8 @@ export interface PersistedState {
   trash?: TrashEntry[];
   prefs: {
     theme: ThemeMode;
+    /** ADR-068: palette colore (viaggia col backup). */
+    palette?: PaletteId;
     recentTxLimit: number;
     homeSections: { id: HomeSectionId; label: string; enabled: boolean }[];
     budgetSortDesc: boolean;
@@ -119,6 +122,8 @@ CREATE TABLE IF NOT EXISTS accounts (
   debit_day INTEGER,
   linked_checking_account_id TEXT,
   parent_account_id TEXT,
+  show_bank_logo INTEGER NOT NULL DEFAULT 1,
+  icon TEXT,
   sort_order INTEGER NOT NULL DEFAULT 0
 );
 
@@ -254,6 +259,9 @@ function ensureMigrations(db: Database): void {
   addColumnIfMissing(db, 'ALTER TABLE accounts ADD COLUMN is_broker INTEGER NOT NULL DEFAULT 0;');
   // ADR-034: conto genitore per i Pocket Revolut.
   addColumnIfMissing(db, 'ALTER TABLE accounts ADD COLUMN parent_account_id TEXT;');
+  // ADR-068: logo banca per-conto (default 1 sugli account esistenti per preservare l'aspetto) e icona personalizzata.
+  addColumnIfMissing(db, 'ALTER TABLE accounts ADD COLUMN show_bank_logo INTEGER NOT NULL DEFAULT 1;');
+  addColumnIfMissing(db, 'ALTER TABLE accounts ADD COLUMN icon TEXT;');
 
   // ADR-035: Pianificate alla Fast Budget + Abbonamenti.
   let periodAdded = false;
@@ -697,8 +705,8 @@ function writeAllToDb(
           id, name, type, initial_balance_cents, initial_balance_date, institution, notes,
           is_pinned, is_default, is_hidden_from_totals, is_broker, is_archived,
           credit_limit_cents, statement_close_day, debit_day, linked_checking_account_id,
-          parent_account_id, sort_order
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+          parent_account_id, show_bank_logo, icon, sort_order
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
       `);
       state.accounts.forEach((a, idx) => {
         insAcc.run([
@@ -719,6 +727,8 @@ function writeAllToDb(
           a.debitDay ?? null,
           a.linkedCheckingAccountId ?? null,
           a.parentAccountId ?? null,
+          a.showBankLogo === false ? 0 : 1,
+          a.icon ?? null,
           idx,
         ]);
       });
@@ -959,6 +969,8 @@ function readAllFromDb(db: Database, fallback: PersistedState): PersistedState {
     debitDay: r.debit_day != null ? Number(r.debit_day) : undefined,
     linkedCheckingAccountId: r.linked_checking_account_id ? String(r.linked_checking_account_id) : undefined,
     parentAccountId: r.parent_account_id ? String(r.parent_account_id) : undefined,
+    showBankLogo: Number(r.show_bank_logo ?? 1) === 1,
+    icon: r.icon ? String(r.icon) : undefined,
   }));
 
   const categories: Category[] = queryRows(db, 'SELECT * FROM categories ORDER BY sort_order ASC').map((r) => ({

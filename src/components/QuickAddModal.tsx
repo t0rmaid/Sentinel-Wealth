@@ -31,8 +31,7 @@ import {
   type SuggestionConfidenceTier,
 } from '../utils/payeeCategorySuggestions';
 import { CategoryIcon } from './CategoryIcon';
-import { BankLogo } from './BankLogo';
-import { resolveBankLogoId } from '../utils/bankLogos';
+import { AccountIcon, getAccountLogoId } from './AccountIcon';
 import {
   AccountSelect,
   CategorySelect,
@@ -51,8 +50,6 @@ interface QuickAddModalProps {
   defaultIncomeAccountId?: string;
   /** ADR-032: OFF disattiva suggerimenti categoria e auto-preselezione dal beneficiario. */
   enablePayeeSuggestions?: boolean;
-  /** ADR-032: mostra i loghi istituto riconosciuti accanto ai conti. */
-  showBankLogos?: boolean;
   onClose: () => void;
   accounts: Account[];
   categories: Category[];
@@ -206,7 +203,6 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
   defaultExpenseAccountId,
   defaultIncomeAccountId,
   enablePayeeSuggestions = true,
-  showBankLogos = true,
   accountBalances,
   privacyMode = false,
   todayIso = getLocalIsoDate(),
@@ -448,8 +444,9 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
   const showBeneficiaryDropdown =
     showPayeeMenu && (payeeMatches.length > 0 || suggestionRows.length > 0);
   const selectedAccount = accounts.find((a) => a.id === accountId);
-  const selectedAccountLogoId =
-    showBankLogos && selectedAccount ? resolveBankLogoId(selectedAccount.institution) : null;
+  const selectedAccountHasVisual = Boolean(
+    selectedAccount && (getAccountLogoId(selectedAccount) || selectedAccount.icon)
+  );
 
   // ADR-042: saldi e proiezione "Dopo" (rispettando privacy e modifica movimento).
   const balances = accountBalances ?? EMPTY_BALANCES;
@@ -993,7 +990,6 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
                   onChangeFrom={setAccountId}
                   onChangeTo={setToAccountId}
                   onSwap={handleSwapTransfer}
-                  showLogo={showBankLogos}
                   balances={balances}
                   privacyMode={privacyMode}
                   amountCents={amountCents}
@@ -1005,12 +1001,12 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
                     <span
                       className={ICON_COL_CLASS}
                       style={{
-                        backgroundColor: selectedAccountLogoId ? 'var(--accent-soft)' : 'var(--bg-canvas)',
-                        color: selectedAccountLogoId ? 'var(--text-primary)' : 'var(--text-muted)',
+                        backgroundColor: selectedAccountHasVisual ? 'var(--accent-soft)' : 'var(--bg-canvas)',
+                        color: selectedAccountHasVisual ? 'var(--text-primary)' : 'var(--text-muted)',
                       }}
                     >
-                      {selectedAccountLogoId ? (
-                        <BankLogo id={selectedAccountLogoId} size={16} />
+                      {selectedAccount ? (
+                        <AccountIcon account={selectedAccount} size={16} showBroker />
                       ) : (
                         <Landmark size={15} strokeWidth={1.5} />
                       )}
@@ -1018,7 +1014,6 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
                     <AccountSelect
                       value={accountId}
                       accounts={selectableAccounts}
-                      showLogo={showBankLogos}
                       onChange={setAccountId}
                       balances={balances}
                       privacyMode={privacyMode}

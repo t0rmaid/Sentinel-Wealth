@@ -106,7 +106,6 @@ interface TransferAccountCardsProps {
   onChangeFrom: (accountId: string) => void;
   onChangeTo: (accountId: string) => void;
   onSwap: () => void;
-  showLogo?: boolean;
   balances?: ReadonlyMap<string, number>;
   privacyMode?: boolean;
   amountCents: number | null;
@@ -120,7 +119,6 @@ export const TransferAccountCards: React.FC<TransferAccountCardsProps> = ({
   onChangeFrom,
   onChangeTo,
   onSwap,
-  showLogo = true,
   balances = EMPTY_BALANCES,
   privacyMode = false,
   amountCents,
@@ -179,7 +177,6 @@ export const TransferAccountCards: React.FC<TransferAccountCardsProps> = ({
           accounts={accounts}
           onChange={handleChange}
           menuAlign={isFrom ? 'left' : 'right'}
-          showLogo={showLogo}
           balances={balances}
           privacyMode={privacyMode}
         />

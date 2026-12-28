@@ -3,13 +3,10 @@ import {
   AlertTriangle,
   Archive,
   ArchiveRestore,
-  Banknote,
   Building2,
+  ChevronRight,
   CornerDownRight,
-  CreditCard,
   EyeOff,
-  Landmark,
-  PiggyBank,
   Scale,
   Trash2,
   TrendingUp,
@@ -19,10 +16,13 @@ import {
 import type { Account, AccountType } from '../types';
 import { formatEur, getLocalIsoDate, parseItalianAmountToCents } from '../utils/format';
 import { newId } from '../utils/ids';
-import { BANK_INSTITUTION_OPTIONS, BANK_LOGO_LABELS, resolveBankLogoId } from '../utils/bankLogos';
+import { BANK_LOGO_LABELS, resolveBankLogoId } from '../utils/bankLogos';
 import { TRASH_RETENTION_DAYS } from '../utils/trash';
 import { POCKET_CAPABLE_BANKS, getRevolutPrimaryAccounts, sameAccountLabel } from '../utils/accounts';
 import { BankLogo } from './BankLogo';
+import { AccountIcon } from './AccountIcon';
+import { AccountIconPicker, ACCOUNT_ICON_OPTIONS } from './AccountIconPicker';
+import { InstitutionPickerModal } from './InstitutionPickerModal';
 import { ConfirmDialog } from './ConfirmDialog';
 import { PickerSelect } from './PickerSelect';
 import { useModalA11y } from '../hooks/useModalA11y';
@@ -54,11 +54,25 @@ interface AccountModalProps {
   onReconcileAccount?: (account: Account) => void;
 }
 
-const ACCOUNT_TYPE_OPTIONS: { id: Exclude<AccountType, 'card'>; label: string; icon: React.ReactNode }[] = [
-  { id: 'checking', label: 'Corrente', icon: <Landmark size={14} strokeWidth={1.5} /> },
-  { id: 'savings_deposit', label: 'Deposito', icon: <PiggyBank size={14} strokeWidth={1.5} /> },
-  { id: 'cash', label: 'Contanti', icon: <Banknote size={14} strokeWidth={1.5} /> },
-];
+const SmallSwitch: React.FC<{ checked: boolean; disabled?: boolean }> = ({ checked, disabled }) => (
+  <span
+    aria-hidden="true"
+    className="relative inline-flex h-4 w-7 shrink-0 items-center rounded-full border transition-colors"
+    style={{
+      backgroundColor: checked ? 'var(--accent-primary)' : 'var(--bg-elevated)',
+      borderColor: checked ? 'var(--accent-primary)' : 'var(--border-strong)',
+      opacity: disabled ? 0.4 : 1,
+    }}
+  >
+    <span
+      className="inline-block h-2.5 w-2.5 rounded-full transition-transform"
+      style={{
+        backgroundColor: checked ? '#F8FAFC' : 'var(--text-secondary)',
+        transform: checked ? 'translateX(14px)' : 'translateX(2px)',
+      }}
+    />
+  </span>
+);
 
 export const AccountModal: React.FC<AccountModalProps> = ({
   open,
@@ -75,11 +89,12 @@ export const AccountModal: React.FC<AccountModalProps> = ({
 }) => {
   const isCard = mode === 'card' || editingAccount?.type === 'card';
   const [name, setName] = useState('');
-  // ADR-032: con istituto compilato si sceglie tra "Come istituto" (nome = istituto) e "Personalizzato".
-  const [nameMode, setNameMode] = useState<'institution' | 'custom'>('institution');
   const [type, setType] = useState<AccountType>(isCard ? 'card' : 'checking');
   const [institution, setInstitution] = useState('');
-  const [institutionOpen, setInstitutionOpen] = useState(false);
+  const [institutionPickerOpen, setInstitutionPickerOpen] = useState(false);
+  const [iconPickerOpen, setIconPickerOpen] = useState(false);
+  const [showBankLogo, setShowBankLogo] = useState(false);
+  const [icon, setIcon] = useState('');
   const [initialBalanceText, setInitialBalanceText] = useState('0,00');
   const [isHidden, setIsHidden] = useState(false);
   const [isBroker, setIsBroker] = useState(false);
@@ -98,7 +113,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({
     if (!open) return;
     setError(null);
     setConfirmDeleteOpen(false);
-    setInstitutionOpen(false);
+    setInstitutionPickerOpen(false);
+    setIconPickerOpen(false);
     if (editingAccount) {
       // ADR-050: normalizza i campi anche per conti importati da .bak/backup datati.
       const editName = String(editingAccount.name ?? '');
@@ -114,9 +130,10 @@ export const AccountModal: React.FC<AccountModalProps> = ({
       const rawDebitDay = Number(editingAccount.debitDay);
       const rawLimit = Number(editingAccount.creditLimitCents);
       setName(editName);
-      setNameMode(editInst && editName.trim() !== editInst ? 'custom' : 'institution');
       setType(safeType);
       setInstitution(editInst);
+      setShowBankLogo(editingAccount.showBankLogo !== false);
+      setIcon(editingAccount.icon ?? '');
       setInitialBalanceText((safeInitial / 100).toFixed(2).replace('.', ','));
       setIsHidden(Boolean(editingAccount.isHiddenFromTotals));
       setIsBroker(Boolean(editingAccount.isBroker));
@@ -139,9 +156,10 @@ export const AccountModal: React.FC<AccountModalProps> = ({
       setParentAccountId(editingAccount.parentAccountId ?? editingParentCandidates[0]?.id ?? '');
     } else {
       setName('');
-      setNameMode('institution');
       setType(mode === 'card' ? 'card' : 'checking');
       setInstitution('');
+      setShowBankLogo(false);
+      setIcon('');
       setInitialBalanceText('0,00');
       setIsHidden(false);
       setIsBroker(false);
@@ -160,14 +178,9 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   if (!open) return null;
 
   const institutionTrimmed = institution.trim();
-  const instQuery = institutionTrimmed.toLowerCase();
-  const institutionSuggestions = BANK_INSTITUTION_OPTIONS.filter(
-    (opt) =>
-      opt.toLowerCase() !== instQuery &&
-      (!instQuery || opt.toLowerCase().includes(instQuery))
-  ).slice(0, 8);
   const hasInstitution = institutionTrimmed.length > 0;
   const institutionLogoId = resolveBankLogoId(institution);
+  const bankLogoVisible = showBankLogo && hasInstitution;
   const hasChildPockets = editingAccount
     ? allAccounts.some((a) => a.parentAccountId === editingAccount.id)
     : false;
@@ -175,8 +188,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   const canShowPocketToggle =
     !isCard && !hasChildPockets && (supportsPocket || Boolean(editingAccount?.parentAccountId));
   const pocketActive = isPocket && canShowPocketToggle;
-  const isInstitutionMode = hasInstitution && nameMode === 'institution' && !pocketActive;
-  const effectiveName = isInstitutionMode ? institutionTrimmed : name.trim();
+  const effectiveName = name.trim();
   const parentCandidates = getRevolutPrimaryAccounts(allAccounts, {
     excludeId: editingAccount?.id,
     includeAccountId: editingAccount?.parentAccountId,
@@ -212,6 +224,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({
       isHiddenFromTotals: isHidden,
       isBroker: isCard ? false : isBroker,
       isArchived: overrideArchived ?? isArchived,
+      showBankLogo: hasInstitution ? showBankLogo : false,
+      icon: icon || undefined,
       parentAccountId: pocketActive ? parentAccountId || undefined : undefined,
       ...(isCard
         ? {
@@ -272,15 +286,14 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   };
 
   const showBrokerStyle = investmentsEnabled && isBroker;
-  const headerIcon = institutionLogoId ? (
-    <BankLogo id={institutionLogoId} size={22} />
-  ) : isCard ? (
-    <CreditCard size={20} strokeWidth={1.6} />
-  ) : showBrokerStyle ? (
-    <TrendingUp size={20} strokeWidth={1.6} />
-  ) : (
-    <Landmark size={20} strokeWidth={1.6} />
-  );
+  const previewAccount = {
+    institution: institutionTrimmed,
+    showBankLogo: bankLogoVisible,
+    icon: icon || undefined,
+    type: isCard ? ('card' as const) : type,
+    isBroker,
+  };
+  const selectedIconLabel = ACCOUNT_ICON_OPTIONS.find((opt) => opt.key === icon)?.label;
 
   return (
     <>
@@ -315,12 +328,12 @@ export const AccountModal: React.FC<AccountModalProps> = ({
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
               style={{
                 backgroundColor:
-                  (showBrokerStyle && !isCard) || institutionLogoId ? 'var(--accent-soft)' : 'var(--bg-elevated)',
+                  bankLogoVisible || icon || (showBrokerStyle && !isCard) ? 'var(--accent-soft)' : 'var(--bg-elevated)',
                 color:
-                  (showBrokerStyle && !isCard) || institutionLogoId ? 'var(--accent-primary)' : 'var(--text-primary)',
+                  bankLogoVisible || icon || (showBrokerStyle && !isCard) ? 'var(--accent-primary)' : 'var(--text-primary)',
               }}
             >
-              {headerIcon}
+              <AccountIcon account={previewAccount} size={20} strokeWidth={1.6} showBroker={investmentsEnabled} />
             </span>
             <div className="min-w-0">
               <h2 className="text-[18px] font-semibold leading-tight" style={{ color: 'var(--text-primary)' }}>
@@ -372,119 +385,44 @@ export const AccountModal: React.FC<AccountModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Banca / Istituto first (ADR-032): live logo preview + suggerimenti custom (ADR-050, niente datalist nativo) */}
+          {/* ADR-068: banca/istituto scelta da modale, solo per il logo; nome conto indipendente */}
           <div className="space-y-2.5">
             <div className="flex items-center gap-2.5">
               <span
                 className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
                 style={{
-                  backgroundColor: institutionLogoId ? 'var(--accent-soft)' : 'var(--bg-canvas)',
-                  color: institutionLogoId ? 'var(--accent-primary)' : 'var(--text-muted)',
+                  backgroundColor: bankLogoVisible && institutionLogoId ? 'var(--accent-soft)' : 'var(--bg-canvas)',
+                  color: bankLogoVisible && institutionLogoId ? 'var(--accent-primary)' : 'var(--text-muted)',
                 }}
-                title={institutionLogoId ? `Logo ${BANK_LOGO_LABELS[institutionLogoId]}` : 'Banca o istituto'}
+                title={
+                  bankLogoVisible && institutionLogoId
+                    ? `Logo ${BANK_LOGO_LABELS[institutionLogoId]}`
+                    : 'Banca o istituto'
+                }
                 data-institution-preview={institutionLogoId ?? 'generic'}
               >
-                {institutionLogoId ? (
+                {bankLogoVisible && institutionLogoId ? (
                   <BankLogo id={institutionLogoId} size={19} />
                 ) : (
                   <Building2 size={17} strokeWidth={1.5} />
                 )}
               </span>
-              <div className="relative min-w-0 flex-1">
-                <input
-                  type="text"
-                  placeholder="Banca / Istituto (opzionale)"
-                  aria-label="Banca / Istituto"
-                  aria-expanded={institutionOpen}
-                  aria-controls="account-institution-suggestions"
-                  autoComplete="off"
-                  value={institution}
-                  onChange={(e) => {
-                    setInstitution(e.target.value);
-                    setInstitutionOpen(true);
-                  }}
-                  onFocus={() => setInstitutionOpen(true)}
-                  onBlur={() => {
-                    window.setTimeout(() => setInstitutionOpen(false), 120);
-                  }}
-                  className={inputClass}
-                  style={fieldStyle}
-                />
-                {institutionOpen && institutionSuggestions.length > 0 && (
-                  <div
-                    id="account-institution-suggestions"
-                    role="listbox"
-                    aria-label="Suggerimenti banca o istituto"
-                    className="fade-in absolute top-[calc(100%+4px)] right-0 left-0 z-30 max-h-48 overflow-y-auto rounded-xl p-1.5"
-                    style={{
-                      backgroundColor: 'var(--bg-elevated)',
-                      border: '1px solid var(--border-strong)',
-                      boxShadow: '0 12px 32px rgba(0, 0, 0, 0.3)',
-                    }}
-                  >
-                    {institutionSuggestions.map((opt) => (
-                      <button
-                        key={opt}
-                        type="button"
-                        role="option"
-                        aria-selected={institution.trim() === opt}
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => {
-                          setInstitution(opt);
-                          setInstitutionOpen(false);
-                        }}
-                        className="flex min-h-11 w-full cursor-pointer items-center rounded-lg px-3 py-2 text-left text-sm hover:bg-[var(--bg-surface)]"
-                        style={{ color: 'var(--text-primary)' }}
-                      >
-                        {opt}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {hasInstitution && !pocketActive && (
-              <div
-                role="group"
-                aria-label="Nome del conto"
-                className="grid grid-cols-2 gap-1 rounded-xl p-1"
-                style={{ backgroundColor: 'var(--bg-canvas)', border: '1px solid var(--border-hairline)' }}
+              <button
+                type="button"
+                data-institution-trigger
+                onClick={() => setInstitutionPickerOpen(true)}
+                className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-left text-base outline-none transition-colors hover:bg-[var(--bg-elevated)] focus:border-[var(--accent-primary)]"
+                style={fieldStyle}
               >
-                {(
-                  [
-                    { id: 'institution', label: 'Come istituto' },
-                    { id: 'custom', label: 'Personalizzato' },
-                  ] as const
-                ).map((opt) => {
-                  const active = nameMode === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => {
-                        if (opt.id === 'custom') {
-                          // Passando a Personalizzato si parte dal nome corrente (istituto).
-                          if (nameMode === 'institution') setName(institutionTrimmed);
-                          setNameMode('custom');
-                        } else {
-                          setNameMode('institution');
-                        }
-                      }}
-                      className="m3-pressable cursor-pointer rounded-lg py-1.5 text-sm font-medium transition-colors"
-                      style={{
-                        backgroundColor: active ? 'var(--bg-elevated)' : 'transparent',
-                        color: active ? 'var(--text-primary)' : 'var(--text-muted)',
-                        border: active ? '1px solid var(--border-strong)' : '1px solid transparent',
-                      }}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+                <span
+                  className="truncate"
+                  style={{ color: hasInstitution ? 'var(--text-primary)' : 'var(--text-muted)' }}
+                >
+                  {hasInstitution ? institutionTrimmed : 'Nessuna banca (opzionale)'}
+                </span>
+                <ChevronRight size={16} strokeWidth={1.6} className="shrink-0" style={{ color: 'var(--text-muted)' }} />
+              </button>
+            </div>
 
             <div className="relative flex items-center gap-2.5">
               <span
@@ -501,49 +439,62 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                     ? 'Nome carta (es. Fineco Credit)'
                     : pocketActive
                     ? 'Nome Pocket (es. Vacanze, Bollette)'
-                    : hasInstitution
-                    ? 'Nome personalizzato (es. Revolut Pocket)'
-                    : 'Nome conto (es. Directa, Intesa)'
+                    : 'Nome conto (es. Portafoglio, Revolut)'
                 }
                 aria-label={isCard ? 'Nome carta' : 'Nome conto'}
-                value={isInstitutionMode ? institutionTrimmed : name}
-                readOnly={isInstitutionMode}
-                onChange={(e) => {
-                  if (!isInstitutionMode) setName(e.target.value);
-                }}
-                className={`${inputClass} ${isInstitutionMode ? 'cursor-default opacity-80' : ''}`}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className={inputClass}
                 style={fieldStyle}
               />
             </div>
-          </div>
 
-          {/* Account Type Segmented Selector */}
-          {!isCard && (
-            <div
-              className="grid grid-cols-3 gap-1 rounded-xl p-1"
-              style={{ backgroundColor: 'var(--bg-canvas)', border: '1px solid var(--border-hairline)' }}
-            >
-              {ACCOUNT_TYPE_OPTIONS.map((opt) => {
-                const active = type === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setType(opt.id)}
-                    className="m3-pressable flex cursor-pointer items-center justify-center gap-1.5 rounded-lg py-2 text-sm font-medium transition-colors"
+            <div className="space-y-2 rounded-xl p-2.5" style={{ backgroundColor: 'var(--bg-canvas)', border: '1px solid var(--border-hairline)' }}>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={bankLogoVisible}
+                disabled={!hasInstitution}
+                data-account-show-bank-logo
+                onClick={() => setShowBankLogo((v) => !v)}
+                className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-[var(--bg-surface)] disabled:cursor-not-allowed disabled:opacity-45"
+                style={{ color: bankLogoVisible ? 'var(--accent-primary)' : 'var(--text-primary)' }}
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <Building2 size={15} strokeWidth={1.5} className="shrink-0" />
+                  <span className="truncate text-sm font-medium">Mostra logo banca</span>
+                </span>
+                <SmallSwitch checked={bankLogoVisible} disabled={!hasInstitution} />
+              </button>
+
+              <button
+                type="button"
+                data-account-icon-trigger
+                onClick={() => setIconPickerOpen(true)}
+                className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-[var(--bg-surface)]"
+                style={{ color: 'var(--text-primary)' }}
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <span
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg"
                     style={{
-                      backgroundColor: active ? 'var(--bg-elevated)' : 'transparent',
-                      color: active ? 'var(--text-primary)' : 'var(--text-muted)',
-                      border: active ? '1px solid var(--border-strong)' : '1px solid transparent',
+                      backgroundColor: icon ? 'var(--accent-soft)' : 'var(--bg-surface)',
+                      color: icon ? 'var(--accent-primary)' : 'var(--text-secondary)',
                     }}
                   >
-                    {opt.icon}
-                    <span>{opt.label}</span>
-                  </button>
-                );
-              })}
+                    <AccountIcon account={previewAccount} size={16} showBroker={false} />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-medium">Icona personalizzata</span>
+                    <span className="block truncate text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                      {selectedIconLabel ?? 'Nessuna icona selezionata'}
+                    </span>
+                  </span>
+                </span>
+                <ChevronRight size={16} strokeWidth={1.6} className="shrink-0" style={{ color: 'var(--text-muted)' }} />
+              </button>
             </div>
-          )}
+          </div>
 
           {/* Balance & (if Card) Plafond */}
           <div className={`grid gap-3 ${isCard ? 'grid-cols-2' : 'grid-cols-1'}`}>
@@ -646,7 +597,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
             </div>
           )}
 
-          {/* Options row: Conto nascosto + Broker + (solo Revolut) Pocket nella stessa riga */}
+          {/* Options row: Conto nascosto + Broker + (solo Revolut) Pocket — ADR-068: switch uniformi */}
           <div className="space-y-2.5">
             <div
               data-account-options-row
@@ -662,12 +613,14 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   : 'grid-cols-1'
               }`}
             >
-              <label
-                title="Conto nascosto"
-                className={`m3-pressable flex cursor-pointer items-center rounded-xl transition-colors ${
-                  canShowPocketToggle && !isCard
-                    ? 'gap-1.5 px-2 py-2.5 text-sm'
-                    : 'gap-2.5 px-3 py-2.5 text-sm'
+              <button
+                type="button"
+                role="switch"
+                aria-checked={isHidden}
+                data-account-hidden-toggle
+                onClick={() => setIsHidden((v) => !v)}
+                className={`m3-pressable flex cursor-pointer items-center justify-between rounded-xl transition-colors ${
+                  canShowPocketToggle && !isCard ? 'gap-1 px-2 py-2.5 text-[13px]' : 'gap-2.5 px-3 py-2.5 text-sm'
                 }`}
                 style={{
                   backgroundColor: isHidden ? 'var(--accent-soft)' : 'var(--bg-canvas)',
@@ -675,29 +628,22 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   color: isHidden ? 'var(--accent-primary)' : 'var(--text-secondary)',
                 }}
               >
-                <input
-                  type="checkbox"
-                  checked={isHidden}
-                  onChange={(e) => setIsHidden(e.target.checked)}
-                  className={`shrink-0 accent-[var(--accent-primary)] ${
-                    canShowPocketToggle && !isCard ? 'h-3 w-3' : 'h-3.5 w-3.5'
-                  }`}
-                />
-                <EyeOff
-                  size={canShowPocketToggle && !isCard ? 12 : 13}
-                  strokeWidth={1.5}
-                  className="shrink-0"
-                />
-                <span className="truncate font-medium">Nascosto</span>
-              </label>
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <EyeOff size={13} strokeWidth={1.5} className="shrink-0" />
+                  <span className="truncate font-medium">Nascosto</span>
+                </span>
+                <SmallSwitch checked={isHidden} />
+              </button>
 
               {!isCard && investmentsEnabled && (
-                <label
-                  title="Broker"
-                  className={`m3-pressable flex cursor-pointer items-center rounded-xl transition-colors ${
-                    canShowPocketToggle
-                      ? 'gap-1.5 px-2 py-2.5 text-sm'
-                      : 'gap-2.5 px-3 py-2.5 text-sm'
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={isBroker}
+                  data-account-broker-toggle
+                  onClick={() => setIsBroker((v) => !v)}
+                  className={`m3-pressable flex cursor-pointer items-center justify-between rounded-xl transition-colors ${
+                    canShowPocketToggle ? 'gap-1 px-2 py-2.5 text-[13px]' : 'gap-2.5 px-3 py-2.5 text-sm'
                   }`}
                   style={{
                     backgroundColor: isBroker ? 'var(--accent-soft)' : 'var(--bg-canvas)',
@@ -705,53 +651,43 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                     color: isBroker ? 'var(--accent-primary)' : 'var(--text-secondary)',
                   }}
                 >
-                  <input
-                    type="checkbox"
-                    checked={isBroker}
-                    onChange={(e) => setIsBroker(e.target.checked)}
-                    className={`shrink-0 accent-[var(--accent-primary)] ${
-                      canShowPocketToggle ? 'h-3 w-3' : 'h-3.5 w-3.5'
-                    }`}
-                  />
-                  <TrendingUp
-                    size={canShowPocketToggle ? 12 : 13}
-                    strokeWidth={1.5}
-                    className="shrink-0"
-                  />
-                  <span className="truncate font-medium">Broker</span>
-                </label>
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <TrendingUp size={13} strokeWidth={1.5} className="shrink-0" />
+                    <span className="truncate font-medium">Broker</span>
+                  </span>
+                  <SmallSwitch checked={isBroker} />
+                </button>
               )}
 
               {/* ADR-034: Pocket Revolut — visibile solo per conti con istituto Revolut (non carte, senza Pocket figli) */}
               {canShowPocketToggle && (
-                <label
-                  title="È un Pocket"
-                  className="m3-pressable flex cursor-pointer items-center gap-1.5 rounded-xl px-2 py-2.5 text-sm transition-colors"
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={isPocket}
+                  data-pocket-toggle
+                  aria-label="È un Pocket"
+                  onClick={() => {
+                    const checked = !isPocket;
+                    setIsPocket(checked);
+                    if (checked) {
+                      if (sameAccountLabel(name, institutionTrimmed)) setName('');
+                      if (!parentAccountId && parentCandidates[0]) setParentAccountId(parentCandidates[0].id);
+                    }
+                  }}
+                  className="m3-pressable flex cursor-pointer items-center justify-between gap-1 rounded-xl px-2 py-2.5 text-[13px] transition-colors"
                   style={{
                     backgroundColor: isPocket ? 'var(--accent-soft)' : 'var(--bg-canvas)',
                     border: `1px solid ${isPocket ? 'var(--accent-primary)' : 'var(--border-hairline)'}`,
                     color: isPocket ? 'var(--accent-primary)' : 'var(--text-secondary)',
                   }}
                 >
-                  <input
-                    type="checkbox"
-                    checked={isPocket}
-                    data-pocket-toggle
-                    aria-label="È un Pocket"
-                    onChange={(e) => {
-                      const checked = e.target.checked;
-                      setIsPocket(checked);
-                      if (checked) {
-                        setNameMode('custom');
-                        if (nameMode === 'institution' || sameAccountLabel(name, institutionTrimmed)) setName('');
-                        if (!parentAccountId && parentCandidates[0]) setParentAccountId(parentCandidates[0].id);
-                      }
-                    }}
-                    className="h-3 w-3 shrink-0 accent-[var(--accent-primary)]"
-                  />
-                  <CornerDownRight size={12} strokeWidth={1.5} className="shrink-0" />
-                  <span className="truncate font-medium">Pocket</span>
-                </label>
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <CornerDownRight size={13} strokeWidth={1.5} className="shrink-0" />
+                    <span className="truncate font-medium">Pocket</span>
+                  </span>
+                  <SmallSwitch checked={isPocket} />
+                </button>
               )}
             </div>
 
@@ -773,7 +709,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                   />
                 ) : (
                   <div className="text-sm" style={{ color: 'var(--semantic-negative)' }}>
-                    Crea prima un conto Revolut o Buddybank principale (non Pocket) per ospitare questo Pocket.
+                    Serve un conto Revolut o Buddybank principale.
                   </div>
                 )}
               </div>
@@ -878,6 +814,32 @@ export const AccountModal: React.FC<AccountModalProps> = ({
         </form>
       </div>
     </div>
+
+      <InstitutionPickerModal
+        open={institutionPickerOpen}
+        value={institution}
+        onSelect={(next) => {
+          setInstitution(next);
+          setInstitutionPickerOpen(false);
+          if (!next.trim()) setShowBankLogo(false);
+        }}
+        onClose={() => setInstitutionPickerOpen(false)}
+      />
+
+      <AccountIconPicker
+        open={iconPickerOpen}
+        value={icon || undefined}
+        onSelect={(next) => {
+          setIcon(next);
+          setShowBankLogo(false);
+          setIconPickerOpen(false);
+        }}
+        onClear={() => {
+          setIcon('');
+          setIconPickerOpen(false);
+        }}
+        onClose={() => setIconPickerOpen(false)}
+      />
 
       {editingAccount && (
         <ConfirmDialog

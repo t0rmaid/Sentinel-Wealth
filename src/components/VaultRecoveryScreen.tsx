@@ -94,8 +94,7 @@ export const VaultRecoveryScreen: React.FC<VaultRecoveryScreenProps> = ({
         </div>
 
         <p className="mt-4 text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-          Il file del caveau su questo dispositivo è danneggiato o non può essere aperto. Per sicurezza Sentinel Wealth
-          non lo sovrascrive e non ricarica dati demo al suo posto.
+          Il caveau locale è danneggiato o non apribile. Non verrà sovrascritto automaticamente.
         </p>
 
         <div
@@ -163,7 +162,7 @@ export const VaultRecoveryScreen: React.FC<VaultRecoveryScreenProps> = ({
       <ConfirmDialog
         open={confirmOpen}
         title="Ricreare il caveau locale?"
-        description="Il contenuto attuale del caveau verrà sostituito da un nuovo archivio demo. Potrai poi ripristinare un backup .vault dalle impostazioni. L’operazione non può essere annullata."
+        description="Il caveau attuale sarà sostituito da dati demo. Operazione irreversibile."
         confirmLabel={resetting ? 'Ripristino…' : 'Conferma ricreazione'}
         confirmDisabled={!checked || resetting}
         busy={resetting}

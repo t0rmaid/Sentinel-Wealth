@@ -58,8 +58,7 @@ export const ResetAppModal: React.FC<ResetAppModalProps> = ({ open, onCancel, on
               Reset totale app
             </h2>
             <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              Verranno eliminati tutti i dati dell’app: movimenti, conti, categorie, pianificate, investimenti, Cestino e
-              preferenze. La Master Password resta attiva. L’operazione non può essere annullata.
+              Elimina tutti i dati e le preferenze. La Master Password resta attiva. Operazione irreversibile.
             </p>
           </div>
         </div>
@@ -74,12 +73,12 @@ export const ResetAppModal: React.FC<ResetAppModalProps> = ({ open, onCancel, on
             data-reset-app-check
             checked={checked}
             onChange={(e) => setChecked(e.target.checked)}
-            aria-label="Ho compreso: tutti i dati verranno eliminati definitivamente"
+            aria-label="Ho compreso: i dati saranno eliminati definitivamente"
             className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer"
             style={{ accentColor: 'var(--semantic-negative)' }}
           />
           <span className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-            Ho compreso: tutti i dati verranno eliminati definitivamente.
+            Ho compreso: i dati saranno eliminati definitivamente.
           </span>
         </label>
 

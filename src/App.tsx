@@ -79,8 +79,7 @@ import {
 import { newId } from './utils/ids';
 import { useTodayIso } from './hooks/useTodayIso';
 import { useModalA11y } from './hooks/useModalA11y';
-import { resolveBankLogoId } from './utils/bankLogos';
-import { BankLogo } from './components/BankLogo';
+import { AccountIcon } from './components/AccountIcon';
 import {
   advanceAfterManualOccurrence,
   isRecurringRuleCompleted,
@@ -90,8 +89,10 @@ import {
 } from './utils/recurring';
 import { collectAccountBundleWithPockets, makeTrashEntryId, purgeExpiredTrash } from './utils/trash';
 import { getPocketDescendantIds, moveAccountBlock, movePocketAccount } from './utils/accounts';
+import { resolvePaletteId } from './utils/theme';
 import { propagateCategoryUpdate, validateCategoryUpdate } from './utils/categories';
 import { isTxKindFilterAll, matchesTxKindFilters, toggleTxKindFilter } from './utils/txKindFilters';
+import { matchesPayeeFilter } from './utils/payeeFilter';
 import { SUCCESS_FEEDBACK_MS, withMinimumBusyDuration } from './utils/feedback';
 import { computeAccountBalances } from './utils/balances';
 import { getAutoLockTimeoutMs, isAutoLockElapsed, normalizeAutoLockMinutes } from './utils/autoLock';
@@ -221,6 +222,7 @@ function makeDemoSeed(): PersistedState {
     trash: [],
     prefs: {
       theme: 'dark',
+      palette: 'yellow',
       recentTxLimit: 6,
       homeSections: DEFAULT_HOME_SECTIONS,
       budgetSortDesc: false,
@@ -271,23 +273,11 @@ export function App() {
   const taskSwitcherPreviewsSupported = useMemo(() => isAndroidTaskSwitcherPreviewsSupported(), []);
   const [palette, setPalette] = useState<PaletteId>(() => {
     try {
-      const saved = localStorage.getItem('pw_palette');
-      // Migrazione palette precedente: "sage" (verde) diventa "berry" (Ciclamino).
-      if (saved === 'sage') return 'berry';
-      if (
-        saved === 'slate' ||
-        saved === 'berry' ||
-        saved === 'indigo' ||
-        saved === 'terracotta' ||
-        saved === 'sand' ||
-        saved === 'malva'
-      ) {
-        return saved;
-      }
+      // ADR-068: migrazione automatica slate→yellow, malva→turquoise, sage→berry.
+      return resolvePaletteId(localStorage.getItem('pw_palette'));
     } catch {
-      // ignore storage errors
+      return 'yellow';
     }
-    return 'slate';
   });
 
   useEffect(() => {
@@ -514,6 +504,13 @@ export function App() {
     setValuations(loadedValuations);
     setTrash(st.trash ?? []);
     setTheme(st.prefs.theme);
+    let localPalette: string | null = null;
+    try {
+      localPalette = localStorage.getItem('pw_palette');
+    } catch {
+      localPalette = null;
+    }
+    setPalette(resolvePaletteId(st.prefs.palette ?? localPalette));
     setInvestmentsEnabled(st.prefs.investmentsEnabled ?? true);
     setEulerpoolApiKey(st.prefs.eulerpoolApiKey ?? '');
     setLastPriceAttemptAt(
@@ -708,6 +705,7 @@ export function App() {
     trash,
     prefs: {
       theme,
+      palette,
       recentTxLimit,
       homeSections,
       budgetSortDesc: localStorage.getItem('pw_budget_sort_desc') === 'true',
@@ -1091,6 +1089,13 @@ export function App() {
 
       if (!matchesTxKindFilters(tx.kind, txKindFilters)) return false;
       if (allowedCatIds && (!tx.categoryId || !allowedCatIds.has(tx.categoryId))) return false;
+      if (
+        txFilters.payeeEnabled &&
+        txFilters.payeeName.trim() &&
+        !matchesPayeeFilter(tx.payee, txFilters.payeeName)
+      ) {
+        return false;
+      }
       if (minCents !== null && tx.amountCents < minCents) return false;
       if (maxCents !== null && tx.amountCents > maxCents) return false;
       if (!q) return true;
@@ -1114,6 +1119,7 @@ export function App() {
 
   const activeFiltersCount =
     (txFilters.categoryEnabled ? 1 : 0) +
+    (txFilters.payeeEnabled && txFilters.payeeName.trim() ? 1 : 0) +
     (txFilters.periodEnabled ? 1 : 0) +
     (txFilters.valueEnabled ? 1 : 0);
 
@@ -2539,6 +2545,7 @@ export function App() {
       prefs: {
         ...buildPersistedState().prefs,
         theme,
+        palette: 'yellow',
         recentTxLimit: 6,
         homeSections: DEFAULT_HOME_SECTIONS,
         showTransfersInRecent: true,
@@ -2574,6 +2581,7 @@ export function App() {
     setLastPriceSyncError(undefined);
     setIsDemoMode(false);
     // Preferenze riportate ai default; Master Password e tema restano invariati.
+    setPalette('yellow');
     setHomeSections(DEFAULT_HOME_SECTIONS);
     setRecentTxLimit(6);
     setShowTransfersInRecent(true);
@@ -3250,7 +3258,7 @@ export function App() {
         <section key="accounts" aria-label="Conti preferiti" className="hairline-b pb-5">
           <div className="mb-3 flex items-baseline justify-between">
             <h2
-              className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.1em]"
+              className="flex items-center gap-2 text-[13px] font-semibold uppercase tracking-[0.1em]"
               style={{ color: 'var(--text-secondary)' }}
             >
               <span
@@ -3263,7 +3271,7 @@ export function App() {
             <button
               type="button"
               onClick={() => navigateTo('accounts')}
-              className="cursor-pointer text-xs font-medium hover:underline"
+              className="cursor-pointer text-[13px] font-medium hover:underline"
               style={{ color: 'var(--accent-primary)' }}
             >
               Vedi tutti
@@ -3272,9 +3280,7 @@ export function App() {
           <div className="grid grid-cols-1 gap-0 md:grid-cols-2 md:gap-y-4 lg:grid-cols-4">
             {pinnedAccounts.map((acc, idx) => {
               const bal = accountBalances.get(acc.id) ?? 0;
-              const isCard = acc.type === 'card' && acc.creditLimitCents;
               const isRowStartDesktop = idx % 4 === 0;
-              const homeLogoId = showBankLogos ? resolveBankLogoId(acc.institution) : null;
 
               return (
                 <button
@@ -3286,19 +3292,15 @@ export function App() {
                     setAccountModalMode(acc.type === 'card' ? 'card' : 'account');
                     setAccountModalOpen(true);
                   }}
-                  className={`flex min-h-[52px] cursor-pointer items-center justify-between py-3 text-left transition-colors hover:bg-[var(--bg-surface)] md:block md:min-h-0 md:py-0 ${
+                  className={`flex min-h-[56px] cursor-pointer items-center justify-between py-3 text-left transition-colors hover:bg-[var(--bg-surface)] md:block md:min-h-0 md:py-0 ${
                     idx > 0 ? 'hairline-t md:border-t-0' : ''
                   } ${!isRowStartDesktop ? 'lg:hairline-l lg:pl-5' : ''} md:pr-4`}
                 >
                   <div className="min-w-0 pr-3 md:pr-0">
-                    <div className="flex items-center gap-2 text-[15px] md:gap-1.5 md:text-[11px]" style={{ color: 'var(--text-secondary)' }}>
-                      {homeLogoId ? (
-                        <span className="shrink-0" style={{ color: 'var(--text-secondary)' }}>
-                          <BankLogo id={homeLogoId} size={16} />
-                        </span>
-                      ) : (
-                        isCard && <CreditCard size={15} strokeWidth={1.6} />
-                      )}
+                    <div className="flex items-center gap-2 text-[16px] md:gap-1.5 md:text-[13px]" style={{ color: 'var(--text-secondary)' }}>
+                      <span className="shrink-0" style={{ color: 'var(--text-secondary)' }}>
+                        <AccountIcon account={acc} size={18} showBroker />
+                      </span>
                       <span className="truncate font-medium md:font-normal" style={{ color: 'var(--text-primary)' }}>{acc.name}</span>
                       {acc.parentAccountId && (
                         <span
@@ -3313,7 +3315,7 @@ export function App() {
                   </div>
                   <div className="shrink-0 text-right md:text-left">
                     <div
-                      className="relative inline-grid text-[15px] font-semibold tabular-nums md:mt-1 md:text-base"
+                      className="relative inline-grid text-[16px] font-semibold tabular-nums md:mt-1 md:text-[17px]"
                       style={{
                         color:
                           bal > 0
@@ -3893,7 +3895,6 @@ export function App() {
                   accountBalances={accountBalances}
                   defaultExpenseAccountId={defaultExpenseAccountId}
                   defaultIncomeAccountId={defaultIncomeAccountId}
-                  showBankLogos={showBankLogos}
                   investmentsEnabled={investmentsEnabled}
                   onAddAccount={() => {
                     setEditingAccount(null);
@@ -3916,7 +3917,6 @@ export function App() {
                   cardUsedThisCycle={cardUsedThisCycle}
                   defaultExpenseAccountId={defaultExpenseAccountId}
                   defaultIncomeAccountId={defaultIncomeAccountId}
-                  showBankLogos={showBankLogos}
                   onAddCard={() => {
                     setEditingAccount(null);
                     setAccountModalMode('card');
@@ -3956,7 +3956,6 @@ export function App() {
                   periodGrouping={periodGrouping}
                   payeeCategorySuggestionsEnabled={payeeCategorySuggestionsEnabled}
                   dateFormat={dateFormat}
-                  showBankLogos={showBankLogos}
                   theme={theme}
                   palette={palette}
                   onChangePalette={setPalette}
@@ -3969,11 +3968,6 @@ export function App() {
                   onChangeDateFormat={(format) => {
                     setDateFormatState(format);
                     showToast('Formato data aggiornato');
-                  }}
-                  onToggleShowBankLogos={() => {
-                    const next = !showBankLogos;
-                    setShowBankLogos(next);
-                    showToast(next ? 'Loghi istituto mostrati' : 'Loghi istituto nascosti');
                   }}
                   onChangeDefaultExpenseAccount={(id) => {
                     setDefaultExpenseAccountId(id);
@@ -4129,7 +4123,6 @@ export function App() {
         defaultExpenseAccountId={defaultExpenseAccountId}
         defaultIncomeAccountId={defaultIncomeAccountId}
         enablePayeeSuggestions={payeeCategorySuggestionsEnabled}
-        showBankLogos={showBankLogos}
         accountBalances={accountBalances}
         privacyMode={privacyMode}
         todayIso={todayIso}
@@ -4152,6 +4145,8 @@ export function App() {
         todayIso={todayIso}
         filters={txFilters}
         categories={categories}
+        payees={payees}
+        transactions={transactions}
         onClose={() => setFiltersModalOpen(false)}
         onApply={setTxFilters}
         onReset={() => setTxFilters(EMPTY_TX_FILTERS)}
@@ -4166,7 +4161,6 @@ export function App() {
         recentTxLimit={recentTxLimit}
         onRecentTxLimitChange={setRecentTxLimit}
         accounts={accounts}
-        showBankLogos={showBankLogos}
         onTogglePinAccount={handleTogglePinAccount}
         onReorderPinnedAccounts={handleReorderPinnedAccounts}
       />
@@ -4206,7 +4200,6 @@ export function App() {
         editingRule={editingRule}
         accounts={accounts}
         categories={categories}
-        showBankLogos={showBankLogos}
         accountBalances={accountBalances}
         privacyMode={privacyMode}
         onClose={() => {

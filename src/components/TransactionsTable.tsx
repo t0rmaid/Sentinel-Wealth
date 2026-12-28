@@ -183,6 +183,7 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
               <button
                 key={tx.id}
                 type="button"
+                data-transaction-row={tx.id}
                 disabled={!onSelectTransaction}
                 onClick={() => onSelectTransaction?.(tx)}
                 aria-label={`${categoryLabel}, ${formatDateFull(tx.date)}, ${accountLabel}, ${formatEur(tx.amountCents)}`}

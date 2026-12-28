@@ -1,10 +1,15 @@
-import React, { useEffect, useState } from 'react';
-import { ChevronDown, X } from 'lucide-react';
-import type { Category } from '../types';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ChevronDown, Search, X } from 'lucide-react';
+import type { Category, Payee, Transaction } from '../types';
 import { CustomDatePicker } from './CustomPickers';
 import { PickerSelect } from './PickerSelect';
 import { useModalA11y } from '../hooks/useModalA11y';
 import { CategoryIcon } from './CategoryIcon';
+import {
+  collectPayeeFilterOptions,
+  suggestPayeeFilterOptions,
+} from '../utils/payeeFilter';
+import { normalizePayeeName } from '../utils/payees';
 
 export type PeriodPreset =
   | 'custom'
@@ -19,6 +24,8 @@ export type PeriodPreset =
 export interface TransactionFiltersState {
   categoryEnabled: boolean;
   categoryId: string;
+  payeeEnabled: boolean;
+  payeeName: string;
   periodEnabled: boolean;
   periodPreset: PeriodPreset;
   dateFrom: string;
@@ -31,6 +38,8 @@ export interface TransactionFiltersState {
 export const EMPTY_TX_FILTERS: TransactionFiltersState = {
   categoryEnabled: false,
   categoryId: '',
+  payeeEnabled: false,
+  payeeName: '',
   periodEnabled: false,
   periodPreset: 'last_31',
   dateFrom: '',
@@ -95,6 +104,8 @@ interface TransactionFiltersModalProps {
   todayIso: string;
   filters: TransactionFiltersState;
   categories: Category[];
+  payees: Payee[];
+  transactions: Transaction[];
   onClose: () => void;
   onApply: (next: TransactionFiltersState) => void;
   onReset: () => void;
@@ -105,11 +116,14 @@ export const TransactionFiltersModal: React.FC<TransactionFiltersModalProps> = (
   todayIso,
   filters,
   categories,
+  payees,
+  transactions,
   onClose,
   onApply,
   onReset,
 }) => {
   const [draft, setDraft] = useState<TransactionFiltersState>(filters);
+  const [payeeQuery, setPayeeQuery] = useState('');
   const [catOpen, setCatOpen] = useState(false);
   const [fromOpen, setFromOpen] = useState(false);
   const [toOpen, setToOpen] = useState(false);
@@ -126,10 +140,20 @@ export const TransactionFiltersModal: React.FC<TransactionFiltersModalProps> = (
       base.categoryId = categories[0]?.id ?? '';
     }
     setDraft(base);
+    setPayeeQuery(base.payeeName ?? '');
     setCatOpen(false);
     setFromOpen(false);
     setToOpen(false);
   }, [open, filters, todayIso, categories]);
+
+  const payeeOptions = useMemo(
+    () => collectPayeeFilterOptions(payees, transactions),
+    [payees, transactions]
+  );
+  const payeeSuggestions = useMemo(
+    () => suggestPayeeFilterOptions(payeeOptions, payeeQuery),
+    [payeeOptions, payeeQuery]
+  );
 
   const dialogRef = useModalA11y<HTMLDivElement>(open, onClose);
 
@@ -138,6 +162,10 @@ export const TransactionFiltersModal: React.FC<TransactionFiltersModalProps> = (
   const expenseParents = categories.filter((c) => c.kind === 'expense' && !c.parentId);
   const incomeParents = categories.filter((c) => c.kind === 'income' && !c.parentId);
   const selectedCat = categories.find((c) => c.id === draft.categoryId);
+  const payeeSelected = Boolean(draft.payeeEnabled && draft.payeeName.trim());
+  const payeeQueryMatchesSelection =
+    payeeSelected && normalizePayeeName(payeeQuery) === normalizePayeeName(draft.payeeName);
+  const applyDisabled = draft.payeeEnabled && !payeeSelected;
 
   const fieldStyle: React.CSSProperties = {
     backgroundColor: 'var(--bg-input)',
@@ -297,7 +325,126 @@ export const TransactionFiltersModal: React.FC<TransactionFiltersModalProps> = (
             </div>
           </div>
 
-          {/* 2. PERIODO */}
+          {/* 2. BENEFICIARIO (ADR-068) */}
+          <div className="hairline-b pb-4">
+            <label className="mb-2.5 inline-flex min-h-9 cursor-pointer items-center gap-2.5 text-sm font-medium sm:min-h-0 sm:text-xs sm:font-semibold sm:uppercase sm:tracking-wider">
+              <input
+                type="checkbox"
+                data-payee-filter-enabled
+                checked={draft.payeeEnabled}
+                onChange={(e) => setDraft((d) => ({ ...d, payeeEnabled: e.target.checked }))}
+                className="h-4 w-4 accent-[var(--accent-primary)] sm:h-3.5 sm:w-3.5"
+              />
+              <span style={{ color: draft.payeeEnabled ? 'var(--text-primary)' : 'var(--text-secondary)' }}>
+                Beneficiario
+              </span>
+            </label>
+
+            <div className={draft.payeeEnabled ? '' : 'pointer-events-none opacity-40'}>
+              <div className="relative">
+                <Search
+                  size={15}
+                  strokeWidth={1.5}
+                  className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2"
+                  style={{ color: 'var(--text-muted)' }}
+                />
+                <input
+                  type="text"
+                  data-payee-filter-input
+                  autoComplete="off"
+                  placeholder="Cerca beneficiario…"
+                  aria-label="Cerca beneficiario"
+                  value={payeeQuery}
+                  onChange={(e) => {
+                    setPayeeQuery(e.target.value);
+                    setDraft((d) => ({ ...d, payeeName: '' }));
+                  }}
+                  className="min-h-[46px] w-full rounded-[8px] py-2.5 pr-11 pl-9 text-sm outline-none sm:min-h-9 sm:py-2 sm:text-xs"
+                  style={{
+                    ...fieldStyle,
+                    borderColor: payeeSelected ? 'var(--accent-primary)' : 'var(--border-hairline)',
+                  }}
+                />
+                {payeeQuery && draft.payeeEnabled && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPayeeQuery('');
+                      setDraft((d) => ({ ...d, payeeName: '' }));
+                    }}
+                    aria-label="Cancella ricerca beneficiario"
+                    className="absolute top-1/2 right-1 flex h-10 w-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full hover:bg-[var(--bg-elevated)]"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    <X size={15} strokeWidth={1.6} />
+                  </button>
+                )}
+              </div>
+
+              {draft.payeeEnabled && !payeeQueryMatchesSelection && (
+                <div
+                  data-payee-filter-suggestions
+                  role="listbox"
+                  aria-label="Suggerimenti beneficiari"
+                  className="mt-2 max-h-48 space-y-0.5 overflow-y-auto rounded-xl p-1"
+                  style={{
+                    backgroundColor: 'var(--bg-elevated)',
+                    border: '1px solid var(--border-strong)',
+                  }}
+                >
+                  {payeeSuggestions.length === 0 ? (
+                    <div className="px-3 py-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+                      Nessun beneficiario trovato.
+                    </div>
+                  ) : (
+                    payeeSuggestions.map((opt) => (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        role="option"
+                        data-payee-filter-option={opt.key}
+                        onClick={() => {
+                          setPayeeQuery(opt.name);
+                          setDraft((d) => ({ ...d, payeeEnabled: true, payeeName: opt.name }));
+                        }}
+                        className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-[var(--bg-surface)]"
+                        style={{ color: 'var(--text-primary)' }}
+                      >
+                        <span className="truncate">{opt.name}</span>
+                        <span className="shrink-0 text-xs tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                          {opt.usage} {opt.usage === 1 ? 'uso' : 'usi'}
+                        </span>
+                      </button>
+                    ))
+                  )}
+                </div>
+              )}
+
+              {payeeQueryMatchesSelection && (
+                <div
+                  data-payee-filter-selected
+                  className="mt-2 text-xs font-medium"
+                  style={{ color: 'var(--semantic-positive)' }}
+                >
+                  Selezionato: {draft.payeeName}
+                </div>
+              )}
+
+              {draft.payeeEnabled && !payeeSelected && (
+                <div
+                  data-payee-filter-hint
+                  className="mt-2 text-xs"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  {payeeQuery.trim()
+                    ? 'Seleziona un beneficiario dai suggerimenti.'
+                    : 'Scrivi per cercare un beneficiario.'}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* 3. PERIODO */}
           <div className="hairline-b pb-4">
             <label className="mb-2.5 inline-flex min-h-9 cursor-pointer items-center gap-2.5 text-sm font-medium sm:min-h-0 sm:text-xs sm:font-semibold sm:uppercase sm:tracking-wider">
               <input
@@ -360,7 +507,7 @@ export const TransactionFiltersModal: React.FC<TransactionFiltersModalProps> = (
             </div>
           </div>
 
-          {/* 3. VALORE */}
+          {/* 4. VALORE */}
           <div className="pb-1">
             <label className="mb-2.5 inline-flex min-h-9 cursor-pointer items-center gap-2.5 text-sm font-medium sm:min-h-0 sm:text-xs sm:font-semibold sm:uppercase sm:tracking-wider">
               <input
@@ -426,13 +573,19 @@ export const TransactionFiltersModal: React.FC<TransactionFiltersModalProps> = (
             </button>
             <button
               type="button"
+              data-payee-filter-apply
+              disabled={applyDisabled}
               onClick={() => {
+                if (applyDisabled) return;
                 onApply(draft);
                 onClose();
               }}
-              className="m3-pressable min-h-11 cursor-pointer rounded-xl px-5 py-2 text-sm font-semibold sm:min-h-0 sm:px-4 sm:text-xs sm:font-medium"
-              style={{ backgroundColor: 'var(--accent-fill)',
-              color: 'var(--on-accent)' }}
+              className="m3-pressable min-h-11 cursor-pointer rounded-xl px-5 py-2 text-sm font-semibold disabled:cursor-not-allowed sm:min-h-0 sm:px-4 sm:text-xs sm:font-medium"
+              style={{
+                backgroundColor: 'var(--accent-fill)',
+                color: 'var(--on-accent)',
+                opacity: applyDisabled ? 0.45 : 1,
+              }}
             >
               Applica
             </button>

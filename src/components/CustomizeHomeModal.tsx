@@ -1,9 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { CreditCard, GripVertical, Landmark, Plus, Search, X } from 'lucide-react';
+import { GripVertical, Plus, Search, X } from 'lucide-react';
 import type { Account, HomeSectionId } from '../types';
-import { resolveBankLogoId } from '../utils/bankLogos';
 import { sameAccountLabel } from '../utils/accounts';
-import { BankLogo } from './BankLogo';
+import { AccountIcon } from './AccountIcon';
 import { PickerSelect } from './PickerSelect';
 import { useModalA11y } from '../hooks/useModalA11y';
 
@@ -24,7 +23,6 @@ interface CustomizeHomeModalProps {
   recentTxLimit: number;
   onRecentTxLimitChange: (limit: number) => void;
   accounts: Account[];
-  showBankLogos?: boolean;
   onTogglePinAccount: (accountId: string) => void;
   onReorderPinnedAccounts: (fromId: string, toId: string) => void;
 }
@@ -38,7 +36,6 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({
   recentTxLimit,
   onRecentTxLimitChange,
   accounts,
-  showBankLogos = true,
   onTogglePinAccount,
   onReorderPinnedAccounts,
 }) => {
@@ -231,20 +228,9 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({
                   >
                     <div className="flex min-w-0 items-center gap-2">
                       <GripVertical size={16} strokeWidth={1.5} style={{ color: 'var(--text-muted)' }} />
-                      {(() => {
-                        const logoId = showBankLogos ? resolveBankLogoId(acc.institution) : null;
-                        return (
-                          <span className="shrink-0" style={{ color: logoId ? 'var(--text-primary)' : 'var(--text-muted)' }}>
-                            {logoId ? (
-                              <BankLogo id={logoId} size={16} labeled={false} />
-                            ) : acc.type === 'card' ? (
-                              <CreditCard size={15} strokeWidth={1.5} />
-                            ) : (
-                              <Landmark size={15} strokeWidth={1.5} />
-                            )}
-                          </span>
-                        );
-                      })()}
+                      <span className="shrink-0" style={{ color: 'var(--text-primary)' }}>
+                        <AccountIcon account={acc} size={16} showBroker />
+                      </span>
                       <span className="truncate" style={{ color: 'var(--text-primary)' }}>
                         {acc.name}
                       </span>
@@ -336,20 +322,9 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({
                         className="flex min-h-11 w-full cursor-pointer items-center justify-between rounded px-2 py-2 text-left text-sm hover:bg-[var(--bg-elevated)] sm:min-h-0 sm:py-1.5"
                       >
                         <span className="flex min-w-0 items-center gap-2">
-                          {(() => {
-                            const logoId = showBankLogos ? resolveBankLogoId(acc.institution) : null;
-                            return (
-                              <span className="shrink-0" style={{ color: logoId ? 'var(--text-primary)' : 'var(--text-muted)' }}>
-                                {logoId ? (
-                                  <BankLogo id={logoId} size={15} labeled={false} />
-                                ) : acc.type === 'card' ? (
-                                  <CreditCard size={14} strokeWidth={1.5} />
-                                ) : (
-                                  <Landmark size={14} strokeWidth={1.5} />
-                                )}
-                              </span>
-                            );
-                          })()}
+                          <span className="shrink-0" style={{ color: 'var(--text-muted)' }}>
+                            <AccountIcon account={acc} size={15} showBroker />
+                          </span>
                           <span className="truncate font-medium" style={{ color: 'var(--text-primary)' }}>
                             {acc.name}
                           </span>

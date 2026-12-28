@@ -1,5 +1,5 @@
 export type ThemeMode = 'dark' | 'light';
-export type PaletteId = 'slate' | 'berry' | 'indigo' | 'terracotta' | 'sand' | 'malva';
+export type PaletteId = 'yellow' | 'berry' | 'indigo' | 'terracotta' | 'sand' | 'turquoise';
 export type TableDensity = 'comfortable' | 'compact';
 export type PeriodGrouping = 'none' | 'month' | 'day';
 export type DateFormatId =
@@ -40,6 +40,10 @@ export interface Account {
   isHiddenFromTotals?: boolean; // ADR-022: "nascosto" — escluso da Patrimonio e Bilanci
   isBroker?: boolean; // Classificazione conto come Broker (es. Directa)
   isArchived?: boolean;
+  /** ADR-068: mostra il logo dell'istituto (per-conto; default OFF sui nuovi conti). */
+  showBankLogo?: boolean;
+  /** ADR-068: icona personalizzata del conto (chiave CategoryIcon). */
+  icon?: string;
   /** ADR-034: conto Revolut principale a cui appartiene questo Pocket (un solo livello). */
   parentAccountId?: string;
   // Credit card specific fields

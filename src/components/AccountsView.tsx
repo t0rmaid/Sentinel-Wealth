@@ -1,31 +1,25 @@
 import React, { useState } from 'react';
 import {
   ArrowUpDown,
-  Banknote,
   Check,
   ChevronDown,
   ChevronRight,
   ChevronUp,
   CornerDownRight,
   EyeOff,
-  Landmark,
-  PiggyBank,
   Plus,
   Star,
-  TrendingUp,
 } from 'lucide-react';
 import type { Account, AccountType } from '../types';
 import { formatEur } from '../utils/format';
-import { resolveBankLogoId } from '../utils/bankLogos';
 import { getAccountSubtitle, orderAccountsHierarchically } from '../utils/accounts';
-import { BankLogo } from './BankLogo';
+import { AccountIcon, getAccountVisualKey } from './AccountIcon';
 
 interface AccountsViewProps {
   accounts: Account[];
   accountBalances: Map<string, number>;
   defaultExpenseAccountId?: string;
   defaultIncomeAccountId?: string;
-  showBankLogos?: boolean;
   /** ADR-040: se il modulo Investimenti è OFF, nasconde badge/icona Broker (dati preservati). */
   investmentsEnabled?: boolean;
   onAddAccount: () => void;
@@ -34,11 +28,11 @@ interface AccountsViewProps {
   onMoveAccount?: (accountId: string, delta: number, visibleIds: string[]) => void;
 }
 
-const ACCOUNT_TYPE_META: Record<AccountType, { label: string; icon: React.ReactNode }> = {
-  checking: { label: 'Conto corrente', icon: <Landmark size={15} strokeWidth={1.5} /> },
-  savings_deposit: { label: 'Conto deposito', icon: <PiggyBank size={15} strokeWidth={1.5} /> },
-  card: { label: 'Carta', icon: <Landmark size={15} strokeWidth={1.5} /> },
-  cash: { label: 'Contanti', icon: <Banknote size={15} strokeWidth={1.5} /> },
+const ACCOUNT_TYPE_META: Record<AccountType, { label: string }> = {
+  checking: { label: 'Conto corrente' },
+  savings_deposit: { label: 'Conto deposito' },
+  card: { label: 'Carta' },
+  cash: { label: 'Contanti' },
 };
 
 export const AccountsView: React.FC<AccountsViewProps> = ({
@@ -46,7 +40,6 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
   accountBalances,
   defaultExpenseAccountId,
   defaultIncomeAccountId,
-  showBankLogos = true,
   investmentsEnabled = true,
   onAddAccount,
   onEditAccount,
@@ -103,12 +96,15 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
     const isHidden = Boolean(acc.isHiddenFromTotals);
     const isBroker = investmentsEnabled && Boolean(acc.isBroker);
     const isPocket = Boolean(acc.parentAccountId);
-    const logoId = showBankLogos ? resolveBankLogoId(acc.institution) : null;
     // ADR-034/036: i Pocket non ripetono il sottotitolo descrittivo: derivano già dal conto genitore.
     // ADR-040: con modulo OFF il conto non mostra più il sottotitolo "Broker" (dati preservati).
+    // ADR-068: niente etichetta "Conto corrente" per i conti standard, solo banca/broker.
     const subtitle = isPocket
       ? ''
-      : getAccountSubtitle(isBroker ? acc : { ...acc, isBroker: false }, isBroker ? 'Broker' : meta.label);
+      : getAccountSubtitle(
+          isBroker ? acc : { ...acc, isBroker: false },
+          isBroker ? 'Broker' : acc.type === 'checking' ? '' : meta.label
+        );
 
     const canReorder = Boolean(reorderMode && isActiveList && !acc.isArchived && onMoveAccount);
     const { canMoveUp, canMoveDown } = getMoveAvailability(acc, canReorder);
@@ -128,26 +124,17 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
           </span>
         )}
         <span
+          data-account-visual={getAccountVisualKey(acc)}
           className={`flex shrink-0 items-center justify-center ${
             isPocket ? 'h-7 w-7 rounded-lg' : 'h-8 w-8 rounded-xl'
           }`}
           style={{
             backgroundColor: isBroker ? 'var(--accent-soft)' : 'var(--bg-surface)',
-            color: isBroker
-              ? 'var(--accent-primary)'
-              : logoId
-              ? 'var(--text-primary)'
-              : 'var(--text-secondary)',
+            color: isBroker ? 'var(--accent-primary)' : 'var(--text-primary)',
           }}
           aria-hidden="true"
         >
-          {logoId ? (
-            <BankLogo id={logoId} size={isPocket ? 15 : 17} />
-          ) : isBroker ? (
-            <TrendingUp size={15} strokeWidth={1.5} />
-          ) : (
-            meta.icon
-          )}
+          <AccountIcon account={acc} size={isPocket ? 15 : 17} showBroker={investmentsEnabled} />
         </span>
         <div className="min-w-0">
           <div

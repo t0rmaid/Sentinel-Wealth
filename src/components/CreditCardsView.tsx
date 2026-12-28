@@ -2,8 +2,7 @@ import React from 'react';
 import { ChevronRight, CreditCard, EyeOff, Plus, Star } from 'lucide-react';
 import type { Account } from '../types';
 import { formatEur } from '../utils/format';
-import { resolveBankLogoId } from '../utils/bankLogos';
-import { BankLogo } from './BankLogo';
+import { AccountIcon, getAccountLogoId } from './AccountIcon';
 
 interface CreditCardsViewProps {
   accounts: Account[];
@@ -11,7 +10,6 @@ interface CreditCardsViewProps {
   cardUsedThisCycle: Map<string, number>;
   defaultExpenseAccountId?: string;
   defaultIncomeAccountId?: string;
-  showBankLogos?: boolean;
   onAddCard: () => void;
   onEditCard: (card: Account) => void;
 }
@@ -22,7 +20,6 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
   cardUsedThisCycle,
   defaultExpenseAccountId,
   defaultIncomeAccountId,
-  showBankLogos = true,
   onAddCard,
   onEditCard,
 }) => {
@@ -62,8 +59,7 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
           </button>
         </div>
         <p className="mt-2 text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-          Le spese entrano subito nel Bilancio del mese in cui le effettui; l’addebito del mese successivo è un
-          trasferimento a somma zero.
+          Le spese pesano sul mese corrente; l’addebito successivo è un giroconto.
         </p>
       </div>
 
@@ -83,7 +79,7 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
             const isDefExp = card.id === defaultExpenseAccountId;
             const isDefInc = card.id === defaultIncomeAccountId;
             const isHidden = Boolean(card.isHiddenFromTotals);
-            const logoId = showBankLogos ? resolveBankLogoId(card.institution) : null;
+            const hasVisualIcon = Boolean(getAccountLogoId(card) || card.icon);
             const showInstitution =
               Boolean(card.institution) &&
               card.institution!.trim().toLowerCase() !== card.name.trim().toLowerCase();
@@ -101,16 +97,12 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
                     <span
                       className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
                       style={{
-                        backgroundColor: logoId ? 'var(--accent-soft)' : 'var(--bg-surface)',
-                        color: logoId ? 'var(--text-primary)' : 'var(--text-muted)',
+                        backgroundColor: hasVisualIcon ? 'var(--accent-soft)' : 'var(--bg-surface)',
+                        color: hasVisualIcon ? 'var(--text-primary)' : 'var(--text-muted)',
                       }}
                       aria-hidden="true"
                     >
-                      {logoId ? (
-                        <BankLogo id={logoId} size={17} />
-                      ) : (
-                        <CreditCard size={16} strokeWidth={1.5} />
-                      )}
+                      <AccountIcon account={card} size={17} />
                     </span>
                     <div className="min-w-0 flex-1">
                       <div

@@ -46,10 +46,10 @@
   --text-secondary: #98A2B0;
   --text-muted: #8A94A3;
 
-  --accent-primary: #AEB9C8; /* Ardesia neutra: distinta dal blu semantico dei trasferimenti */
-  --accent-fill: #3E4A5A; /* sfondi pieni con testo chiaro: 8.61:1 con #F8FAFC */
+  --accent-primary: #F2C94C; /* Giallo (default): vivace e distinto dai colori semantici */
+  --accent-fill: #7A5D00; /* sfondi pieni con testo chiaro */
   --on-accent: #F8FAFC;
-  --accent-soft: rgba(174, 185, 200, 0.14);
+  --accent-soft: rgba(242, 201, 76, 0.14);
 
   --semantic-positive: #38A879;
   --semantic-positive-fill: #1F7A54; /* CTA verdi: 5.06:1 con #F8FAFC */
@@ -66,15 +66,15 @@
   --semantic-transfer: #4B83E8;
   --semantic-transfer-soft: rgba(75, 131, 232, 0.12);
 
-  --chart-networth: #AEB9C8;
-  --chart-networth-area-top: rgba(174, 185, 200, 0.10);
-  --chart-networth-area-bottom: rgba(174, 185, 200, 0.00);
+  --chart-networth: #F2C94C;
+  --chart-networth-area-top: rgba(242, 201, 76, 0.10);
+  --chart-networth-area-bottom: rgba(242, 201, 76, 0.00);
   --chart-investments: #C29152;
   --chart-baseline: rgba(152, 162, 176, 0.42);
   --chart-grid: rgba(226, 232, 240, 0.05);
 
-  --fab-bg: #C3CEDC;
-  --fab-fg: #0E1114;
+  --fab-bg: #F6D46A;
+  --fab-fg: #1F1803;
 }
 
 [data-theme="light"] {
@@ -90,10 +90,10 @@
   --text-secondary: #5B6470;
   --text-muted: #5E6875;
 
-  --accent-primary: #3D4858;
-  --accent-fill: #3D4858; /* 8.86:1 con #F8FAFC */
+  --accent-primary: #8A6A00;
+  --accent-fill: #8A6A00;
   --on-accent: #F8FAFC;
-  --accent-soft: rgba(61, 72, 88, 0.10);
+  --accent-soft: rgba(138, 106, 0, 0.10);
 
   --semantic-positive: #1F7A54;
   --semantic-positive-fill: #1F7A54;
@@ -110,23 +110,40 @@
   --semantic-transfer: #2D62C4;
   --semantic-transfer-soft: rgba(45, 98, 196, 0.10);
 
-  --chart-networth: #3D4858;
-  --chart-networth-area-top: rgba(61, 72, 88, 0.08);
-  --chart-networth-area-bottom: rgba(61, 72, 88, 0.00);
+  --chart-networth: #8A6A00;
+  --chart-networth-area-top: rgba(138, 106, 0, 0.08);
+  --chart-networth-area-bottom: rgba(138, 106, 0, 0.00);
   --chart-investments: #A67332;
   --chart-baseline: rgba(91, 100, 112, 0.42);
   --chart-grid: rgba(23, 27, 33, 0.06);
 
-  --fab-bg: #3D4858;
+  --fab-bg: #8A6A00;
   --fab-fg: #F8FAFC;
 }
 
 /* ==========================================================================
    Material 3 Expressive Color Palettes (Dark & Light compatible)
-   Default = "slate" (Ardesia, neutra). Selected via document.documentElement.dataset.palette
+   Default = "yellow" (Giallo). Selected via document.documentElement.dataset.palette
    I colori accento restano separati dai colori semantici (blu trasferimenti,
    verde entrate, rosso uscite, ambra warning).
    ========================================================================== */
+[data-palette="yellow"] {
+  --accent-primary: #F2C94C;
+  --accent-fill: #7A5D00;
+  --accent-soft: rgba(242, 201, 76, 0.14);
+  --chart-networth: #F2C94C;
+  --fab-bg: #F6D46A;
+  --fab-fg: #1F1803;
+}
+[data-theme="light"][data-palette="yellow"] {
+  --accent-primary: #8A6A00;
+  --accent-fill: #8A6A00;
+  --accent-soft: rgba(138, 106, 0, 0.10);
+  --chart-networth: #8A6A00;
+  --fab-bg: #8A6A00;
+  --fab-fg: #F8FAFC;
+}
+
 [data-palette="berry"] {
   --accent-primary: #E58FCB;
   --accent-fill: #9C3B78;
@@ -195,20 +212,20 @@
   --fab-fg: #F8FAFC;
 }
 
-[data-palette="malva"] {
-  --accent-primary: #D0A5D6;
-  --accent-fill: #7D4F86; /* 6.02:1 con #F8FAFC */
-  --accent-soft: rgba(208, 165, 214, 0.14);
-  --chart-networth: #D0A5D6;
-  --fab-bg: #E0BBE3;
-  --fab-fg: #1F0B18;
+[data-palette="turquoise"] {
+  --accent-primary: #45D6C8;
+  --accent-fill: #0F766E; /* 5.62:1 con #F8FAFC */
+  --accent-soft: rgba(69, 214, 200, 0.14);
+  --chart-networth: #45D6C8;
+  --fab-bg: #63E2D6;
+  --fab-fg: #06201D;
 }
-[data-theme="light"][data-palette="malva"] {
-  --accent-primary: #7E4E86;
-  --accent-fill: #7E4E86; /* 6.04:1 con #F8FAFC */
-  --accent-soft: rgba(126, 78, 134, 0.10);
-  --chart-networth: #7E4E86;
-  --fab-bg: #7E4E86;
+[data-theme="light"][data-palette="turquoise"] {
+  --accent-primary: #0F766E;
+  --accent-fill: #0F766E;
+  --accent-soft: rgba(15, 118, 110, 0.10);
+  --chart-networth: #0F766E;
+  --fab-bg: #0F766E;
   --fab-fg: #F8FAFC;
 }
 

@@ -289,8 +289,7 @@ export const VaultLockScreen: React.FC<VaultLockScreenProps> = ({
               style={{ backgroundColor: 'var(--semantic-warning)' }}
             />
             <p className="text-[11px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              La password non è recuperabile. Puoi ripristinare un backup con una password conosciuta oppure azzerare i
-              dati.
+              Password non recuperabile: ripristina un backup o azzera i dati.
             </p>
           </div>
 
@@ -374,7 +373,7 @@ export const VaultLockScreen: React.FC<VaultLockScreenProps> = ({
       <ConfirmDialog
         open={confirmWipeOpen}
         title="Azzerare tutti i dati?"
-        description="Verranno eliminati il caveau cifrato e tutti i dati locali, compresa la Master Password. Potrai poi ripristinare un backup .vault o iniziare da zero. L’operazione non può essere annullata."
+        description="Elimina caveau e dati locali, inclusa la Master Password. Operazione irreversibile."
         confirmLabel={wiping ? 'Azzeramento…' : 'Conferma azzeramento'}
         confirmDisabled={!wipeChecked || wiping}
         busy={wiping}

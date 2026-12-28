@@ -83,7 +83,7 @@ export const BackupPasswordModal: React.FC<BackupPasswordModalProps> = ({
                 Backup protetto da password
               </h2>
               <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                Inserisci la password usata per cifrare questo backup. Serve solo per decifrarlo.
+                Inserisci la password del backup da decifrare.
               </p>
             </div>
           </div>

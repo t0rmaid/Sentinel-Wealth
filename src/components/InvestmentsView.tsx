@@ -215,7 +215,7 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
             Nessun broker configurato
           </div>
           <div className="mx-auto mt-1 max-w-sm text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-            Aggiungi il broker dove tieni ETF, obbligazioni e BOT: potrai registrare gli strumenti subito dopo.
+            Aggiungi un broker per registrare ETF, obbligazioni e BOT.
           </div>
           <button
             type="button"

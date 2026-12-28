@@ -386,8 +386,8 @@ export const VaultSecuritySection: React.FC<VaultSecuritySectionProps> = ({
 
         <p className="mt-1.5 text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
           {encrypted
-            ? 'Database e backup sono protetti con AES-256-GCM.'
-            : 'Database in chiaro su questo dispositivo. Attiva una password per cifrarlo con AES-256-GCM.'}
+            ? 'Database e backup cifrati con AES-256-GCM.'
+            : 'Database in chiaro: attiva una password per cifrarlo.'}
         </p>
 
         <div
@@ -396,7 +396,7 @@ export const VaultSecuritySection: React.FC<VaultSecuritySectionProps> = ({
         >
           <AlertTriangle size={13} strokeWidth={1.6} className="mt-0.5 shrink-0" style={{ color: 'var(--semantic-warning)' }} />
           <span>
-            Se dimentichi la password i dati cifrati <strong style={{ color: 'var(--text-primary)' }}>non sono recuperabili</strong>. Esporta un backup.
+            Password dimenticata = dati <strong style={{ color: 'var(--text-primary)' }}>non recuperabili</strong>. Esporta un backup.
           </span>
         </div>
 
@@ -453,8 +453,7 @@ export const VaultSecuritySection: React.FC<VaultSecuritySectionProps> = ({
                 Anteprime multitasking
               </h3>
               <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                Di default l’app blocca screenshot e anteprime nell’elenco delle app recenti. Attivando
-                questa opzione l’app può comparire nell’anteprima multitasking e consentire gli screenshot.
+                Consente screenshot e anteprime nell’elenco app recenti.
               </p>
             </div>
             <button
@@ -503,8 +502,8 @@ export const VaultSecuritySection: React.FC<VaultSecuritySectionProps> = ({
             />
             <span>
               {allowTaskSwitcherPreviews
-                ? 'Anteprime e screenshot visibili: chi guarda il multitasking o riceve uno screenshot può vedere i contenuti dell’app.'
-                : 'Protezione attiva: anteprime nell’elenco app recenti e screenshot sono bloccati.'}
+                ? 'Anteprime e screenshot visibili ad altri.'
+                : 'Protezione attiva: anteprime e screenshot bloccati.'}
             </span>
           </div>
         </div>
@@ -518,7 +517,7 @@ export const VaultSecuritySection: React.FC<VaultSecuritySectionProps> = ({
               Attiva la protezione
             </h3>
             <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-              Minimo 8 caratteri · la password non viene salvata
+              Minimo 8 caratteri · non viene salvata
             </span>
           </div>
 
@@ -698,7 +697,7 @@ export const VaultSecuritySection: React.FC<VaultSecuritySectionProps> = ({
               Disattiva password
             </h3>
             <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-              Il database tornerà salvato in chiaro su questo dispositivo
+              Il database tornerà in chiaro
             </span>
           </div>
 
@@ -754,8 +753,8 @@ export const VaultSecuritySection: React.FC<VaultSecuritySectionProps> = ({
           style={{ backgroundColor: 'var(--semantic-warning)' }}
         />
         <div className="space-y-0.5 text-[11px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-          <p>AES-256-GCM · PBKDF2-SHA256 600.000 iterazioni · salt 16 byte.</p>
-          <p>IV rigenerato a ogni salvataggio; la chiave resta solo in memoria durante la sessione.</p>
+          <p>AES-256-GCM · PBKDF2-SHA256 600.000 iterazioni.</p>
+          <p>Chiave solo in memoria; IV nuovo a ogni salvataggio.</p>
         </div>
       </div>
 

@@ -256,7 +256,7 @@ export const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
 
             {hasChildren && (
               <p className="text-[11px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                Questa categoria ha sottocategorie: tipo e livello restano bloccati per non rompere la gerarchia.
+                Ha sottocategorie: tipo e livello sono bloccati.
               </p>
             )}
 

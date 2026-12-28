@@ -18,7 +18,6 @@ interface PlannedModalProps {
   editingRule?: RecurringRule | null;
   accounts: Account[];
   categories: Category[];
-  showBankLogos?: boolean;
   /** ADR-042: saldi correnti per l'anteprima Saldo → Dopo e le card trasferimento. */
   accountBalances?: ReadonlyMap<string, number>;
   /** ADR-042: maschera i saldi quando la privacy è attiva. */
@@ -35,7 +34,6 @@ export const PlannedModal: React.FC<PlannedModalProps> = ({
   editingRule,
   accounts,
   categories,
-  showBankLogos = true,
   accountBalances,
   privacyMode = false,
   onClose,
@@ -376,7 +374,6 @@ export const PlannedModal: React.FC<PlannedModalProps> = ({
                 onChangeFrom={setAccountId}
                 onChangeTo={setToAccountId}
                 onSwap={handleSwapTransfer}
-                showLogo={showBankLogos}
                 balances={balances}
                 privacyMode={privacyMode}
                 amountCents={amountCents}
@@ -387,7 +384,6 @@ export const PlannedModal: React.FC<PlannedModalProps> = ({
                   <AccountSelect
                     value={accountId}
                     accounts={selectableAccounts}
-                    showLogo={showBankLogos}
                     onChange={setAccountId}
                     balances={balances}
                     privacyMode={privacyMode}

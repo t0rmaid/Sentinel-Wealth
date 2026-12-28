@@ -1,23 +1,18 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  Banknote,
   Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   CornerDownRight,
-  CreditCard,
-  Landmark,
-  PiggyBank,
   Search,
   X,
 } from 'lucide-react';
-import type { Account, AccountType, Category } from '../types';
+import type { Account, Category } from '../types';
 import { formatDateFull, formatEur, getLocalIsoDate } from '../utils/format';
-import { resolveBankLogoId } from '../utils/bankLogos';
 import { orderAccountsHierarchically, sameAccountLabel } from '../utils/accounts';
-import { BankLogo } from './BankLogo';
+import { AccountIcon } from './AccountIcon';
 import { CategoryIcon } from './CategoryIcon';
 import { useModalA11y } from '../hooks/useModalA11y';
 
@@ -36,13 +31,6 @@ const MONTHS_IT = [
   'Novembre',
   'Dicembre',
 ];
-
-const accountTypeIcon = (type: AccountType) => {
-  if (type === 'card') return <CreditCard size={14} strokeWidth={1.5} />;
-  if (type === 'savings_deposit') return <PiggyBank size={14} strokeWidth={1.5} />;
-  if (type === 'cash') return <Banknote size={14} strokeWidth={1.5} />;
-  return <Landmark size={14} strokeWidth={1.5} />;
-};
 
 /* ==========================================================================
    ADR-054: Shared mobile bottom sheet portal for CategorySelect & AccountSelect
@@ -383,8 +371,6 @@ interface AccountSelectProps {
   accounts: Account[];
   onChange: (accountId: string) => void;
   compact?: boolean;
-  /** ADR-032: mostra il logo dell'istituto quando riconosciuto (default true). */
-  showLogo?: boolean;
   /** ADR-042: saldi correnti mostrati accanto a ogni conto nella tendina. */
   balances?: ReadonlyMap<string, number>;
   /** ADR-042: maschera i saldi quando la privacy è attiva. */
@@ -398,7 +384,6 @@ export const AccountSelect: React.FC<AccountSelectProps> = ({
   accounts,
   onChange,
   compact = false,
-  showLogo = true,
   balances,
   privacyMode = false,
   menuAlign = 'right',
@@ -406,7 +391,6 @@ export const AccountSelect: React.FC<AccountSelectProps> = ({
   const isMobile = useIsMobileViewport();
   const [open, setOpen] = useState(false);
   const selected = accounts.find((a) => a.id === value);
-  const selectedLogoId = showLogo && selected ? resolveBankLogoId(selected.institution) : null;
   const compactMenuClass =
     menuAlign === 'left' ? 'left-0 min-w-[220px]' : 'right-0 min-w-[220px]';
 
@@ -414,7 +398,6 @@ export const AccountSelect: React.FC<AccountSelectProps> = ({
     <>
       {orderAccountsHierarchically(accounts).map(({ account: acc, depth }) => {
         const active = acc.id === value;
-        const logoId = showLogo ? resolveBankLogoId(acc.institution) : null;
         const isPocket = Boolean(acc.parentAccountId);
         const optionBalance =
           balances && balances.has(acc.id) ? balances.get(acc.id)! : null;
@@ -448,7 +431,7 @@ export const AccountSelect: React.FC<AccountSelectProps> = ({
                 </span>
               )}
               <span style={{ color: active ? 'var(--accent-primary)' : 'var(--text-muted)' }}>
-                {logoId ? <BankLogo id={logoId} size={isSheet ? 18 : 15} labeled={false} /> : accountTypeIcon(acc.type)}
+                <AccountIcon account={acc} size={isSheet ? 18 : 15} showBroker />
               </span>
               <span className="min-w-0">
                 <span className="flex items-center gap-1.5">
@@ -529,9 +512,9 @@ export const AccountSelect: React.FC<AccountSelectProps> = ({
         aria-expanded={open}
       >
         <span className="flex min-w-0 items-center gap-2">
-          {selectedLogoId && (
+          {selected && (
             <span className="shrink-0" style={{ color: 'var(--text-primary)' }}>
-              <BankLogo id={selectedLogoId} size={15} labeled={false} />
+              <AccountIcon account={selected} size={15} showBroker />
             </span>
           )}
           <span className="truncate font-medium">{selected?.name ?? 'Scegli conto'}</span>

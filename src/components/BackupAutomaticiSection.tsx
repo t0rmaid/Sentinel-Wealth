@@ -177,9 +177,8 @@ export const BackupAutomaticiSection: React.FC<BackupAutomaticiSectionProps> = (
               Backup giornaliero
             </div>
             <p className="mt-1 text-[11px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              Al primo avvio di ogni giorno salva una copia completa in{' '}
-              <span className="break-all">Documents/SentinelWealth</span>, sincronizzata da Synology
-              Drive.
+              Una copia al giorno in{' '}
+              <span className="break-all">Documents/SentinelWealth</span>.
             </p>
           </div>
           <BackupSwitch
@@ -204,8 +203,7 @@ export const BackupAutomaticiSection: React.FC<BackupAutomaticiSectionProps> = (
                 Copie da conservare
               </label>
               <p className="mt-1 text-[11px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                Da {MIN_AUTO_BACKUP_RETENTION} a {MAX_AUTO_BACKUP_RETENTION} per ogni tipo. Applicato
-                subito ai backup automatici meno recenti.
+                {MIN_AUTO_BACKUP_RETENTION}–{MAX_AUTO_BACKUP_RETENTION} copie per tipo.
               </p>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
@@ -287,7 +285,7 @@ export const BackupAutomaticiSection: React.FC<BackupAutomaticiSectionProps> = (
                   className="mt-0.5 block text-[11px] leading-relaxed"
                   style={{ color: 'var(--text-secondary)' }}
                 >
-                  Crea ogni giorno un file JSON con broker e strumenti, con la stessa conservazione.
+                  Aggiunge un JSON con broker e strumenti.
                 </span>
               </span>
             </label>
@@ -298,8 +296,7 @@ export const BackupAutomaticiSection: React.FC<BackupAutomaticiSectionProps> = (
                 style={{ backgroundColor: 'var(--semantic-warning)' }}
               />
               <p className="text-[11px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                Il file JSON degli investimenti è in chiaro, anche con la Master Password attiva:
-                contiene solo broker e strumenti, non conti o movimenti.
+                JSON in chiaro: solo broker e strumenti, non conti o movimenti.
               </p>
             </div>
           </div>
@@ -324,8 +321,7 @@ export const BackupAutomaticiSection: React.FC<BackupAutomaticiSectionProps> = (
                   Disponibile nell'app
                 </div>
                 <div style={{ color: 'var(--text-secondary)' }}>
-                  I backup automatici funzionano solo nell'app Android o desktop; sul web puoi usare
-                  Esporta DB.
+                  Solo app Android; sul web usa Esporta DB.
                 </div>
               </div>
             </div>
@@ -417,7 +413,7 @@ export const BackupAutomaticiSection: React.FC<BackupAutomaticiSectionProps> = (
               )}
               {!settings.enabled && (
                 <div style={{ color: 'var(--text-muted)' }}>
-                  Backup automatici disattivati: nessuna nuova copia verrà creata.
+                  Backup automatici disattivati.
                 </div>
               )}
             </>
@@ -426,7 +422,7 @@ export const BackupAutomaticiSection: React.FC<BackupAutomaticiSectionProps> = (
 
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
           <p className="min-w-0 flex-1 basis-44 text-[10px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-            I backup manuali (Esporta DB, Esporta investimenti) non vengono mai ruotati né eliminati.
+            I backup manuali non vengono mai eliminati.
           </p>
           <button
             type="button"

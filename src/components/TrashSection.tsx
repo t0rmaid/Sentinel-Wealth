@@ -2,11 +2,8 @@ import React, { useState } from 'react';
 import {
   ArchiveRestore,
   ArrowLeftRight,
-  Banknote,
   Briefcase,
-  CreditCard,
   Landmark,
-  PiggyBank,
   Repeat,
   Trash2,
   TrendingUp,
@@ -15,15 +12,13 @@ import {
 } from 'lucide-react';
 import type { TrashEntry } from '../types';
 import { formatDateFull, formatEur } from '../utils/format';
-import { resolveBankLogoId } from '../utils/bankLogos';
 import { getAccountSubtitle } from '../utils/accounts';
 import { computeAccountBundleBalanceCents, TRASH_RETENTION_DAYS, trashDaysRemaining } from '../utils/trash';
-import { BankLogo } from './BankLogo';
+import { AccountIcon } from './AccountIcon';
 import { ConfirmDialog } from './ConfirmDialog';
 
 interface TrashSectionProps {
   trash: TrashEntry[];
-  showBankLogos: boolean;
   onRestore: (entryId: string) => void;
   onPurge: (entryId: string) => void;
   onEmpty: () => void;
@@ -100,15 +95,9 @@ function entryTypeLabel(entry: TrashEntry): string {
   }
 }
 
-function entryIcon(entry: TrashEntry, showBankLogos: boolean): React.ReactNode {
+function entryIcon(entry: TrashEntry): React.ReactNode {
   if (entry.kind === 'account') {
-    const logoId = showBankLogos ? resolveBankLogoId(entry.account.institution) : null;
-    if (logoId) return <BankLogo id={logoId} size={17} />;
-    if (entry.account.type === 'card') return <CreditCard size={16} strokeWidth={1.5} />;
-    if (entry.account.isBroker) return <TrendingUp size={16} strokeWidth={1.5} />;
-    if (entry.account.type === 'savings_deposit') return <PiggyBank size={16} strokeWidth={1.5} />;
-    if (entry.account.type === 'cash') return <Banknote size={16} strokeWidth={1.5} />;
-    return <Landmark size={16} strokeWidth={1.5} />;
+    return <AccountIcon account={entry.account} size={17} showBroker />;
   }
   if (entry.kind === 'transaction') return <ArrowLeftRight size={16} strokeWidth={1.5} />;
   if (entry.kind === 'recurring') return <Repeat size={16} strokeWidth={1.5} />;
@@ -126,7 +115,6 @@ function entryIcon(entry: TrashEntry, showBankLogos: boolean): React.ReactNode {
 
 export const TrashSection: React.FC<TrashSectionProps> = ({
   trash,
-  showBankLogos,
   onRestore,
   onPurge,
   onEmpty,
@@ -200,7 +188,7 @@ export const TrashSection: React.FC<TrashSectionProps> = ({
                     className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl"
                     style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
                   >
-                    {entryIcon(entry, showBankLogos)}
+                    {entryIcon(entry)}
                   </span>
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-1.5">

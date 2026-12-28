@@ -1,15 +1,18 @@
 #!/usr/bin/env node
 /**
- * ADR-053 / ADR-062 / ADR-067 - Build, firma, genera `update.json` (Android) e pubblica una
- * GitHub Release. Dopo ADR-067 la modalità predefinita è SOLO Android: lo sviluppo desktop è
- * sospeso e `release/desktop/latest.json` (ultima versione desktop congelata, v1.6.10) viene
- * ripubblicato invariato così l'updater desktop continua a rispondere senza nuovi build Tauri.
- * Usa `--with-desktop` solo quando lo sviluppo desktop verrà ripreso.
+ * ADR-053 / ADR-062 / ADR-067 / ADR-068 - Build, firma, genera `update.json` (Android) e
+ * pubblica una GitHub Release. Modalità predefinita: SOLO Android (nessun build Tauri, nessun
+ * artefatto desktop e nessun `latest.json` pubblicato). Usa `--with-desktop` solo quando lo
+ * sviluppo desktop verrà ripreso.
+ *
+ * Changelog (ADR-068):
+ * - `--notes`    → note in italiano dentro `update.json` (mostrate in-app)
+ * - `--notes-en` → note in inglese, elenco puntato breve, pubblicate su GitHub Releases
  *
  * Uso:
- *   node scripts/release.mjs --notes "Testo note di rilascio"
- *   node scripts/release.mjs --notes "Fix vari" --dry-run
- *   node scripts/release.mjs --notes "..." --with-desktop
+ *   node scripts/release.mjs --notes "Note in italiano" --notes-en "- Short English bullet"
+ *   node scripts/release.mjs --notes "..." --notes-en "..." --dry-run
+ *   node scripts/release.mjs --notes "..." --notes-en "..." --with-desktop
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -33,6 +36,8 @@ const dryRun = args.includes('--dry-run');
 const withDesktop = args.includes('--with-desktop');
 const notesIdx = args.indexOf('--notes');
 const notes = notesIdx >= 0 && args[notesIdx + 1] ? args[notesIdx + 1] : '';
+const notesEnIdx = args.indexOf('--notes-en');
+const notesEn = notesEnIdx >= 0 && args[notesEnIdx + 1] ? args[notesEnIdx + 1] : '';
 
 // Rust/MinGW installati a livello utente (build Tauri locale su Windows).
 function ensurePathEntry(dir) {
@@ -85,7 +90,6 @@ if (!codeMatch || !nameMatch) {
 const versionCode = Number(codeMatch[1]);
 const versionName = nameMatch[1];
 const tag = `v${versionName}`;
-let frozenDesktopManifest = null;
 if (withDesktop) {
   const tauriConf = JSON.parse(fs.readFileSync(TAURI_CONF, 'utf8'));
   if (String(tauriConf.version) !== versionName) {
@@ -97,21 +101,8 @@ if (withDesktop) {
     `Preparazione release ${tag} (versionCode ${versionCode}, desktop ${tauriConf.version})${dryRun ? ' [DRY RUN]' : ''}`
   );
 } else {
-  if (!fs.existsSync(latestManifestPath)) {
-    throw new Error(
-      `Manifest desktop congelato non trovato in ${latestManifestPath}: serve per mantenere attivo l'updater desktop durante la release Android-only.`
-    );
-  }
-  try {
-    frozenDesktopManifest = JSON.parse(fs.readFileSync(latestManifestPath, 'utf8'));
-  } catch {
-    throw new Error(`Manifest desktop congelato non valido in ${latestManifestPath}.`);
-  }
-  if (!frozenDesktopManifest?.version || !frozenDesktopManifest?.platforms?.['windows-x86_64']?.url) {
-    throw new Error(`Manifest desktop congelato incompleto in ${latestManifestPath}.`);
-  }
   console.log(
-    `Preparazione release ${tag} (versionCode ${versionCode}, solo Android; desktop congelato ${frozenDesktopManifest.version})${dryRun ? ' [DRY RUN]' : ''}`
+    `Preparazione release ${tag} (versionCode ${versionCode}, solo Android, senza ambiente desktop)${dryRun ? ' [DRY RUN]' : ''}`
   );
 }
 
@@ -138,7 +129,9 @@ let desktopWebView2Dll;
 let desktopWebView2Bytes;
 let desktopPortableSha256;
 let latestManifest = null;
+// ADR-068: note in italiano nel manifest in-app, note in inglese (elenco puntato) su GitHub.
 const notesText = notes || `Release ${versionName}`;
+const githubNotes = notesEn || notes || `Release ${versionName}`;
 const publishedAt = new Date().toISOString();
 if (withDesktop) {
   desktopSetupOut = path.join(TAURI_NSIS_DIR, `Sentinel Wealth_${versionName}_x64-setup.exe`);
@@ -190,8 +183,10 @@ const manifest = {
 const desktopInstallerAssetName = `SentinelWealth-${versionName}-windows-x64-setup.exe`;
 
 if (dryRun) {
-  console.log('--- update.json (Android) ---');
+  console.log('--- update.json (Android, note in-app IT) ---');
   console.log(JSON.stringify(manifest, null, 2));
+  console.log('--- GitHub release body (EN, bullet list) ---');
+  console.log(githubNotes);
   if (withDesktop) {
     console.log('--- latest.json (desktop) ---');
     console.log(JSON.stringify(latestManifest, null, 2));
@@ -199,9 +194,7 @@ if (dryRun) {
       `Desktop: setup ${desktopBytes.length} byte (${desktopSha256}), portable exe ${desktopPortableBytes.length} byte (${desktopPortableSha256}) + WebView2Loader.dll ${desktopWebView2Bytes.length} byte (zippati in pubblicazione)`
     );
   } else {
-    console.log(
-      `Desktop sospeso (${frozenDesktopManifest.version}): latest.json congelato verrà ripubblicato invariato da ${latestManifestPath}`
-    );
+    console.log('Desktop escluso: nessun asset desktop/latest.json in questa release.');
   }
   console.log('Dry-run completato: nessun artefatto locale modificato, nessuna release pubblicata su GitHub.');
   process.exit(0);
@@ -264,9 +257,7 @@ if (withDesktop) {
     )
   );
 } else {
-  console.log(
-    `Desktop sospeso (ADR-067): latest.json congelato ${frozenDesktopManifest.version} ripubblicato invariato da ${latestManifestPath}`
-  );
+  console.log('Desktop escluso (ADR-067/ADR-068): release solo Android senza latest.json.');
 }
 console.log('--- update.json (Android) ---');
 console.log(JSON.stringify(manifest, null, 2));
@@ -274,7 +265,7 @@ console.log(JSON.stringify(manifest, null, 2));
 // Le note vengono inviate all'API GitHub come JSON UTF-8: su Windows `gh release create --notes-file`
 // interpreta il file con la codepage OEM e può corrompere accenti e caratteri italiani.
 const payloadFile = path.join(os.tmpdir(), `sentinel-wealth-release-${versionCode}.json`);
-fs.writeFileSync(payloadFile, JSON.stringify({ body: notesText }), 'utf8');
+fs.writeFileSync(payloadFile, JSON.stringify({ body: githubNotes }), 'utf8');
 try {
   const ghArgs = [
     'release',
@@ -283,9 +274,8 @@ try {
     manifestPath,
     stableApk,
     versionedApk,
-    latestManifestPath,
     ...(withDesktop
-      ? [desktopSetupAsset, desktopSetupStable, desktopSigAsset, desktopPortableAsset]
+      ? [latestManifestPath, desktopSetupAsset, desktopSetupStable, desktopSigAsset, desktopPortableAsset]
       : []),
     '--repo',
     REPO,
