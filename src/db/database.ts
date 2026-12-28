@@ -94,6 +94,8 @@ export interface PersistedState {
     lastPriceSyncError?: string;
     /** ADR-043: minuti di inattività prima del blocco automatico del caveau (0 = mai). */
     autoLockMinutes?: number;
+    /** ADR-065: anteprime multitasking Android (default false = FLAG_SECURE attivo). */
+    allowTaskSwitcherPreviews?: boolean;
     isDemoMode: boolean;
   };
 }

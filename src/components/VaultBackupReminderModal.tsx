@@ -5,7 +5,7 @@ import { useModalA11y } from '../hooks/useModalA11y';
 interface VaultBackupReminderModalProps {
   open: boolean;
   /** Esporta il backup cifrato del caveau. */
-  onExportBackup: () => void | Promise<void>;
+  onExportBackup: () => void | Promise<unknown>;
   onClose: () => void;
 }
 

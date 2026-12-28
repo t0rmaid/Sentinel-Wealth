@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   ChevronDown,
@@ -6,6 +6,9 @@ import {
   Database,
   Download,
   LoaderCircle,
+  Lock,
+  Merge,
+  Pencil,
   RotateCcw,
   Search,
   Trash2,
@@ -24,6 +27,7 @@ import type {
 } from '../types';
 import { CategoryIcon } from './CategoryIcon';
 import { CategoryIconPicker } from './CategoryIconPicker';
+import { CategoryEditModal } from './CategoryEditModal';
 import { AccountSelect } from './CustomPickers';
 import { PickerSelect } from './PickerSelect';
 import { PayeeModal } from './PayeeModal';
@@ -32,6 +36,9 @@ import { parseFastBudgetBak } from '../db/fastBudgetImporter';
 import { DATE_FORMAT_OPTIONS, formatDateFull } from '../utils/format';
 import { newId } from '../utils/ids';
 import { TRASH_RETENTION_DAYS } from '../utils/trash';
+import { isSystemCategory } from '../utils/categories';
+import { findDuplicatePayeeGroups, pickPreferredPayee } from '../utils/payees';
+import { SUCCESS_FEEDBACK_MS, withMinimumBusyDuration } from '../utils/feedback';
 import { ConfirmDialog } from './ConfirmDialog';
 import { TrashSection } from './TrashSection';
 import { VaultSecuritySection } from './VaultSecuritySection';
@@ -97,25 +104,28 @@ interface SettingsViewProps {
   onChangeDefaultIncomeAccount: (accountId: string) => void;
   onChangePeriodGrouping: (mode: PeriodGrouping) => void;
   onAddCategory: (cat: Category) => void;
+  onUpdateCategory: (previous: Category, updated: Category) => void;
   onRenamePayee: (id: string, newName: string) => void;
   onDeletePayee: (id: string) => void;
   onMergePayee: (sourceId: string, targetId: string) => void;
+  onMergePayeeGroup: (sourceIds: string[], targetId: string) => void;
   trash: TrashEntry[];
   onRestoreTrash: (entryId: string) => void;
   onPurgeTrashEntry: (entryId: string) => void;
   onEmptyTrash: () => void;
-  onExportBackup: (customName?: string) => void | Promise<void>;
-  onImportSentinelBackup: (bytes: Uint8Array) => void;
-  onCommitFastBudgetImport: (result: FastBudgetImportResult) => void;
-  onResetDemoData: () => void;
-  onWipeAllData: () => void;
-  onExportInvestmentsBackup: (customName?: string) => void | Promise<void>;
+  onExportBackup: (customName?: string) => void | Promise<boolean | void>;
+  onImportSentinelBackup: (bytes: Uint8Array) => void | Promise<boolean | void>;
+  onCommitFastBudgetImport: (result: FastBudgetImportResult) => void | Promise<void>;
+  onResetDemoData: () => void | Promise<void>;
+  onWipeAllData: () => void | Promise<void>;
+  onExportInvestmentsBackup: (customName?: string) => void | Promise<boolean | void>;
   onResetInvestments: () => void;
   /** ADR-060: backup automatici giornalieri. */
   autoBackupAvailable: boolean;
   autoBackupSettings: AutoBackupSettings;
   autoBackupMeta: AutoBackupMeta;
   autoBackupBusy: boolean;
+  autoBackupManualFeedback?: 'idle' | 'running' | 'success';
   onChangeAutoBackupSettings: (patch: Partial<AutoBackupSettings>) => void;
   onRunAutoBackupNow: () => void;
   /** ADR-040: modulo Investimenti (default ON; OFF nasconde UI ma preserva i dati). */
@@ -136,6 +146,9 @@ interface SettingsViewProps {
   onChangeVaultPassword: (currentPassword: string, nextPassword: string) => Promise<void>;
   onDisableVaultPassword: (currentPassword: string) => Promise<void>;
   onLockVault: () => void | Promise<void>;
+  taskSwitcherPreviewsSupported?: boolean;
+  allowTaskSwitcherPreviews?: boolean;
+  onToggleTaskSwitcherPreviews?: () => void;
 }
 
 const TABS: { id: SettingsTab; label: string }[] = [
@@ -202,9 +215,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onChangeDefaultIncomeAccount,
   onChangePeriodGrouping,
   onAddCategory,
+  onUpdateCategory,
   onRenamePayee,
   onDeletePayee,
   onMergePayee,
+  onMergePayeeGroup,
   trash,
   onRestoreTrash,
   onPurgeTrashEntry,
@@ -220,6 +235,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   autoBackupSettings,
   autoBackupMeta,
   autoBackupBusy,
+  autoBackupManualFeedback = 'idle',
   onChangeAutoBackupSettings,
   onRunAutoBackupNow,
   investmentsEnabled,
@@ -236,6 +252,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onChangeVaultPassword,
   onDisableVaultPassword,
   onLockVault,
+  taskSwitcherPreviewsSupported = false,
+  allowTaskSwitcherPreviews = false,
+  onToggleTaskSwitcherPreviews,
 }) => {
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
   const [confirmDeleteInvestments, setConfirmDeleteInvestments] = useState(false);
@@ -253,12 +272,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [newCatParentId, setNewCatParentId] = useState('');
   const [newCatIcon, setNewCatIcon] = useState('tag');
   const [iconPickerOpen, setIconPickerOpen] = useState(false);
+  // ADR-065: modifica categoria/sottocategoria esistente (nome, tipo, parent, icona).
+  const [editingCategory, setEditingCategory] = useState<Category | null>(null);
 
   // Payees
   const [payeeSearch, setPayeeSearch] = useState('');
   const [managedPayeeId, setManagedPayeeId] = useState<string | null>(null);
   const [payeeVisibleCount, setPayeeVisibleCount] = useState(80);
   const [pendingPayeeDelete, setPendingPayeeDelete] = useState<Payee | null>(null);
+  const [duplicateTargets, setDuplicateTargets] = useState<Record<string, string>>({});
 
   // Database & Import
   const fbInputRef = useRef<HTMLInputElement | null>(null);
@@ -266,21 +288,56 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [fbLoading, setFbLoading] = useState(false);
   const [fbError, setFbError] = useState<string | null>(null);
   const [fbPreview, setFbPreview] = useState<FastBudgetImportResult | null>(null);
+  const [fbCommitBusy, setFbCommitBusy] = useState(false);
+  const fbCommitBusyRef = useRef(false);
   const [resetModalOpen, setResetModalOpen] = useState(false);
   // ADR-048: stato di esportazione per evitare doppi tap durante scrittura/cifratura.
   const [exportBackupBusy, setExportBackupBusy] = useState(false);
   const [exportInvestmentsBusy, setExportInvestmentsBusy] = useState(false);
   const exportBackupBusyRef = useRef(false);
   const exportInvestmentsBusyRef = useRef(false);
+  // ADR-065: conferma breve dopo export/ripristino/demo, con durata minima dello spinner.
+  const [exportBackupSuccess, setExportBackupSuccess] = useState(false);
+  const [exportInvestmentsSuccess, setExportInvestmentsSuccess] = useState(false);
+  const [restoreBusy, setRestoreBusy] = useState(false);
+  const [restoreSuccess, setRestoreSuccess] = useState(false);
+  const restoreBusyRef = useRef(false);
+  const [demoBusy, setDemoBusy] = useState(false);
+  const [demoSuccess, setDemoSuccess] = useState(false);
+  const demoBusyRef = useRef(false);
+  const successTimersRef = useRef<Record<string, number>>({});
   // ADR-060: modale nome file facoltativo per gli export manuali.
   const [exportNameKind, setExportNameKind] = useState<BackupKind | null>(null);
+
+  const flashSuccess = (key: string, set: React.Dispatch<React.SetStateAction<boolean>>) => {
+    const existing = successTimersRef.current[key];
+    if (existing) window.clearTimeout(existing);
+    set(true);
+    successTimersRef.current[key] = window.setTimeout(() => {
+      delete successTimersRef.current[key];
+      set(false);
+    }, SUCCESS_FEEDBACK_MS);
+  };
+
+  useEffect(
+    () => () => {
+      Object.values(successTimersRef.current).forEach((timer) => window.clearTimeout(timer));
+      successTimersRef.current = {};
+    },
+    []
+  );
 
   const handleExportBackupClick = async (customName?: string) => {
     if (exportBackupBusyRef.current) return;
     exportBackupBusyRef.current = true;
     setExportBackupBusy(true);
     try {
-      await onExportBackup(customName);
+      const ok = await withMinimumBusyDuration(
+        async () => (await onExportBackup(customName)) !== false
+      );
+      if (ok) flashSuccess('exportBackup', setExportBackupSuccess);
+    } catch (err) {
+      console.error('Export backup feedback failed:', err);
     } finally {
       exportBackupBusyRef.current = false;
       setExportBackupBusy(false);
@@ -292,7 +349,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     exportInvestmentsBusyRef.current = true;
     setExportInvestmentsBusy(true);
     try {
-      await onExportInvestmentsBackup(customName);
+      const ok = await withMinimumBusyDuration(
+        async () => (await onExportInvestmentsBackup(customName)) !== false
+      );
+      if (ok) flashSuccess('exportInvestments', setExportInvestmentsSuccess);
+    } catch (err) {
+      console.error('Export investments feedback failed:', err);
     } finally {
       exportInvestmentsBusyRef.current = false;
       setExportInvestmentsBusy(false);
@@ -354,13 +416,58 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   const handlePickSentinelBackup = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const input = e.currentTarget;
+    const file = input.files?.[0];
     if (!file) return;
+    if (restoreBusyRef.current) {
+      input.value = '';
+      return;
+    }
+    restoreBusyRef.current = true;
+    setRestoreBusy(true);
     try {
       const buf = await file.arrayBuffer();
-      onImportSentinelBackup(new Uint8Array(buf));
+      const ok = await withMinimumBusyDuration(
+        async () => (await onImportSentinelBackup(new Uint8Array(buf))) !== false
+      );
+      if (ok) flashSuccess('restore', setRestoreSuccess);
+    } catch (err) {
+      console.error('Restore backup feedback failed:', err);
     } finally {
-      e.target.value = '';
+      restoreBusyRef.current = false;
+      setRestoreBusy(false);
+      input.value = '';
+    }
+  };
+
+  const handleResetDemoDataClick = async () => {
+    if (demoBusyRef.current) return;
+    demoBusyRef.current = true;
+    setDemoBusy(true);
+    try {
+      await withMinimumBusyDuration(() => onResetDemoData());
+      flashSuccess('demo', setDemoSuccess);
+    } catch (err) {
+      console.error('Demo reset feedback failed:', err);
+    } finally {
+      demoBusyRef.current = false;
+      setDemoBusy(false);
+    }
+  };
+
+  const handleConfirmFastBudgetImport = async () => {
+    if (!fbPreview || fbCommitBusyRef.current) return;
+    const preview = fbPreview;
+    fbCommitBusyRef.current = true;
+    setFbCommitBusy(true);
+    try {
+      await withMinimumBusyDuration(() => onCommitFastBudgetImport(preview));
+      setFbPreview(null);
+    } catch (err) {
+      console.error('Fast Budget import feedback failed:', err);
+    } finally {
+      fbCommitBusyRef.current = false;
+      setFbCommitBusy(false);
     }
   };
 
@@ -370,6 +477,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const managedPayee = managedPayeeId
     ? payees.find((p) => p.id === managedPayeeId) ?? null
     : null;
+  const duplicatePayeeGroups = useMemo(() => findDuplicatePayeeGroups(payees), [payees]);
+
+  const openCategoryEdit = (cat: Category) => {
+    if (isSystemCategory(cat)) return;
+    setEditingCategory(cat);
+  };
 
   const renderCategoryGroup = (title: string, parents: Category[]) => (
     <div className="space-y-1">
@@ -387,36 +500,99 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {parents.map((p) => {
         const subs = categories.filter((c) => c.parentId === p.id);
         const expanded = expandedParentIds.has(p.id);
+        const isSystem = isSystemCategory(p);
+        const hasSubs = subs.length > 0;
         return (
-          <div key={p.id} className="hairline-b">
-            <button
-              type="button"
-              onClick={() => subs.length > 0 && toggleParent(p.id)}
-              className="flex min-h-11 w-full cursor-pointer items-center justify-between py-2.5 text-left hover:bg-[var(--bg-surface)]"
-            >
-              <span className="flex items-center gap-2.5 text-base font-medium" style={{ color: 'var(--text-primary)' }}>
-                <span className="w-4 shrink-0" style={{ color: 'var(--text-muted)' }}>
-                  {subs.length > 0 ? (
-                    expanded ? <ChevronDown size={16} strokeWidth={1.6} /> : <ChevronRight size={16} strokeWidth={1.6} />
-                  ) : null}
+          <div key={p.id} className="hairline-b" data-category-row={p.id}>
+            <div className="flex items-center gap-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  if (hasSubs) toggleParent(p.id);
+                  else openCategoryEdit(p);
+                }}
+                className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center justify-between py-2.5 text-left hover:bg-[var(--bg-surface)]"
+              >
+                <span
+                  className="flex min-w-0 items-center gap-2.5 text-base font-medium"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  <span className="w-4 shrink-0" style={{ color: 'var(--text-muted)' }}>
+                    {hasSubs ? (
+                      expanded ? (
+                        <ChevronDown size={16} strokeWidth={1.6} />
+                      ) : (
+                        <ChevronRight size={16} strokeWidth={1.6} />
+                      )
+                    ) : null}
+                  </span>
+                  <CategoryIcon name={p.icon} size={17} />
+                  <span className="truncate">{p.name}</span>
+                  {isSystem && (
+                    <span
+                      data-system-category-badge
+                      title="Categoria di sistema: non modificabile"
+                      aria-label="Categoria di sistema"
+                      className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium"
+                      style={{ backgroundColor: 'var(--bg-surface)', color: 'var(--text-muted)' }}
+                    >
+                      <Lock size={11} strokeWidth={1.6} />
+                      Sistema
+                    </span>
+                  )}
                 </span>
-                <CategoryIcon name={p.icon} size={17} />
-                {p.name}
-              </span>
-              {subs.length > 0 && (
-                <span className="shrink-0 text-xs tabular-nums" style={{ color: 'var(--text-muted)' }}>
-                  {subs.length} sott.
-                </span>
+                {hasSubs && (
+                  <span className="shrink-0 pr-1 text-xs tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                    {subs.length} sott.
+                  </span>
+                )}
+              </button>
+              {!isSystem && (
+                <button
+                  type="button"
+                  data-category-edit={p.id}
+                  onClick={() => openCategoryEdit(p)}
+                  aria-label={`Modifica categoria ${p.name}`}
+                  title="Modifica categoria"
+                  className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-lg hover:bg-[var(--bg-elevated)]"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  <Pencil size={14} strokeWidth={1.6} />
+                </button>
               )}
-            </button>
-            {expanded && subs.length > 0 && (
-              <div className="space-y-0.5 pb-2.5 pl-11">
-                {subs.map((s) => (
-                  <div key={s.id} className="flex items-center gap-2 py-1 text-sm" style={{ color: 'var(--text-secondary)' }}>
-                    <CategoryIcon name={s.icon || p.icon} size={15} />
-                    {s.name}
-                  </div>
-                ))}
+            </div>
+            {expanded && hasSubs && (
+              <div className="space-y-0.5 pb-2.5 pl-8">
+                {subs.map((s) => {
+                  const subSystem = isSystemCategory(s);
+                  return (
+                    <div key={s.id} className="flex items-center gap-0.5" data-category-row={s.id}>
+                      <button
+                        type="button"
+                        disabled={subSystem}
+                        onClick={() => openCategoryEdit(s)}
+                        className="flex min-h-10 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg py-1.5 pr-1 text-left text-sm hover:bg-[var(--bg-surface)] disabled:cursor-default"
+                        style={{ color: 'var(--text-secondary)' }}
+                      >
+                        <CategoryIcon name={s.icon || p.icon} size={15} />
+                        <span className="truncate">{s.name}</span>
+                      </button>
+                      {!subSystem && (
+                        <button
+                          type="button"
+                          data-category-edit={s.id}
+                          onClick={() => openCategoryEdit(s)}
+                          aria-label={`Modifica sottocategoria ${s.name}`}
+                          title="Modifica sottocategoria"
+                          className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg hover:bg-[var(--bg-elevated)]"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          <Pencil size={13} strokeWidth={1.6} />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -780,6 +956,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           onChangePassword={onChangeVaultPassword}
           onDisable={onDisableVaultPassword}
           onLock={onLockVault}
+          taskSwitcherPreviewsSupported={taskSwitcherPreviewsSupported}
+          allowTaskSwitcherPreviews={allowTaskSwitcherPreviews}
+          onToggleTaskSwitcherPreviews={onToggleTaskSwitcherPreviews}
         />
       )}
 
@@ -939,13 +1118,134 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           </div>
 
+          {duplicatePayeeGroups.length > 0 && (
+            <div
+              data-duplicate-payees-panel
+              className="space-y-3 rounded-2xl p-4"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                border: '1px solid var(--border-hairline)',
+              }}
+            >
+              <div className="flex items-start gap-3">
+                <span
+                  className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl"
+                  style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-primary)' }}
+                  aria-hidden="true"
+                >
+                  <Merge size={15} strokeWidth={1.7} />
+                </span>
+                <div className="min-w-0">
+                  <div className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
+                    Possibili duplicati ({duplicatePayeeGroups.length})
+                  </div>
+                  <div className="mt-0.5 text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                    Nomi equivalenti ignorando maiuscole, accenti e punteggiatura. Scegli il nome da mantenere e unisci
+                    manualmente: nessuna fusione automatica.
+                  </div>
+                </div>
+              </div>
+
+              {duplicatePayeeGroups.map((group) => {
+                const preferred = pickPreferredPayee(group.payees);
+                const target =
+                  group.payees.find((p) => p.id === duplicateTargets[group.key]) ?? preferred;
+                const sourceIds = group.payees.filter((p) => p.id !== target.id).map((p) => p.id);
+                return (
+                  <div
+                    key={group.key}
+                    data-duplicate-group={group.key}
+                    className="space-y-2 rounded-xl p-3"
+                    style={{
+                      backgroundColor: 'var(--bg-canvas)',
+                      border: '1px solid var(--border-hairline)',
+                    }}
+                  >
+                    <div className="space-y-1">
+                      {group.payees.map((p) => {
+                        const selected = p.id === target.id;
+                        return (
+                          <button
+                            key={p.id}
+                            type="button"
+                            data-duplicate-target={p.id}
+                            aria-pressed={selected}
+                            onClick={() =>
+                              setDuplicateTargets((prev) => ({ ...prev, [group.key]: p.id }))
+                            }
+                            className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-left"
+                            style={{
+                              backgroundColor: selected ? 'var(--bg-elevated)' : 'transparent',
+                              border: `1px solid ${selected ? 'var(--accent-primary)' : 'transparent'}`,
+                            }}
+                          >
+                            <span className="flex min-w-0 items-center gap-2">
+                              <span
+                                aria-hidden="true"
+                                className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full"
+                                style={{
+                                  border: `1.5px solid ${selected ? 'var(--accent-primary)' : 'var(--border-strong)'}`,
+                                }}
+                              >
+                                {selected && (
+                                  <span
+                                    className="h-2 w-2 rounded-full"
+                                    style={{ backgroundColor: 'var(--accent-primary)' }}
+                                  />
+                                )}
+                              </span>
+                              <span
+                                className="truncate text-sm font-medium"
+                                style={{ color: 'var(--text-primary)' }}
+                              >
+                                {p.name}
+                              </span>
+                            </span>
+                            <span
+                              className="shrink-0 text-xs tabular-nums"
+                              style={{ color: 'var(--text-muted)' }}
+                            >
+                              {p.usageCount} {p.usageCount === 1 ? 'uso' : 'usi'}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                        Mantieni «{target.name}»{preferred.id === target.id ? ' (consigliato)' : ''}
+                      </span>
+                      <button
+                        type="button"
+                        data-merge-duplicates={group.key}
+                        onClick={() => {
+                          onMergePayeeGroup(sourceIds, target.id);
+                          setDuplicateTargets((prev) => {
+                            const next = { ...prev };
+                            delete next[group.key];
+                            return next;
+                          });
+                        }}
+                        className="m3-pressable inline-flex min-h-10 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium"
+                        style={{ backgroundColor: 'var(--accent-fill)', color: 'var(--on-accent)' }}
+                      >
+                        <Merge size={13} strokeWidth={1.8} />
+                        Unisci {sourceIds.length === 1 ? '1 duplicato' : `${sourceIds.length} duplicati`}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
           {filteredPayees.length === 0 ? (
             <div className="py-10 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
               Nessun beneficiario trovato.
             </div>
           ) : (
             <>
-              <div className="max-h-[60dvh] overflow-y-auto pr-0.5 pb-24 sm:pb-2">
+              <div>
                 {filteredPayees.slice(0, payeeVisibleCount).map((p) => (
                   <button
                     key={p.id}
@@ -1014,6 +1314,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             settings={autoBackupSettings}
             meta={autoBackupMeta}
             busy={autoBackupBusy}
+            manualFeedback={autoBackupManualFeedback}
             onChangeSettings={onChangeAutoBackupSettings}
             onRunNow={onRunAutoBackupNow}
           />
@@ -1117,35 +1418,63 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 aria-busy={exportBackupBusy || undefined}
                 title="Esporta backup cifrato .vault"
                 className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium hover:bg-[var(--bg-elevated)] disabled:cursor-wait disabled:opacity-60 sm:min-h-9"
-                style={{ border: '1px solid var(--border-hairline)', color: 'var(--text-primary)' }}
+                style={{
+                  border: `1px solid ${exportBackupSuccess ? 'var(--semantic-positive)' : 'var(--border-hairline)'}`,
+                  color: exportBackupSuccess ? 'var(--semantic-positive)' : 'var(--text-primary)',
+                }}
               >
                 {exportBackupBusy ? (
                   <LoaderCircle size={13} strokeWidth={1.7} className="animate-spin" />
+                ) : exportBackupSuccess ? (
+                  <Check size={13} strokeWidth={2.1} />
                 ) : (
                   <Download size={13} strokeWidth={1.5} />
                 )}
-                {exportBackupBusy ? 'Esportazione…' : 'Esporta DB'}
+                {exportBackupBusy ? 'Esportazione…' : exportBackupSuccess ? 'Fatto ✓' : 'Esporta DB'}
               </button>
 
               <input ref={backupInputRef} type="file" accept=".vault,.sqlite,.db" className="hidden" onChange={handlePickSentinelBackup} />
               <button
                 type="button"
+                data-restore-db
                 onClick={() => backupInputRef.current?.click()}
+                disabled={restoreBusy}
+                aria-busy={restoreBusy || undefined}
                 title="Ripristina da file .vault"
-                className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium hover:bg-[var(--bg-elevated)] sm:min-h-9"
-                style={{ border: '1px solid var(--border-hairline)', color: 'var(--text-secondary)' }}
+                className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium hover:bg-[var(--bg-elevated)] disabled:cursor-wait disabled:opacity-60 sm:min-h-9"
+                style={{
+                  border: `1px solid ${restoreSuccess ? 'var(--semantic-positive)' : 'var(--border-hairline)'}`,
+                  color: restoreSuccess ? 'var(--semantic-positive)' : 'var(--text-secondary)',
+                }}
               >
-                Ripristina DB
+                {restoreBusy ? (
+                  <LoaderCircle size={13} strokeWidth={1.7} className="animate-spin" />
+                ) : restoreSuccess ? (
+                  <Check size={13} strokeWidth={2.1} />
+                ) : null}
+                {restoreBusy ? 'Ripristino…' : restoreSuccess ? 'Fatto ✓' : 'Ripristina DB'}
               </button>
 
               <button
                 type="button"
-                onClick={onResetDemoData}
-                className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium hover:bg-[var(--bg-elevated)] sm:min-h-9"
-                style={{ border: '1px solid var(--border-hairline)', color: 'var(--text-secondary)' }}
+                data-load-demo
+                onClick={() => void handleResetDemoDataClick()}
+                disabled={demoBusy}
+                aria-busy={demoBusy || undefined}
+                className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium hover:bg-[var(--bg-elevated)] disabled:cursor-wait disabled:opacity-60 sm:min-h-9"
+                style={{
+                  border: `1px solid ${demoSuccess ? 'var(--semantic-positive)' : 'var(--border-hairline)'}`,
+                  color: demoSuccess ? 'var(--semantic-positive)' : 'var(--text-secondary)',
+                }}
               >
-                <RotateCcw size={13} strokeWidth={1.5} />
-                Carica dati demo
+                {demoBusy ? (
+                  <LoaderCircle size={13} strokeWidth={1.7} className="animate-spin" />
+                ) : demoSuccess ? (
+                  <Check size={13} strokeWidth={2.1} />
+                ) : (
+                  <RotateCcw size={13} strokeWidth={1.5} />
+                )}
+                {demoBusy ? 'Caricamento…' : demoSuccess ? 'Demo caricata ✓' : 'Carica dati demo'}
               </button>
 
               <button
@@ -1204,14 +1533,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      onCommitFastBudgetImport(fbPreview);
-                      setFbPreview(null);
-                    }}
-                    className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg px-4 py-1.5 text-xs font-medium sm:min-h-9"
+                    data-confirm-fastbudget-import
+                    onClick={() => void handleConfirmFastBudgetImport()}
+                    disabled={fbCommitBusy}
+                    aria-busy={fbCommitBusy || undefined}
+                    className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-4 py-1.5 text-xs font-medium disabled:cursor-wait disabled:opacity-70 sm:min-h-9"
                     style={{ backgroundColor: 'var(--semantic-positive-fill)', color: 'var(--on-accent)' }}
                   >
-                    Conferma e importa tutto
+                    {fbCommitBusy && <LoaderCircle size={13} strokeWidth={1.7} className="animate-spin" />}
+                    {fbCommitBusy ? 'Importazione…' : 'Conferma e importa tutto'}
                   </button>
                 </div>
               </div>
@@ -1368,14 +1698,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 disabled={exportInvestmentsBusy}
                 aria-busy={exportInvestmentsBusy || undefined}
                 className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium hover:bg-[var(--bg-elevated)] disabled:cursor-wait disabled:opacity-60 sm:min-h-9"
-                style={{ border: '1px solid var(--border-hairline)', color: 'var(--text-primary)' }}
+                style={{
+                  border: `1px solid ${exportInvestmentsSuccess ? 'var(--semantic-positive)' : 'var(--border-hairline)'}`,
+                  color: exportInvestmentsSuccess ? 'var(--semantic-positive)' : 'var(--text-primary)',
+                }}
               >
                 {exportInvestmentsBusy ? (
                   <LoaderCircle size={13} strokeWidth={1.7} className="animate-spin" />
+                ) : exportInvestmentsSuccess ? (
+                  <Check size={13} strokeWidth={2.1} />
                 ) : (
                   <Download size={13} strokeWidth={1.5} />
                 )}
-                {exportInvestmentsBusy ? 'Esportazione…' : 'Esporta investimenti'}
+                {exportInvestmentsBusy
+                  ? 'Esportazione…'
+                  : exportInvestmentsSuccess
+                  ? 'Fatto ✓'
+                  : 'Esporta investimenti'}
               </button>
               <button
                 type="button"
@@ -1400,6 +1739,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           setIconPickerOpen(false);
         }}
         onClose={() => setIconPickerOpen(false)}
+      />
+
+      <CategoryEditModal
+        open={Boolean(editingCategory)}
+        category={editingCategory}
+        categories={categories}
+        onClose={() => setEditingCategory(null)}
+        onSave={(updated) => {
+          if (editingCategory) onUpdateCategory(editingCategory, updated);
+          setEditingCategory(null);
+        }}
       />
 
       <ExportNameModal

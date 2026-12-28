@@ -10,8 +10,9 @@ interface BankLogoProps {
 }
 
 /**
- * Loghi minimal monocromatici (currentColor) per Revolut, BPER, Directa e Buddybank.
- * Monogrammi geometrici disegnati inline: nessuna immagine esterna, adatti a dark/light.
+ * Loghi minimal monocromatici (currentColor) per Revolut, BPER, Directa, Buddybank,
+ * Crypto.com e PayPal. Monogrammi geometrici inline: nessuna immagine esterna, adatti a dark/light.
+ * Usati solo per Conti/Carte (e broker), mai come icone categoria.
  */
 export const BankLogo: React.FC<BankLogoProps> = ({ id, size = 16, className, labeled = true }) => {
   const common = {
@@ -57,10 +58,30 @@ export const BankLogo: React.FC<BankLogoProps> = ({ id, size = 16, className, la
     );
   }
 
-  // buddybank: "b" minuscola con asta alta e pancia tonda
+  if (id === 'buddybank') {
+    // "b" minuscola con asta alta e pancia tonda
+    return (
+      <svg {...common}>
+        <path d="M8 4.8V19h3.1a4.6 4.6 0 0 0 0-9.2H8" />
+      </svg>
+    );
+  }
+
+  if (id === 'cryptocom') {
+    // Esagono con "C" centrale, richiamo minimale al marchio Crypto.com.
+    return (
+      <svg {...common}>
+        <path d="M12 3.4 19.5 7.6v8.8L12 20.6 4.5 16.4V7.6z" />
+        <path d="M15.1 9.3a4.15 4.15 0 1 0 0 5.4" strokeWidth={2} />
+      </svg>
+    );
+  }
+
+  // paypal: doppia "P" sfalsata
   return (
     <svg {...common}>
-      <path d="M8 4.8V19h3.1a4.6 4.6 0 0 0 0-9.2H8" />
+      <path d="M7.4 19.6 9.5 4.4h4.05c2.45 0 3.85 1.35 3.45 3.75-.45 2.7-2.35 4.15-4.95 4.15H9.85l-.75 7.3z" />
+      <path d="M11 19.6l1.45-10.1h3.3c2 0 3.15 1.15 2.8 3.15-.4 2.3-1.95 3.45-4.2 3.45h-1.55l-.5 3.5z" strokeWidth={1.8} />
     </svg>
   );
 };

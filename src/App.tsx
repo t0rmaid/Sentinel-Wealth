@@ -89,7 +89,10 @@ import {
   runDueRecurringRules,
 } from './utils/recurring';
 import { collectAccountBundleWithPockets, makeTrashEntryId, purgeExpiredTrash } from './utils/trash';
-import { getPocketDescendantIds } from './utils/accounts';
+import { getPocketDescendantIds, moveAccountBlock, movePocketAccount } from './utils/accounts';
+import { propagateCategoryUpdate, validateCategoryUpdate } from './utils/categories';
+import { isTxKindFilterAll, matchesTxKindFilters, toggleTxKindFilter } from './utils/txKindFilters';
+import { SUCCESS_FEEDBACK_MS, withMinimumBusyDuration } from './utils/feedback';
 import { computeAccountBalances } from './utils/balances';
 import { getAutoLockTimeoutMs, isAutoLockElapsed, normalizeAutoLockMinutes } from './utils/autoLock';
 import {
@@ -140,6 +143,8 @@ import {
   getAutoBackupStorageAdapter,
   getDesktopAppVersion,
   isAutoBackupSupported,
+  applyTaskSwitcherPreviewsPreference,
+  isAndroidTaskSwitcherPreviewsSupported,
   isTauriRuntime,
   saveVaultFile,
   shareVaultFile,
@@ -178,14 +183,14 @@ import { BootSplash } from './components/BootSplash';
 
 const SECONDARY_NAV: { id: AppView; label: string; icon: React.ReactNode }[] = (
   [
-    { id: 'budget', label: 'Bilancio', icon: <PieChartIcon size={16} strokeWidth={1.5} /> },
-    { id: 'calendar', label: 'Calendario', icon: <CalendarDays size={16} strokeWidth={1.5} /> },
-    { id: 'cards', label: 'Carte di Credito', icon: <CreditCard size={16} strokeWidth={1.5} /> },
-    { id: 'accounts', label: 'Conti', icon: <Wallet size={16} strokeWidth={1.5} /> },
-    { id: 'debts_credits', label: 'Crediti e Debiti', icon: <Users size={16} strokeWidth={1.5} /> },
-    { id: 'investments', label: 'Investimenti', icon: <TrendingUp size={16} strokeWidth={1.5} /> },
-    { id: 'planned', label: 'Pianificate', icon: <Repeat size={16} strokeWidth={1.5} /> },
-    { id: 'movements', label: 'Transazioni', icon: <ArrowLeftRight size={16} strokeWidth={1.5} /> },
+    { id: 'budget', label: 'Bilancio', icon: <PieChartIcon size={18} strokeWidth={1.5} /> },
+    { id: 'calendar', label: 'Calendario', icon: <CalendarDays size={18} strokeWidth={1.5} /> },
+    { id: 'cards', label: 'Carte di Credito', icon: <CreditCard size={18} strokeWidth={1.5} /> },
+    { id: 'accounts', label: 'Conti', icon: <Wallet size={18} strokeWidth={1.5} /> },
+    { id: 'debts_credits', label: 'Crediti e Debiti', icon: <Users size={18} strokeWidth={1.5} /> },
+    { id: 'investments', label: 'Investimenti', icon: <TrendingUp size={18} strokeWidth={1.5} /> },
+    { id: 'planned', label: 'Pianificate', icon: <Repeat size={18} strokeWidth={1.5} /> },
+    { id: 'movements', label: 'Transazioni', icon: <ArrowLeftRight size={18} strokeWidth={1.5} /> },
   ] as { id: AppView; label: string; icon: React.ReactNode }[]
 ).sort((a, b) => a.label.localeCompare(b.label, 'it'));
 
@@ -230,6 +235,7 @@ function makeDemoSeed(): PersistedState {
       eulerpoolApiKey: '',
       lastPriceAttemptAt: DEMO_PRICE_SYNC_AT,
       lastPriceSyncAt: DEMO_PRICE_SYNC_AT,
+      allowTaskSwitcherPreviews: false,
       isDemoMode: true,
     },
   };
@@ -252,11 +258,17 @@ export function App() {
   );
   const [autoBackupMeta, setAutoBackupMeta] = useState<AutoBackupMeta>(() => loadAutoBackupMeta());
   const [autoBackupBusy, setAutoBackupBusy] = useState(false);
+  const [autoBackupManualFeedback, setAutoBackupManualFeedback] = useState<'idle' | 'running' | 'success'>('idle');
+  const autoBackupManualFeedbackRef = useRef(false);
+  const autoBackupFeedbackTimerRef = useRef<number | null>(null);
   const autoBackupAvailable = useMemo(() => isAutoBackupSupported(), []);
   const [currentDayKey, setCurrentDayKey] = useState<string>(() => getLocalDayKey());
   const [autoBackupResumeTick, setAutoBackupResumeTick] = useState(0);
   const [isDemoMode, setIsDemoMode] = useState(true);
   const [theme, setTheme] = useState<ThemeMode>('dark');
+  // ADR-065: anteprime multitasking Android (default OFF = FLAG_SECURE attivo).
+  const [allowTaskSwitcherPreviews, setAllowTaskSwitcherPreviews] = useState<boolean>(false);
+  const taskSwitcherPreviewsSupported = useMemo(() => isAndroidTaskSwitcherPreviewsSupported(), []);
   const [palette, setPalette] = useState<PaletteId>(() => {
     try {
       const saved = localStorage.getItem('pw_palette');
@@ -367,7 +379,7 @@ export function App() {
   const [trash, setTrash] = useState<TrashEntry[]>([]);
 
   // Transazioni filters & clickable year selector
-  const [txFilter, setTxFilter] = useState<'all' | TransactionKind>('all');
+  const [txKindFilters, setTxKindFilters] = useState<TransactionKind[]>([]);
   const [txYear, setTxYear] = useState<number>(() => Number(getLocalIsoDate().slice(0, 4)));
   const [txYearPickerOpen, setTxYearPickerOpen] = useState<boolean>(false);
   const [txMonthFilter, setTxMonthFilter] = useState<string | null>(null);
@@ -412,6 +424,7 @@ export function App() {
     () => () => {
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
       if (toastLeaveTimerRef.current) window.clearTimeout(toastLeaveTimerRef.current);
+      if (autoBackupFeedbackTimerRef.current) window.clearTimeout(autoBackupFeedbackTimerRef.current);
     },
     []
   );
@@ -524,6 +537,9 @@ export function App() {
     setDateFormatState(normalizeDateFormat(st.prefs.dateFormat ?? DEFAULT_DATE_FORMAT));
     setShowBankLogos(st.prefs.showBankLogos ?? true);
     setAutoLockMinutes(normalizeAutoLockMinutes(st.prefs.autoLockMinutes ?? 0));
+    const previewsEnabled = Boolean(st.prefs.allowTaskSwitcherPreviews);
+    setAllowTaskSwitcherPreviews(previewsEnabled);
+    applyTaskSwitcherPreviewsPreference(previewsEnabled);
     setIsDemoMode(st.prefs.isDemoMode);
     setTxYear(Number((st.prefs.isDemoMode ? DEMO_TODAY : getLocalIsoDate()).slice(0, 4)));
   };
@@ -708,6 +724,7 @@ export function App() {
       lastPriceSyncAt,
       lastPriceSyncError,
       autoLockMinutes,
+      allowTaskSwitcherPreviews,
       isDemoMode,
     },
   });
@@ -756,6 +773,7 @@ export function App() {
     lastPriceSyncAt,
     lastPriceSyncError,
     autoLockMinutes,
+    allowTaskSwitcherPreviews,
     isDemoMode,
   ]);
 
@@ -1071,7 +1089,7 @@ export function App() {
         if (!tx.date.startsWith(String(txYear))) return false;
       }
 
-      if (txFilter !== 'all' && tx.kind !== txFilter) return false;
+      if (!matchesTxKindFilters(tx.kind, txKindFilters)) return false;
       if (allowedCatIds && (!tx.categoryId || !allowedCatIds.has(tx.categoryId))) return false;
       if (minCents !== null && tx.amountCents < minCents) return false;
       if (maxCents !== null && tx.amountCents > maxCents) return false;
@@ -1082,7 +1100,7 @@ export function App() {
         (tx.payee?.toLowerCase().includes(q) ?? false)
       );
     });
-  }, [sortedTransactions, categories, txYear, txFilter, txMonthFilter, txFilters, txSearch]);
+  }, [sortedTransactions, categories, txYear, txKindFilters, txMonthFilter, txFilters, txSearch]);
 
   const filteredNetCents = useMemo(
     () =>
@@ -1139,7 +1157,7 @@ export function App() {
   const openMonthMovements = (monthKey: string, kind: 'all' | TransactionKind) => {
     setTxMonthFilter(monthKey);
     setTxReturnBudgetMonth(monthKey);
-    setTxFilter(kind);
+    setTxKindFilters(kind === 'all' ? [] : [kind]);
     setTxSearch('');
     setTxFilters(EMPTY_TX_FILTERS);
     setTxYear(Number(monthKey.slice(0, 4)) || Number(localTodayIso.slice(0, 4)));
@@ -1630,17 +1648,61 @@ export function App() {
     showToast(`Unito "${src.name}" in "${tgt.name}"`);
   };
 
-  const handleCommitFastBudgetImport = (result: FastBudgetImportResult) => {
+  /** Unisce più duplicati in un colpo solo (usato dal rilevatore manuale Beneficiari). */
+  const handleMergePayeeGroup = (sourceIds: string[], targetId: string) => {
+    const ids = new Set(sourceIds.filter((id) => id !== targetId));
+    const sources = payees.filter((p) => ids.has(p.id));
+    const tgt = payees.find((p) => p.id === targetId);
+    if (!tgt || sources.length === 0) return;
+    const sourceNames = new Set(sources.map((s) => s.name.toLowerCase()));
+    const addedUsage = sources.reduce((sum, s) => sum + s.usageCount, 0);
+    setTransactions((prev) =>
+      prev.map((t) =>
+        t.payee && sourceNames.has(t.payee.toLowerCase()) ? { ...t, payee: tgt.name } : t
+      )
+    );
+    setPayees((prev) =>
+      prev
+        .filter((p) => !ids.has(p.id))
+        .map((p) => (p.id === targetId ? { ...p, usageCount: p.usageCount + addedUsage } : p))
+    );
+    showToast(
+      sources.length === 1
+        ? `Unito "${sources[0].name}" in "${tgt.name}"`
+        : `${sources.length} beneficiari uniti in "${tgt.name}"`
+    );
+  };
+
+  const handleCommitFastBudgetImport = async (result: FastBudgetImportResult) => {
+    const nextTrash = trash.filter((e) => e.kind === 'broker' || e.kind === 'asset');
     setAccounts(result.accounts);
     setCategories(result.categories);
     setPayees(result.payees);
     setTransactions(result.transactions);
     setRecurringRules(result.recurringRules);
     setDebtsCredits(result.debtsCredits);
-    setTrash((prev) => prev.filter((e) => e.kind === 'broker' || e.kind === 'asset'));
+    setTrash(nextTrash);
     setIsDemoMode(false);
     setView('dashboard');
-    showToast(`Importati ${result.summary.transactionsTotal.toLocaleString('it-IT')} movimenti da Fast Budget!`);
+    const nextState: PersistedState = {
+      accounts: result.accounts,
+      categories: result.categories,
+      payees: result.payees,
+      transactions: result.transactions,
+      debtsCredits: result.debtsCredits,
+      recurringRules: result.recurringRules,
+      brokers,
+      assets,
+      valuations,
+      trash: nextTrash,
+      prefs: { ...buildPersistedState().prefs, isDemoMode: false },
+    };
+    const saved = await persistSnapshotNow(nextState, 'Salvataggio importazione non riuscito.');
+    if (saved) {
+      showToast(
+        `Importati ${result.summary.transactionsTotal.toLocaleString('it-IT')} movimenti da Fast Budget!`
+      );
+    }
   };
 
   // ADR-043: Master Password del caveau (attiva, cambia, disattiva, blocca).
@@ -1648,6 +1710,23 @@ export function App() {
     if (saveTimerRef.current) {
       window.clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
+    }
+  };
+
+  /** Salvataggio immediato e indipendente dal debounce (reset, demo, import). */
+  const persistSnapshotNow = async (
+    state: PersistedState,
+    errorMessage: string
+  ): Promise<boolean> => {
+    cancelPendingSave();
+    try {
+      await persistState(state);
+      persistErrorNotifiedRef.current = false;
+      return true;
+    } catch (err) {
+      console.error('Persist error:', err);
+      showToast(errorMessage, undefined, 'error');
+      return false;
     }
   };
 
@@ -1738,24 +1817,24 @@ export function App() {
   const runRetentionPruneRef = useRef(runRetentionPrune);
   runRetentionPruneRef.current = runRetentionPrune;
 
-  const performAutoBackup = async (trigger: 'auto' | 'manual') => {
+  const performAutoBackup = async (trigger: 'auto' | 'manual'): Promise<boolean> => {
     const adapter = getAutoBackupStorageAdapter();
-    if (!adapter) return;
+    if (!adapter) return false;
     if (
       !dbReadyRef.current ||
       vaultLockedRef.current ||
       vaultCorruptRef.current ||
       isDemoModeRef.current
     ) {
-      return;
+      return false;
     }
     const settings = autoBackupSettingsRef.current;
     const now = new Date();
     if (trigger === 'auto') {
-      if (!settings.enabled) return;
+      if (!settings.enabled) return false;
       // ADR-060: niente backup di un caveau appena azzerato/vuoto durante il catch-up.
-      if (!hasBackupableDataRef.current) return;
-      if (!isAutoBackupDue(autoBackupMetaRef.current, now)) return;
+      if (!hasBackupableDataRef.current) return false;
+      if (!isAutoBackupDue(autoBackupMetaRef.current, now)) return false;
     }
     const attemptIso = now.toISOString();
     let nextMeta: AutoBackupMeta = {
@@ -1819,13 +1898,13 @@ export function App() {
         nextMeta = { ...nextMeta, lastPruneWarning: pruneWarning };
         persistAutoBackupMetaState(nextMeta);
       }
-      if (trigger === 'manual') showToast('Backup creato');
+      return true;
     } catch (err) {
       console.error('Auto backup failed:', err);
       const message =
         err instanceof Error && err.message ? err.message : 'Backup automatico non riuscito.';
       persistAutoBackupMetaState({ ...nextMeta, lastError: message });
-      if (trigger === 'manual') showToast('Backup non riuscito', undefined, 'error');
+      return false;
     }
   };
   const performAutoBackupRef = useRef(performAutoBackup);
@@ -1835,7 +1914,35 @@ export function App() {
   const handleRunAutoBackupNow = () => {
     if (!autoBackupAvailable) return;
     if (autoBackupPendingCountRef.current > 0) return;
-    void enqueueAutoBackupTask(() => performAutoBackupRef.current('manual'));
+    if (autoBackupManualFeedbackRef.current) return;
+    autoBackupManualFeedbackRef.current = true;
+    if (autoBackupFeedbackTimerRef.current) {
+      window.clearTimeout(autoBackupFeedbackTimerRef.current);
+      autoBackupFeedbackTimerRef.current = null;
+    }
+    setAutoBackupManualFeedback('running');
+    void enqueueAutoBackupTask(async () => {
+      let ok = false;
+      try {
+        await withMinimumBusyDuration(async () => {
+          ok = await performAutoBackupRef.current('manual');
+        });
+      } catch (err) {
+        console.error('Manual backup failed:', err);
+        ok = false;
+      }
+      autoBackupManualFeedbackRef.current = false;
+      setAutoBackupManualFeedback(ok ? 'success' : 'idle');
+      if (ok) {
+        showToast('Backup creato');
+        autoBackupFeedbackTimerRef.current = window.setTimeout(() => {
+          autoBackupFeedbackTimerRef.current = null;
+          setAutoBackupManualFeedback('idle');
+        }, SUCCESS_FEEDBACK_MS);
+      } else {
+        showToast('Backup non riuscito', undefined, 'error');
+      }
+    });
   };
 
   // ADR-060: rileva cambio giorno e rientro in app (visibilità/focus/resume nativo).
@@ -2214,7 +2321,7 @@ export function App() {
     }
   };
 
-  const handleExportBackup = async (customName?: string) => {
+  const handleExportBackup = async (customName?: string): Promise<boolean> => {
     setExportOutcome(null);
     let shareBytes: Uint8Array | null = null;
     let shareName = '';
@@ -2252,6 +2359,7 @@ export function App() {
           sizeBytes: saved.sizeBytes,
         });
       }
+      return true;
     } catch (err) {
       console.error('Backup export failed:', err);
       const fallbackBytes = shareBytes;
@@ -2263,29 +2371,32 @@ export function App() {
         onShare: fallbackBytes ? () => shareVaultFile(fallbackBytes, shareName) : undefined,
         shareLabel: 'Condividi invece',
       });
+      return false;
     }
   };
 
-  const handleImportSentinelBackup = async (bytes: Uint8Array) => {
+  const handleImportSentinelBackup = async (bytes: Uint8Array): Promise<boolean> => {
     cancelPendingSave();
     try {
       const loaded = await importSentinelBackupBytes(bytes, makeDemoSeed());
       finalizeLoadedState(loaded);
       setVaultEncrypted(isVaultEncryptionActive());
       showToast('Backup ripristinato');
+      return true;
     } catch (err) {
       if (err instanceof VaultPasswordRequiredError) {
         setBackupImportError(null);
         setBackupImportRequest(bytes);
-        return;
+        return false;
       }
       if (err instanceof VaultPasswordError) {
         setBackupImportError('Password non corretta.');
         setBackupImportRequest(bytes);
-        return;
+        return false;
       }
       console.warn('Backup import failed:', err);
       showToast('File di backup non valido', undefined, 'error');
+      return false;
     }
   };
 
@@ -2318,7 +2429,7 @@ export function App() {
     setBackupImportError(null);
   };
 
-  const handleExportInvestmentsBackup = async (customName?: string) => {
+  const handleExportInvestmentsBackup = async (customName?: string): Promise<boolean> => {
     setExportOutcome(null);
     let shareBytes: Uint8Array | null = null;
     let shareName = '';
@@ -2354,6 +2465,7 @@ export function App() {
           sizeBytes: saved.sizeBytes,
         });
       }
+      return true;
     } catch (err) {
       console.error('Investments export failed:', err);
       const fallbackBytes = shareBytes;
@@ -2365,6 +2477,7 @@ export function App() {
         onShare: fallbackBytes ? () => shareVaultFile(fallbackBytes, shareName) : undefined,
         shareLabel: 'Condividi invece',
       });
+      return false;
     }
   };
 
@@ -2397,18 +2510,52 @@ export function App() {
     [accounts, categories, payees, transactions, recurringRules, debtsCredits, brokers, assets]
   );
 
-  const handleResetDemoData = () => {
+  const handleResetDemoData = async () => {
     const seed = makeDemoSeed();
     applyLoadedState(seed);
-    showToast('Dati demo ripristinati');
+    const saved = await persistSnapshotNow(seed, 'Salvataggio dati demo non riuscito.');
+    if (saved) showToast('Dati demo ripristinati');
   };
 
-  const handleWipeAllData = () => {
-    cancelPendingSave();
-    setAccounts([]);
-    setCategories([
+  const handleWipeAllData = async () => {
+    const wipedCategories: Category[] = [
       { id: 'cat-reconcile', name: 'Rettifica saldo', kind: 'expense', parentId: null, icon: 'scale' },
-    ]);
+    ];
+    const nextState: PersistedState = {
+      accounts: [],
+      categories: wipedCategories,
+      payees: [],
+      transactions: [],
+      debtsCredits: [],
+      recurringRules: [],
+      brokers: [],
+      assets: [],
+      valuations: [],
+      trash: [],
+      prefs: {
+        ...buildPersistedState().prefs,
+        theme,
+        recentTxLimit: 6,
+        homeSections: DEFAULT_HOME_SECTIONS,
+        showTransfersInRecent: true,
+        defaultExpenseAccountId: '',
+        defaultIncomeAccountId: '',
+        periodGrouping: 'month',
+        payeeCategorySuggestionsEnabled: true,
+        dateFormat: DEFAULT_DATE_FORMAT,
+        showBankLogos: true,
+        investmentsEnabled: true,
+        eulerpoolApiKey: '',
+        lastPriceAttemptAt: undefined,
+        lastPriceSyncAt: undefined,
+        lastPriceSyncError: undefined,
+        autoLockMinutes: 0,
+        allowTaskSwitcherPreviews: false,
+        isDemoMode: false,
+      },
+    };
+    setAccounts([]);
+    setCategories(wipedCategories);
     setPayees([]);
     setTransactions([]);
     setDebtsCredits([]);
@@ -2434,6 +2581,8 @@ export function App() {
     setShowBankLogos(true);
     setInvestmentsEnabled(true);
     setAutoLockMinutes(0);
+    setAllowTaskSwitcherPreviews(false);
+    applyTaskSwitcherPreviewsPreference(false);
     // ADR-050: il reset non cambia la schermata corrente (si resta in Impostazioni o nella vista aperta).
     setMobileMenuOpen(false);
     setFabOpen(false);
@@ -2453,11 +2602,12 @@ export function App() {
     setTxYearPickerOpen(false);
     setTxMonthFilter(null);
     setTxReturnBudgetMonth(null);
-    setTxFilter('all');
+    setTxKindFilters([]);
     setTxSearch('');
     setTxFilters(EMPTY_TX_FILTERS);
     setPrivacyMode(false);
-    showToast('Reset completato');
+    const saved = await persistSnapshotNow(nextState, 'Reset non salvato. Riprova.');
+    if (saved) showToast('Reset completato');
   };
 
   // ---------------------------------------------------------------------------
@@ -2765,6 +2915,43 @@ export function App() {
     });
   };
 
+  /** ADR-034/065: riordino touch dei conti con spostamento atomico del blocco conto+Pocket. */
+  const handleMoveAccount = (accountId: string, delta: number, visibleIds: string[]) => {
+    setAccounts((prev) => {
+      const target = prev.find((a) => a.id === accountId);
+      if (!target) return prev;
+      return target.parentAccountId
+        ? movePocketAccount(prev, accountId, delta, visibleIds)
+        : moveAccountBlock(prev, accountId, delta, visibleIds);
+    });
+  };
+
+  const handleUpdateCategory = (previous: Category, updated: Category) => {
+    const result = validateCategoryUpdate(categories, previous.id, {
+      name: updated.name,
+      kind: updated.kind,
+      parentId: updated.parentId,
+      icon: updated.icon,
+    });
+    if (!result.ok) {
+      showToast(result.error, undefined, 'error');
+      return;
+    }
+    const nextCategory = result.category;
+    setCategories((prev) => prev.map((c) => (c.id === nextCategory.id ? nextCategory : c)));
+    setTransactions((prev) => propagateCategoryUpdate(previous, nextCategory, prev, []).transactions);
+    setRecurringRules((prev) => propagateCategoryUpdate(previous, nextCategory, [], prev).recurringRules);
+    showToast('Categoria aggiornata');
+  };
+
+  const handleToggleTaskSwitcherPreviews = () => {
+    if (!taskSwitcherPreviewsSupported) return;
+    const next = !allowTaskSwitcherPreviews;
+    setAllowTaskSwitcherPreviews(next);
+    applyTaskSwitcherPreviewsPreference(next);
+    showToast(next ? 'Anteprime multitasking attivate' : 'Anteprime multitasking disattivate');
+  };
+
   const viewTitle: Record<AppView, string> = {
     dashboard: 'Dashboard',
     calendar: 'Calendario',
@@ -2813,7 +3000,7 @@ export function App() {
           <button
             type="button"
             onClick={() => navigateTo('dashboard')}
-            className="flex min-h-[46px] w-full cursor-pointer items-center gap-3 px-3 py-2.5 text-[15px] font-medium lg:min-h-0 lg:gap-2.5 lg:px-2.5 lg:py-2 lg:text-[13px]"
+            className="flex min-h-[46px] w-full cursor-pointer items-center gap-3 px-3 py-2.5 text-[16px] font-medium lg:min-h-0 lg:gap-2.5 lg:px-2.5 lg:py-2 lg:text-[15px]"
             style={{
               borderRadius: 'var(--radius-sm)',
               backgroundColor: view === 'dashboard' ? 'var(--bg-elevated)' : 'transparent',
@@ -2821,7 +3008,7 @@ export function App() {
             }}
           >
             <span style={{ color: 'var(--chart-investments)' }}>
-              <LayoutDashboard size={18} strokeWidth={1.65} className="lg:h-4 lg:w-4" />
+              <LayoutDashboard size={18} strokeWidth={1.65} />
             </span>
             Dashboard
           </button>
@@ -2834,7 +3021,7 @@ export function App() {
                   key={item.id}
                   type="button"
                   onClick={() => navigateTo(item.id)}
-                  className="flex min-h-[46px] w-full cursor-pointer items-center gap-3 px-3 py-2.5 text-[15px] font-medium lg:min-h-0 lg:gap-2.5 lg:px-2.5 lg:py-2 lg:text-[13px]"
+                  className="flex min-h-[46px] w-full cursor-pointer items-center gap-3 px-3 py-2.5 text-[16px] font-medium lg:min-h-0 lg:gap-2.5 lg:px-2.5 lg:py-2 lg:text-[15px]"
                   style={{
                     borderRadius: 'var(--radius-sm)',
                     backgroundColor: active ? 'var(--bg-elevated)' : 'transparent',
@@ -2855,14 +3042,14 @@ export function App() {
           <button
             type="button"
             onClick={() => navigateTo('settings')}
-            className="flex min-h-[46px] w-full cursor-pointer items-center gap-3 px-3 py-2.5 text-[15px] font-medium lg:min-h-0 lg:gap-2.5 lg:px-2.5 lg:py-2 lg:text-[13px]"
+            className="flex min-h-[46px] w-full cursor-pointer items-center gap-3 px-3 py-2.5 text-[16px] font-medium lg:min-h-0 lg:gap-2.5 lg:px-2.5 lg:py-2 lg:text-[15px]"
             style={{
               borderRadius: 'var(--radius-sm)',
               backgroundColor: view === 'settings' ? 'var(--bg-elevated)' : 'transparent',
               color: view === 'settings' ? 'var(--text-primary)' : 'var(--text-secondary)',
             }}
           >
-            <Settings size={18} strokeWidth={1.6} className="lg:h-4 lg:w-4" style={{ color: 'var(--text-muted)' }} />
+            <Settings size={18} strokeWidth={1.6} style={{ color: 'var(--text-muted)' }} />
             Impostazioni
           </button>
         </div>
@@ -2872,11 +3059,11 @@ export function App() {
         <button
           type="button"
           onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
-          className="flex min-h-[44px] w-full cursor-pointer items-center justify-between px-3 py-2 text-sm lg:min-h-0 lg:px-2.5 lg:py-1.5 lg:text-xs"
+          className="flex min-h-[44px] w-full cursor-pointer items-center justify-between px-3 py-2 text-[16px] lg:min-h-0 lg:px-2.5 lg:py-1.5 lg:text-[15px]"
           style={{ borderRadius: 'var(--radius-sm)', color: 'var(--text-secondary)' }}
         >
           <span className="flex items-center gap-2.5 lg:gap-2">
-            {theme === 'dark' ? <Moon size={16} strokeWidth={1.6} /> : <Sun size={16} strokeWidth={1.6} />}
+            {theme === 'dark' ? <Moon size={18} strokeWidth={1.6} /> : <Sun size={18} strokeWidth={1.6} />}
             Tema
           </span>
           <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
@@ -3490,38 +3677,78 @@ export function App() {
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-2">
                       <div
-                        className="inline-flex items-center p-0.5"
+                        role="group"
+                        aria-label="Filtra per tipo movimento"
+                        className="inline-flex flex-wrap items-center gap-1 rounded-xl p-0.5"
                         style={{
                           backgroundColor: 'var(--bg-surface)',
                           border: '1px solid var(--border-hairline)',
                           borderRadius: '12px',
                         }}
                       >
-                        {(
-                          [
-                            { id: 'all', label: 'Tutti' },
-                            { id: 'expense', label: 'Uscite' },
-                            { id: 'income', label: 'Entrate' },
-                            { id: 'transfer', label: 'Trasferimenti' },
-                          ] as const
-                        ).map((f) => {
-                          const active = txFilter === f.id;
+                        {(() => {
+                          const allActive = isTxKindFilterAll(txKindFilters);
+                          const chipDefs = [
+                            {
+                              id: 'expense' as const,
+                              label: 'Uscite',
+                              color: 'var(--semantic-negative)',
+                              soft: 'var(--semantic-negative-soft)',
+                            },
+                            {
+                              id: 'income' as const,
+                              label: 'Entrate',
+                              color: 'var(--semantic-positive)',
+                              soft: 'var(--semantic-positive-soft)',
+                            },
+                            {
+                              id: 'transfer' as const,
+                              label: 'Trasferimenti',
+                              color: 'var(--semantic-transfer)',
+                              soft: 'var(--semantic-transfer-soft)',
+                            },
+                          ];
                           return (
-                            <button
-                              key={f.id}
-                              type="button"
-                              onClick={() => setTxFilter(f.id)}
-                              className="m3-pressable min-h-10 cursor-pointer px-3 py-2 text-sm font-medium sm:min-h-0 sm:px-2.5 sm:py-1 sm:text-xs"
-                              style={{
-                                borderRadius: active ? '9px' : '6px',
-                                backgroundColor: active ? 'var(--bg-elevated)' : 'transparent',
-                                color: active ? 'var(--text-primary)' : 'var(--text-muted)',
-                              }}
-                            >
-                              {f.label}
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                data-tx-kind-filter="all"
+                                aria-pressed={allActive}
+                                onClick={() => setTxKindFilters([])}
+                                className="m3-pressable min-h-10 cursor-pointer px-3 py-2 text-sm font-medium sm:min-h-0 sm:px-2.5 sm:py-1 sm:text-xs"
+                                style={{
+                                  borderRadius: allActive ? '9px' : '6px',
+                                  backgroundColor: allActive ? 'var(--bg-elevated)' : 'transparent',
+                                  color: allActive ? 'var(--text-primary)' : 'var(--text-muted)',
+                                  border: `1px solid ${allActive ? 'var(--border-strong)' : 'transparent'}`,
+                                }}
+                              >
+                                Tutti
+                              </button>
+                              {chipDefs.map((f) => {
+                                const active = !allActive && txKindFilters.includes(f.id);
+                                return (
+                                  <button
+                                    key={f.id}
+                                    type="button"
+                                    data-tx-kind-filter={f.id}
+                                    aria-pressed={active}
+                                    onClick={() => setTxKindFilters((prev) => toggleTxKindFilter(prev, f.id))}
+                                    className="m3-pressable min-h-10 cursor-pointer px-3 py-2 text-sm font-medium sm:min-h-0 sm:px-2.5 sm:py-1 sm:text-xs"
+                                    style={{
+                                      borderRadius: active ? '9px' : '6px',
+                                      backgroundColor: active ? f.soft : 'transparent',
+                                      color: active ? f.color : 'var(--text-muted)',
+                                      border: `1px solid ${active ? f.color : 'transparent'}`,
+                                    }}
+                                  >
+                                    {f.label}
+                                  </button>
+                                );
+                              })}
+                            </>
                           );
-                        })}
+                        })()}
                       </div>
 
                       {txMonthFilter && (
@@ -3593,7 +3820,7 @@ export function App() {
                   {/* Active result summary (only shown when a filter/search is active) */}
                   {(activeFiltersCount > 0 ||
                     txSearch.trim().length > 0 ||
-                    txFilter !== 'all' ||
+                    !isTxKindFilterAll(txKindFilters) ||
                     Boolean(txMonthFilter)) && (
                     <div className="flex items-center justify-end text-xs tabular-nums">
                       <span
@@ -3674,6 +3901,7 @@ export function App() {
                     setAccountModalMode('account');
                     setAccountModalOpen(true);
                   }}
+                  onMoveAccount={handleMoveAccount}
                 />
               )}
 
@@ -3756,6 +3984,7 @@ export function App() {
                     setCategories((prev) => [...prev, cat]);
                     showToast('Categoria aggiunta');
                   }}
+                  onUpdateCategory={handleUpdateCategory}
                   onRenamePayee={(id, newName) => {
                     const old = payees.find((p) => p.id === id);
                     setPayees((prev) => prev.map((p) => (p.id === id ? { ...p, name: newName } : p)));
@@ -3770,6 +3999,7 @@ export function App() {
                   }}
                   onDeletePayee={handleDeletePayee}
                   onMergePayee={handleMergePayee}
+                  onMergePayeeGroup={handleMergePayeeGroup}
                   trash={visibleTrash}
                   onRestoreTrash={handleRestoreTrash}
                   onPurgeTrashEntry={handlePurgeTrashEntry}
@@ -3785,6 +4015,7 @@ export function App() {
                   autoBackupSettings={autoBackupSettings}
                   autoBackupMeta={autoBackupMeta}
                   autoBackupBusy={autoBackupBusy}
+                  autoBackupManualFeedback={autoBackupManualFeedback}
                   onChangeAutoBackupSettings={handleChangeAutoBackupSettings}
                   onRunAutoBackupNow={handleRunAutoBackupNow}
                   investmentsEnabled={investmentsEnabled}
@@ -3801,6 +4032,9 @@ export function App() {
                   onChangeVaultPassword={handleChangeVaultPassword}
                   onDisableVaultPassword={handleDisableVaultPassword}
                   onLockVault={handleLockVault}
+                  taskSwitcherPreviewsSupported={taskSwitcherPreviewsSupported}
+                  allowTaskSwitcherPreviews={allowTaskSwitcherPreviews}
+                  onToggleTaskSwitcherPreviews={handleToggleTaskSwitcherPreviews}
                 />
               )}
             </div>

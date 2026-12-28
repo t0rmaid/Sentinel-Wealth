@@ -15,7 +15,7 @@ const FOCUSABLE_SELECTOR = [
 ].join(',');
 
 const modalStack: symbol[] = [];
-let scrollLockCount = 0;
+const scrollLocks = new Set<symbol>();
 let previousBodyOverflow = '';
 
 function isVisible(el: HTMLElement): boolean {
@@ -104,11 +104,12 @@ export function useModalA11y<T extends HTMLElement>(
     modalStack.push(token);
     const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
-    if (scrollLockCount === 0) {
-      previousBodyOverflow = document.body.style.overflow;
+    if (scrollLocks.size === 0) {
+      // Recupero difensivo: se un lock precedente è rimasto orfano non ereditiamo 'hidden'.
+      previousBodyOverflow = document.body.style.overflow === 'hidden' ? '' : document.body.style.overflow;
       document.body.style.overflow = 'hidden';
     }
-    scrollLockCount += 1;
+    scrollLocks.add(token);
 
     const focusInside = () => {
       const root = containerRef.current;
@@ -194,9 +195,10 @@ export function useModalA11y<T extends HTMLElement>(
       revealTimers = [];
       const idx = modalStack.indexOf(token);
       if (idx >= 0) modalStack.splice(idx, 1);
-      scrollLockCount = Math.max(0, scrollLockCount - 1);
-      if (scrollLockCount === 0) {
-        document.body.style.overflow = previousBodyOverflow;
+      scrollLocks.delete(token);
+      if (scrollLocks.size === 0) {
+        document.body.style.overflow = previousBodyOverflow === 'hidden' ? '' : previousBodyOverflow;
+        previousBodyOverflow = '';
       }
       if (previouslyFocused && previouslyFocused.isConnected) {
         // Evita di rubare il focus se nel frattempo si è aperta un'altra modale.

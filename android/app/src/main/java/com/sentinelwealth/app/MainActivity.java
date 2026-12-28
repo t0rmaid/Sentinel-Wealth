@@ -174,6 +174,18 @@ public class MainActivity extends BridgeActivity {
             runOnUiThread(() -> applyCanvasColor(dark ? CANVAS_DARK : CANVAS_LIGHT, dark));
         }
 
+        // ADR-065: opzione anteprime multitasking (default OFF => FLAG_SECURE resta attivo).
+        @JavascriptInterface
+        public void setTaskSwitcherPreviewsEnabled(final boolean enabled) {
+            runOnUiThread(() -> {
+                if (enabled) {
+                    getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+                } else {
+                    getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+                }
+            });
+        }
+
         // ADR-056: legge e consuma un'eventuale azione rapida lanciata dal widget 1x1 o dallo shortcut.
         @JavascriptInterface
         public String consumePendingQuickAction() {

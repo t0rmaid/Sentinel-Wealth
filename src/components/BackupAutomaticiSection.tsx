@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, Clock, Download, LoaderCircle, Minus, Plus } from 'lucide-react';
+import { AlertTriangle, Check, Clock, Download, LoaderCircle, Minus, Plus } from 'lucide-react';
 import {
   MAX_AUTO_BACKUP_RETENTION,
   MIN_AUTO_BACKUP_RETENTION,
@@ -17,6 +17,8 @@ interface BackupAutomaticiSectionProps {
   settings: AutoBackupSettings;
   meta: AutoBackupMeta;
   busy: boolean;
+  /** ADR-065: feedback percepibile del backup manuale (durata minima + esito breve). */
+  manualFeedback?: 'idle' | 'running' | 'success';
   onChangeSettings: (patch: Partial<AutoBackupSettings>) => void;
   onRunNow: () => void;
 }
@@ -77,9 +79,12 @@ export const BackupAutomaticiSection: React.FC<BackupAutomaticiSectionProps> = (
   settings,
   meta,
   busy,
+  manualFeedback = 'idle',
   onChangeSettings,
   onRunNow,
 }) => {
+  const showBusy = busy || manualFeedback === 'running';
+  const showSuccess = !showBusy && manualFeedback === 'success';
   const [retentionDraft, setRetentionDraft] = useState(String(settings.retention));
   const [retentionError, setRetentionError] = useState<string | null>(null);
 
@@ -326,20 +331,37 @@ export const BackupAutomaticiSection: React.FC<BackupAutomaticiSectionProps> = (
             </div>
           )}
 
-          {available && busy && (
-            <div className="flex items-center gap-2" style={{ color: 'var(--text-secondary)' }}>
+          {available && showBusy && (
+            <div
+              data-auto-backup-running
+              role="status"
+              className="flex items-center gap-2"
+              style={{ color: 'var(--text-secondary)' }}
+            >
               <LoaderCircle size={13} strokeWidth={1.8} className="animate-spin" />
               <span>Backup in corso…</span>
             </div>
           )}
 
-          {available && !busy && isDemoMode && (
+          {available && showSuccess && (
+            <div
+              data-auto-backup-success
+              role="status"
+              className="flex items-center gap-2 font-medium"
+              style={{ color: 'var(--semantic-positive)' }}
+            >
+              <Check size={14} strokeWidth={2} />
+              <span>Backup completato.</span>
+            </div>
+          )}
+
+          {available && !showBusy && !showSuccess && isDemoMode && (
             <div style={{ color: 'var(--text-secondary)' }}>
               I backup automatici partono solo con dati reali.
             </div>
           )}
 
-          {available && !busy && !isDemoMode && (
+          {available && !showBusy && !showSuccess && !isDemoMode && (
             <>
               {meta.lastError && (
                 <div
@@ -410,17 +432,22 @@ export const BackupAutomaticiSection: React.FC<BackupAutomaticiSectionProps> = (
             type="button"
             data-auto-backup-now
             onClick={onRunNow}
-            disabled={!available || busy || isDemoMode}
-            aria-busy={busy || undefined}
+            disabled={!available || showBusy || isDemoMode}
+            aria-busy={showBusy || undefined}
             className="inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-medium hover:bg-[var(--bg-elevated)] disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-9"
-            style={{ border: '1px solid var(--border-hairline)', color: 'var(--text-primary)' }}
+            style={{
+              border: `1px solid ${showSuccess ? 'var(--semantic-positive)' : 'var(--border-hairline)'}`,
+              color: showSuccess ? 'var(--semantic-positive)' : 'var(--text-primary)',
+            }}
           >
-            {busy ? (
+            {showBusy ? (
               <LoaderCircle size={13} strokeWidth={1.7} className="animate-spin" />
+            ) : showSuccess ? (
+              <Check size={13} strokeWidth={2.2} />
             ) : (
               <Download size={13} strokeWidth={1.5} />
             )}
-            {busy ? 'Backup…' : meta.lastError ? 'Riprova' : 'Backup ora'}
+            {showBusy ? 'Backup…' : showSuccess ? 'Fatto ✓' : meta.lastError ? 'Riprova' : 'Backup ora'}
           </button>
         </div>
       </div>

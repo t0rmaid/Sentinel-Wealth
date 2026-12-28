@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertTriangle } from 'lucide-react';
 import { useModalA11y } from '../hooks/useModalA11y';
 
@@ -10,7 +11,9 @@ interface ResetAppModalProps {
 
 /**
  * ADR-043: bottom sheet di conferma per `Reset totale app`.
- * Checkbox obbligatoria; `Annulla` a sinistra, `Conferma reset` rosso a destra.
+ * Checkbox obbligatoria cliccabile su tutta la riga; `Annulla` a sinistra,
+ * `Conferma reset` rosso a destra. Renderizzata in portal su document.body
+ * così non risente di trasformazioni/overflow della vista Impostazioni.
  */
 export const ResetAppModal: React.FC<ResetAppModalProps> = ({ open, onCancel, onConfirm }) => {
   const [checked, setChecked] = useState(false);
@@ -23,7 +26,7 @@ export const ResetAppModal: React.FC<ResetAppModalProps> = ({ open, onCancel, on
 
   if (!open) return null;
 
-  return (
+  return createPortal(
     <div
       data-reset-app-modal
       className="fixed inset-0 z-[75] flex items-end justify-center p-0 sm:items-center sm:p-4"
@@ -42,7 +45,7 @@ export const ResetAppModal: React.FC<ResetAppModalProps> = ({ open, onCancel, on
       >
         <div className="mx-auto mb-3 h-1 w-10 rounded-full sm:hidden" style={{ backgroundColor: 'var(--border-strong)' }} />
 
-        <div className="mb-3 flex items-start gap-3">
+        <div className="mb-4 flex items-start gap-3">
           <span
             className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
             style={{ backgroundColor: 'var(--semantic-negative-soft)', color: 'var(--semantic-negative)' }}
@@ -62,7 +65,8 @@ export const ResetAppModal: React.FC<ResetAppModalProps> = ({ open, onCancel, on
         </div>
 
         <label
-          className="flex cursor-pointer items-start gap-2.5 rounded-xl px-3 py-2.5"
+          data-reset-app-check-row
+          className="flex min-h-12 w-full cursor-pointer items-start gap-3 rounded-xl px-3.5 py-3 transition-colors active:bg-[var(--bg-elevated)]"
           style={{ backgroundColor: 'var(--bg-canvas)', border: '1px solid var(--border-hairline)' }}
         >
           <input
@@ -71,10 +75,10 @@ export const ResetAppModal: React.FC<ResetAppModalProps> = ({ open, onCancel, on
             checked={checked}
             onChange={(e) => setChecked(e.target.checked)}
             aria-label="Ho compreso: tutti i dati verranno eliminati definitivamente"
-            className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer"
+            className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer"
             style={{ accentColor: 'var(--semantic-negative)' }}
           />
-          <span className="text-[11px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+          <span className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
             Ho compreso: tutti i dati verranno eliminati definitivamente.
           </span>
         </label>
@@ -84,7 +88,7 @@ export const ResetAppModal: React.FC<ResetAppModalProps> = ({ open, onCancel, on
             type="button"
             data-reset-cancel
             onClick={onCancel}
-            className="m3-pressable inline-flex min-h-11 cursor-pointer items-center justify-center rounded-xl px-4 py-2 text-xs font-medium hover:bg-[var(--bg-elevated)] sm:min-h-9"
+            className="m3-pressable inline-flex min-h-12 cursor-pointer items-center justify-center rounded-xl px-4 py-2 text-xs font-medium hover:bg-[var(--bg-elevated)] sm:min-h-9"
             style={{ color: 'var(--text-secondary)', border: '1px solid var(--border-hairline)' }}
           >
             Annulla
@@ -94,13 +98,14 @@ export const ResetAppModal: React.FC<ResetAppModalProps> = ({ open, onCancel, on
             data-reset-confirm
             onClick={onConfirm}
             disabled={!checked}
-            className="m3-pressable inline-flex min-h-11 cursor-pointer items-center justify-center rounded-xl px-4 py-2 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-40 sm:min-h-9"
+            className="m3-pressable inline-flex min-h-12 cursor-pointer items-center justify-center rounded-xl px-5 py-2 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-40 sm:min-h-9"
             style={{ backgroundColor: 'var(--semantic-negative-fill)', color: 'var(--on-accent)' }}
           >
             Conferma reset
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

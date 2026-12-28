@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { AlertTriangle } from 'lucide-react';
 import { useModalA11y } from '../hooks/useModalA11y';
 
@@ -48,7 +49,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
 
   const danger = tone === 'danger';
 
-  return (
+  return createPortal(
     <div
       data-confirm-dialog
       className="fixed inset-0 z-[70] flex items-end justify-center p-0 sm:items-center sm:p-4"
@@ -134,6 +135,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

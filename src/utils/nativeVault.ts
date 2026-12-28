@@ -58,11 +58,38 @@ interface SentinelNativeBridge {
   listDocuments?: () => string;
   /** ADR-060: elimina un backup automatico in `Documents/SentinelWealth/` (stringa JSON). */
   deleteDocument?: (filename: string) => string;
+  /** ADR-065: attiva/disattiva FLAG_SECURE (anteprime multitasking Android). */
+  setTaskSwitcherPreviewsEnabled?: (enabled: boolean) => void;
 }
 
 function getNativeBridge(): SentinelNativeBridge | undefined {
   if (typeof window === 'undefined') return undefined;
   return (window as unknown as { SentinelNative?: SentinelNativeBridge }).SentinelNative;
+}
+
+/**
+ * ADR-065: le anteprime multitasking sono un'opzione solo Android (FLAG_SECURE).
+ * Disponibile quando il bridge nativo espone il metodo dedicato.
+ */
+export function isAndroidTaskSwitcherPreviewsSupported(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (Capacitor.getPlatform() !== 'android') return false;
+  return typeof getNativeBridge()?.setTaskSwitcherPreviewsEnabled === 'function';
+}
+
+/**
+ * ADR-065: applica subito la preferenza al window nativo.
+ * Abilitata => rimuove FLAG_SECURE (l'app compare nelle anteprime recenti e consente screenshot);
+ * disabilitata => ripristina FLAG_SECURE.
+ */
+export function applyTaskSwitcherPreviewsPreference(enabled: boolean): void {
+  const bridge = getNativeBridge();
+  if (typeof bridge?.setTaskSwitcherPreviewsEnabled !== 'function') return;
+  try {
+    bridge.setTaskSwitcherPreviewsEnabled(Boolean(enabled));
+  } catch (err) {
+    console.warn('Impossibile aggiornare FLAG_SECURE:', err);
+  }
 }
 
 /** ADR-061: runtime desktop Tauri v2 (WebView2 su Windows). */

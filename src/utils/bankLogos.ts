@@ -3,17 +3,26 @@
  * L'identità del logo è SEMPRE l'istituto (campo `institution` di conti/carte,
  * `name` per i broker), mai il nome personalizzato del conto.
  */
-export type BankLogoId = 'revolut' | 'bper' | 'directa' | 'buddybank';
+export type BankLogoId = 'revolut' | 'bper' | 'directa' | 'buddybank' | 'cryptocom' | 'paypal';
 
 export const BANK_LOGO_LABELS: Record<BankLogoId, string> = {
   revolut: 'Revolut',
   bper: 'BPER',
   directa: 'Directa',
   buddybank: 'Buddybank',
+  cryptocom: 'Crypto.com',
+  paypal: 'PayPal',
 };
 
 /** Voci proposte dal datalist nel campo "Banca / Istituto". */
-export const BANK_INSTITUTION_OPTIONS: string[] = ['Revolut', 'BPER', 'Directa', 'Buddybank'];
+export const BANK_INSTITUTION_OPTIONS: string[] = [
+  'Revolut',
+  'BPER',
+  'Directa',
+  'Buddybank',
+  'Crypto.com',
+  'PayPal',
+];
 
 function normalizeInstitution(raw: string): string {
   return raw
@@ -36,5 +45,7 @@ export function resolveBankLogoId(institution?: string | null): BankLogoId | nul
   if (normalized.includes('bper')) return 'bper';
   if (normalized.includes('directa')) return 'directa';
   if (normalized.includes('buddybank')) return 'buddybank';
+  if (normalized.includes('cryptocom') || normalized === 'crypto') return 'cryptocom';
+  if (normalized.includes('paypal')) return 'paypal';
   return null;
 }

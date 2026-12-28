@@ -20,11 +20,15 @@ export interface VaultSecuritySectionProps {
   autoLockMinutes: number;
   onChangeAutoLockMinutes: (minutes: number) => void;
   /** Esporta un backup cifrato del caveau (usato dal promemoria post-attivazione). */
-  onExportBackup: () => void | Promise<void>;
+  onExportBackup: () => void | Promise<unknown>;
   onEnable: (password: string) => Promise<void>;
   onChangePassword: (currentPassword: string, nextPassword: string) => Promise<void>;
   onDisable: (currentPassword: string) => Promise<void>;
   onLock: () => void | Promise<void>;
+  /** ADR-065: toggle Android per anteprime multitasking e screenshot (default OFF = FLAG_SECURE). */
+  taskSwitcherPreviewsSupported?: boolean;
+  allowTaskSwitcherPreviews?: boolean;
+  onToggleTaskSwitcherPreviews?: () => void;
 }
 
 interface PasswordStrength {
@@ -182,6 +186,9 @@ export const VaultSecuritySection: React.FC<VaultSecuritySectionProps> = ({
   onChangePassword,
   onDisable,
   onLock,
+  taskSwitcherPreviewsSupported = false,
+  allowTaskSwitcherPreviews = false,
+  onToggleTaskSwitcherPreviews,
 }) => {
   const [reminderOpen, setReminderOpen] = useState(false);
   const [enablePassword, setEnablePassword] = useState('');
@@ -429,6 +436,79 @@ export const VaultSecuritySection: React.FC<VaultSecuritySectionProps> = ({
           </div>
         )}
       </div>
+
+      {/* ADR-065: opzione Android anteprime multitasking (default OFF = FLAG_SECURE attivo) */}
+      {taskSwitcherPreviewsSupported && (
+        <div
+          data-task-switcher-preview-section
+          className="rounded-2xl p-4 sm:p-5"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            border: '1px solid var(--border-hairline)',
+          }}
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h3 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+                Anteprime multitasking
+              </h3>
+              <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                Di default l’app blocca screenshot e anteprime nell’elenco delle app recenti. Attivando
+                questa opzione l’app può comparire nell’anteprima multitasking e consentire gli screenshot.
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={allowTaskSwitcherPreviews}
+              aria-label="Consenti anteprime multitasking"
+              data-task-switcher-previews-toggle
+              onClick={onToggleTaskSwitcherPreviews}
+              className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl"
+            >
+              <span
+                aria-hidden="true"
+                className="relative inline-flex h-5 w-9 items-center rounded-full border transition-colors"
+                style={{
+                  backgroundColor: allowTaskSwitcherPreviews ? 'var(--accent-primary)' : 'var(--bg-elevated)',
+                  borderColor: allowTaskSwitcherPreviews ? 'var(--accent-primary)' : 'var(--border-strong)',
+                }}
+              >
+                <span
+                  className="inline-block h-3.5 w-3.5 rounded-full transition-transform"
+                  style={{
+                    backgroundColor: allowTaskSwitcherPreviews ? '#F8FAFC' : 'var(--text-secondary)',
+                    transform: allowTaskSwitcherPreviews ? 'translateX(17px)' : 'translateX(2px)',
+                  }}
+                />
+              </span>
+            </button>
+          </div>
+          <div
+            className="mt-3 flex items-start gap-2 rounded-xl px-3 py-2 text-[11px] leading-relaxed"
+            style={{
+              backgroundColor: allowTaskSwitcherPreviews
+                ? 'var(--semantic-warning-soft)'
+                : 'var(--bg-canvas)',
+              color: 'var(--text-secondary)',
+            }}
+          >
+            <AlertTriangle
+              size={13}
+              strokeWidth={1.6}
+              className="mt-0.5 shrink-0"
+              style={{
+                color: allowTaskSwitcherPreviews ? 'var(--semantic-warning)' : 'var(--text-muted)',
+              }}
+            />
+            <span>
+              {allowTaskSwitcherPreviews
+                ? 'Anteprime e screenshot visibili: chi guarda il multitasking o riceve uno screenshot può vedere i contenuti dell’app.'
+                : 'Protezione attiva: anteprime nell’elenco app recenti e screenshot sono bloccati.'}
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* Attivazione password */}
       {!encrypted && (
