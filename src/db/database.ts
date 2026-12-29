@@ -294,6 +294,13 @@ function ensureMigrations(db: Database): void {
   // ADR-070: timestamp di creazione movimento (ordine intragiornaliero) e valuta quotazione API ETF.
   addColumnIfMissing(db, 'ALTER TABLE transactions ADD COLUMN created_at INTEGER;');
   addColumnIfMissing(db, 'ALTER TABLE assets ADD COLUMN quote_currency TEXT;');
+  // ADR-072: toggle visibilità per broker e campi BOT/Obbligazioni.
+  addColumnIfMissing(db, 'ALTER TABLE brokers ADD COLUMN show_broker_logo INTEGER;');
+  addColumnIfMissing(db, 'ALTER TABLE brokers ADD COLUMN show_asset_logos INTEGER;');
+  addColumnIfMissing(db, 'ALTER TABLE brokers ADD COLUMN show_asset_names INTEGER;');
+  addColumnIfMissing(db, 'ALTER TABLE assets ADD COLUMN purchase_price_pct REAL;');
+  addColumnIfMissing(db, 'ALTER TABLE assets ADD COLUMN bond_fees_cents INTEGER;');
+  addColumnIfMissing(db, 'ALTER TABLE assets ADD COLUMN bond_taxes_cents INTEGER;');
 }
 
 interface PersistedSnapshot {
@@ -852,9 +859,18 @@ function writeAllToDb(
 
     if (changes.brokers) {
       db.run('DELETE FROM brokers;');
-      const insBr = db.prepare('INSERT INTO brokers (id, name, note) VALUES (?, ?, ?);');
+      const insBr = db.prepare(
+        'INSERT INTO brokers (id, name, note, show_broker_logo, show_asset_logos, show_asset_names) VALUES (?, ?, ?, ?, ?, ?);'
+      );
       state.brokers.forEach((b) => {
-        insBr.run([b.id, b.name, b.note ?? null]);
+        insBr.run([
+          b.id,
+          b.name,
+          b.note ?? null,
+          b.showBrokerLogo === false ? 0 : 1,
+          b.showAssetLogos === false ? 0 : 1,
+          b.showAssetNames === false ? 0 : 1,
+        ]);
       });
       insBr.free();
     }
@@ -867,8 +883,9 @@ function writeAllToDb(
           quantity, avg_unit_price_cents, lots_json,
           nominal_value_cents, purchase_cost_cents, maturity_date,
           current_value_cents, last_valued_at,
-          price_source, last_price_sync_at, last_price_error, quote_currency
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+          price_source, last_price_sync_at, last_price_error, quote_currency,
+          purchase_price_pct, bond_fees_cents, bond_taxes_cents
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
       `);
       state.assets.forEach((a) => {
         insAs.run([
@@ -890,6 +907,9 @@ function writeAllToDb(
           a.lastPriceSyncAt ?? null,
           a.lastPriceError ?? null,
           a.quoteCurrency ?? 'EUR',
+          a.purchasePricePct ?? null,
+          a.bondFeesCents ?? null,
+          a.bondTaxesCents ?? null,
         ]);
       });
       insAs.free();
@@ -1050,6 +1070,9 @@ function readAllFromDb(db: Database, fallback: PersistedState): PersistedState {
     id: String(r.id),
     name: String(r.name),
     note: r.note ? String(r.note) : undefined,
+    showBrokerLogo: r.show_broker_logo == null ? true : Number(r.show_broker_logo) === 1,
+    showAssetLogos: r.show_asset_logos == null ? true : Number(r.show_asset_logos) === 1,
+    showAssetNames: r.show_asset_names == null ? true : Number(r.show_asset_names) === 1,
   }));
 
   const assets: InvestmentAsset[] = queryRows(db, 'SELECT * FROM assets').map((r) => ({
@@ -1064,6 +1087,9 @@ function readAllFromDb(db: Database, fallback: PersistedState): PersistedState {
     lots: parseJsonSafe<InvestmentAsset['lots']>(r.lots_json, undefined),
     nominalValueCents: r.nominal_value_cents != null ? Number(r.nominal_value_cents) : undefined,
     purchaseCostCents: r.purchase_cost_cents != null ? Number(r.purchase_cost_cents) : undefined,
+    purchasePricePct: r.purchase_price_pct != null ? Number(r.purchase_price_pct) : undefined,
+    bondFeesCents: r.bond_fees_cents != null ? Number(r.bond_fees_cents) : undefined,
+    bondTaxesCents: r.bond_taxes_cents != null ? Number(r.bond_taxes_cents) : undefined,
     maturityDate: r.maturity_date ? String(r.maturity_date) : undefined,
     currentValueCents: Number(r.current_value_cents),
     lastValuedAt: String(r.last_valued_at),

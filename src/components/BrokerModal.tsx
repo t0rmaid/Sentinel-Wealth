@@ -24,7 +24,42 @@ const fieldStyle: React.CSSProperties = {
   color: 'var(--text-primary)',
 };
 
-/** ADR-069: creazione/gestione broker in stile Conti (+ Nuovo strumento e cestino interni). */
+interface ToggleRowProps {
+  label: string;
+  checked: boolean;
+  onChange: (next: boolean) => void;
+}
+
+const ToggleRow: React.FC<ToggleRowProps> = ({ label, checked, onChange }) => (
+  <button
+    type="button"
+    role="switch"
+    aria-checked={checked}
+    onClick={() => onChange(!checked)}
+    className="flex min-h-[44px] w-full cursor-pointer items-center justify-between gap-3 rounded-xl px-3 py-2 text-left hover:bg-[var(--bg-elevated)]"
+  >
+    <span className="text-[14px] font-medium" style={{ color: 'var(--text-primary)' }}>
+      {label}
+    </span>
+    <span
+      className="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors"
+      style={{
+        backgroundColor: checked ? 'var(--accent-fill)' : 'var(--bg-elevated)',
+        border: `1px solid ${checked ? 'var(--accent-fill)' : 'var(--border-strong)'}`,
+      }}
+    >
+      <span
+        className="inline-block h-4 w-4 rounded-full transition-transform"
+        style={{
+          backgroundColor: checked ? 'var(--on-accent)' : 'var(--text-muted)',
+          transform: checked ? 'translateX(22px)' : 'translateX(3px)',
+        }}
+      />
+    </span>
+  </button>
+);
+
+/** ADR-069/072: creazione/gestione broker con toggle visibilità per singolo broker. */
 export const BrokerModal: React.FC<BrokerModalProps> = ({
   open,
   editingBroker,
@@ -36,12 +71,18 @@ export const BrokerModal: React.FC<BrokerModalProps> = ({
 }) => {
   const [name, setName] = useState('');
   const [note, setNote] = useState('');
+  const [showBrokerLogo, setShowBrokerLogo] = useState(true);
+  const [showAssetLogos, setShowAssetLogos] = useState(true);
+  const [showAssetNames, setShowAssetNames] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
     setName(editingBroker?.name ?? '');
     setNote(editingBroker?.note ?? '');
+    setShowBrokerLogo(editingBroker?.showBrokerLogo !== false);
+    setShowAssetLogos(editingBroker?.showAssetLogos !== false);
+    setShowAssetNames(editingBroker?.showAssetNames !== false);
     setError(null);
   }, [open, editingBroker]);
 
@@ -62,6 +103,9 @@ export const BrokerModal: React.FC<BrokerModalProps> = ({
       id: editingBroker?.id ?? newId('br'),
       name: cleanName,
       note: note.trim() || undefined,
+      showBrokerLogo,
+      showAssetLogos,
+      showAssetNames,
     });
     onClose();
   };
@@ -93,7 +137,7 @@ export const BrokerModal: React.FC<BrokerModalProps> = ({
 
         <div className="mb-4 flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2.5">
-            {logoId && (
+            {logoId && showBrokerLogo && (
               <span
                 className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
                 style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-primary)' }}
@@ -156,7 +200,6 @@ export const BrokerModal: React.FC<BrokerModalProps> = ({
             <input
               type="text"
               aria-label="Nome broker"
-              placeholder="Es. Directa, Fineco"
               value={name}
               onChange={(e) => setName(e.target.value)}
               className="min-h-[46px] w-full px-3.5 py-2.5 text-[16px]"
@@ -170,12 +213,30 @@ export const BrokerModal: React.FC<BrokerModalProps> = ({
             <input
               type="text"
               aria-label="Nota broker"
-              placeholder="Es. ETF e obbligazioni"
               value={note}
               onChange={(e) => setNote(e.target.value)}
               className="min-h-[46px] w-full px-3.5 py-2.5 text-[16px]"
               style={fieldStyle}
             />
+          </div>
+
+          {/* Toggle visualizzazione per singolo broker */}
+          <div
+            className="space-y-0.5 rounded-2xl p-1.5"
+            style={{
+              backgroundColor: 'var(--bg-canvas)',
+              border: '1px solid var(--border-hairline)',
+            }}
+          >
+            <div
+              className="px-3 pt-1.5 pb-1 text-[11px] font-semibold uppercase tracking-wide"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              Visualizzazione
+            </div>
+            <ToggleRow label="Mostra logo broker" checked={showBrokerLogo} onChange={setShowBrokerLogo} />
+            <ToggleRow label="Mostra loghi prodotti" checked={showAssetLogos} onChange={setShowAssetLogos} />
+            <ToggleRow label="Mostra nomi prodotti" checked={showAssetNames} onChange={setShowAssetNames} />
           </div>
 
           {error && (
@@ -211,14 +272,14 @@ export const BrokerModal: React.FC<BrokerModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="m3-pressable flex-1 cursor-pointer rounded-xl px-4 py-2.5 text-[14px] font-medium hover:bg-[var(--bg-elevated)] sm:flex-none min-h-[46px]"
+                className="m3-pressable min-h-[46px] flex-1 cursor-pointer rounded-xl px-4 py-2.5 text-[14px] font-medium hover:bg-[var(--bg-elevated)] sm:flex-none"
                 style={{ color: 'var(--text-secondary)', border: '1px solid var(--border-hairline)' }}
               >
                 Annulla
               </button>
               <button
                 type="submit"
-                className="m3-pressable flex-1 cursor-pointer rounded-xl px-5 py-2.5 text-[14px] font-semibold sm:flex-none min-h-[46px]"
+                className="m3-pressable min-h-[46px] flex-1 cursor-pointer rounded-xl px-5 py-2.5 text-[14px] font-semibold sm:flex-none"
                 style={{
                   backgroundColor: editingBroker ? 'var(--bg-elevated)' : 'var(--accent-fill)',
                   color: editingBroker ? 'var(--text-primary)' : 'var(--on-accent)',

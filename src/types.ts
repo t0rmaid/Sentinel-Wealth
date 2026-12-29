@@ -134,6 +134,10 @@ export interface Broker {
   id: string;
   name: string;
   note?: string;
+  /** ADR-072: preferenze di visualizzazione per singolo broker (default true). */
+  showBrokerLogo?: boolean;
+  showAssetLogos?: boolean;
+  showAssetNames?: boolean;
 }
 
 /** ADR-033: voci nel Cestino (soft-delete con ripristino entro 30 giorni). */
@@ -236,6 +240,11 @@ export interface InvestmentAsset {
   lots?: EtfLot[];
   nominalValueCents?: number;
   purchaseCostCents?: number;
+  /** ADR-072: prezzo di acquisto BOT/obbligazione in base 100 (es. 97.158). */
+  purchasePricePct?: number;
+  /** ADR-072: commissioni e imposte dell'acquisto obbligazionario. */
+  bondFeesCents?: number;
+  bondTaxesCents?: number;
   maturityDate?: string;
   currentValueCents: number;
   /** Data (YYYY-MM-DD) a cui si riferisce l'ultimo valore noto (EOD per ETF Auto). */

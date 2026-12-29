@@ -53,9 +53,9 @@ export const InvestmentsFreshnessBadge: React.FC<InvestmentsFreshnessBadgeProps>
       data-freshness-compact={compact ? 'true' : undefined}
       title={freshness.detail}
       aria-label={`Stato prezzi investimenti: ${freshness.label}. ${freshness.detail}`}
-      className={`inline-flex max-w-full items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium ${
-        amber ? '' : 'border'
-      } ${className}`}
+      className={`inline-flex max-w-full items-center gap-1.5 rounded-full font-medium ${
+        compact ? 'px-2 py-0.5 text-[11px]' : 'min-h-[34px] px-3 py-1 text-[13px]'
+      } ${amber ? '' : 'border'} ${className}`}
       style={{
         backgroundColor: amber ? 'transparent' : 'var(--bg-surface)',
         borderColor: amber ? 'var(--semantic-warning)' : 'var(--border-hairline)',

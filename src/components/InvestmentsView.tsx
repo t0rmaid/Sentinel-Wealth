@@ -12,7 +12,7 @@ import { BankLogo } from './BankLogo';
 import { AssetIssuerLogo } from './AssetIssuerLogo';
 import { ConfirmDialog } from './ConfirmDialog';
 import { InvestmentsFreshnessBadge } from './InvestmentsFreshnessBadge';
-import { formatEur, formatPct, getCostBasisCents } from '../utils/format';
+import { formatEur, formatPct, getCostBasisCents, getLocalIsoDate } from '../utils/format';
 import {
   formatQuantity,
   getAssetPriceBadge,
@@ -36,16 +36,30 @@ interface InvestmentsViewProps {
   onDeleteAsset: (asset: InvestmentAsset) => void;
 }
 
+function formatMaturityCountdown(maturityIso: string): { dateLabel: string; daysLabel: string; expired: boolean } {
+  const [y, m, d] = maturityIso.split('-').map(Number);
+  const dateLabel = maturityIso.split('-').reverse().join('/');
+  const todayStr = getLocalIsoDate();
+  const [ty, tm, td] = todayStr.split('-').map(Number);
+  const targetMs = Date.UTC(y, (m || 1) - 1, d || 1);
+  const todayMs = Date.UTC(ty, (tm || 1) - 1, td || 1);
+  const diffDays = Math.round((targetMs - todayMs) / (24 * 60 * 60 * 1000));
+  if (diffDays > 0) return { dateLabel, daysLabel: `-${diffDays} gg`, expired: false };
+  if (diffDays === 0) return { dateLabel, daysLabel: 'Oggi', expired: false };
+  return { dateLabel, daysLabel: 'Scaduto', expired: true };
+}
+
 /**
- * ADR-069: redesign completo Investimenti in stile Conti.
- * Zero icone penna/cestino sulle righe, zero tabelle orizzontali:
- * tap sul broker → BrokerModal (+ Nuovo strumento, rinomina, elimina);
- * tap sullo strumento → AssetModal (Anagrafica collassabile, Acquisti/Lotti, elimina).
+ * ADR-069/072: InvestmentsView in stile Conti.
+ * - Badge freschezza e tasto refresh entrambi alti 34px.
+ * - Logo emittente inline sulla riga del Ticker; nome e quote/PMC allineati a sinistra.
+ * - Obbligazioni/BOT mostrati come "promemoria di possesso": Nominale a sinistra,
+ *   guadagno netto atteso a scadenza e scadenza (-N gg) a destra (nel totale portafoglio
+ *   conta la spesa reale effettiva: opzione A).
  */
 export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
   brokers,
   assets,
-  showBankLogos = true,
   freshness,
   priceSyncing = false,
   onRefreshPrices,
@@ -74,7 +88,7 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
 
   return (
     <div className="fade-in space-y-6 pb-8">
-      {/* Portfolio Header Summary — pulito e leggibile */}
+      {/* Portfolio Header Summary */}
       <div className="hairline-b pb-5">
         <div
           className="text-[12px] font-medium uppercase tracking-wider"
@@ -109,7 +123,7 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
           {assets.length === 1 ? '1 strumento' : `${assets.length} strumenti`}
         </div>
 
-        {/* Riga azioni compatta: stato EOD + refresh icona + Broker */}
+        {/* Riga azioni proporzionata: badge 34px + refresh 34x34 + Broker */}
         <div className="mt-4 flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
             <InvestmentsFreshnessBadge freshness={freshness} />
@@ -120,7 +134,7 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
               disabled={priceSyncing}
               aria-label="Aggiorna prezzi"
               title="Aggiorna prezzi"
-              className="m3-pressable inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full disabled:cursor-wait disabled:opacity-60"
+              className="m3-pressable inline-flex h-[34px] w-[34px] shrink-0 cursor-pointer items-center justify-center rounded-full disabled:cursor-wait disabled:opacity-60"
               style={{
                 backgroundColor: 'var(--bg-surface)',
                 border: '1px solid var(--border-strong)',
@@ -128,8 +142,8 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
               }}
             >
               <RefreshCw
-                size={16}
-                strokeWidth={1.8}
+                size={15}
+                strokeWidth={1.85}
                 className={priceSyncing ? 'animate-spin' : ''}
               />
             </button>
@@ -139,7 +153,7 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
             type="button"
             data-add-broker
             onClick={onAddBroker}
-            className="m3-pressable inline-flex min-h-[42px] shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-2 text-[14px] font-semibold hover:bg-[var(--bg-elevated)]"
+            className="m3-pressable inline-flex min-h-[38px] shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-[14px] font-semibold hover:bg-[var(--bg-elevated)]"
             style={{
               backgroundColor: 'var(--bg-surface)',
               border: '1px solid var(--border-strong)',
@@ -171,7 +185,7 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
             Nessun broker configurato
           </p>
           <p className="mt-1 max-w-xs text-[14px]" style={{ color: 'var(--text-muted)' }}>
-            Aggiungi un broker (es. Directa o Fineco) per iniziare a tracciare ETF e obbligazioni.
+            Aggiungi un broker per iniziare a tracciare ETF e obbligazioni.
           </p>
           <button
             type="button"
@@ -188,7 +202,10 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
           {brokers.map((broker) => {
             const brokerAssets = assets.filter((a) => a.brokerId === broker.id);
             const brokerValue = brokerAssets.reduce((s, a) => s + a.currentValueCents, 0);
-            const logoId = showBankLogos ? resolveBankLogoId(broker.name) : null;
+            const showBrLogo = broker.showBrokerLogo !== false;
+            const showAsLogos = broker.showAssetLogos !== false;
+            const showAsNames = broker.showAssetNames !== false;
+            const logoId = showBrLogo ? resolveBankLogoId(broker.name) : null;
 
             return (
               <section
@@ -200,7 +217,7 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
                   border: '1px solid var(--border-hairline)',
                 }}
               >
-                {/* Header Broker tappabile (come Conti): apre BrokerModal */}
+                {/* Header Broker tappabile */}
                 <button
                   type="button"
                   data-broker-row={broker.id}
@@ -208,27 +225,28 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
                   className="hairline-b m3-pressable flex min-h-[58px] w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left hover:bg-[var(--bg-elevated)]"
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
-                    {logoId ? (
-                      <span
-                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
-                        style={{
-                          backgroundColor: 'var(--bg-elevated)',
-                          color: 'var(--text-primary)',
-                        }}
-                      >
-                        <BankLogo id={logoId} size={16} />
-                      </span>
-                    ) : (
-                      <span
-                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
-                        style={{
-                          backgroundColor: 'var(--bg-elevated)',
-                          color: 'var(--text-muted)',
-                        }}
-                      >
-                        <TrendingUp size={16} strokeWidth={1.6} />
-                      </span>
-                    )}
+                    {showBrLogo &&
+                      (logoId ? (
+                        <span
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+                          style={{
+                            backgroundColor: 'var(--bg-elevated)',
+                            color: 'var(--text-primary)',
+                          }}
+                        >
+                          <BankLogo id={logoId} size={16} />
+                        </span>
+                      ) : (
+                        <span
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+                          style={{
+                            backgroundColor: 'var(--bg-elevated)',
+                            color: 'var(--text-muted)',
+                          }}
+                        >
+                          <TrendingUp size={16} strokeWidth={1.6} />
+                        </span>
+                      ))}
                     <div className="min-w-0">
                       <div
                         className="truncate text-[16px] font-semibold"
@@ -277,10 +295,21 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
                   <div className="divide-y divide-[var(--border-hairline)]">
                     {brokerAssets.map((asset) => {
                       const cost = getCostBasisCents(asset);
-                      const delta = asset.currentValueCents - cost;
-                      const pct = cost > 0 ? delta / cost : 0;
                       const isEtf = asset.assetClass === 'etf';
                       const priceBadge = getAssetPriceBadge(asset);
+
+                      // ETF metrics
+                      const etfDelta = asset.currentValueCents - cost;
+                      const etfPct = cost > 0 ? etfDelta / cost : 0;
+
+                      // Bond / BOT metrics (promemoria di possesso)
+                      const nominalCents = asset.nominalValueCents ?? cost;
+                      const expectedGainCents = nominalCents - cost;
+                      const expectedGainPct = cost > 0 ? expectedGainCents / cost : 0;
+                      const maturity = asset.maturityDate
+                        ? formatMaturityCountdown(asset.maturityDate)
+                        : null;
+                      const displayTicker = asset.ticker?.trim() || 'BOT';
 
                       return (
                         <button
@@ -290,16 +319,15 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
                           onClick={() => onEditAsset(asset)}
                           className="m3-pressable flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3.5 text-left hover:bg-[var(--bg-elevated)]"
                         >
-                          {/* Sinistra: icona emittente + 3 righe pulite */}
-                          <div className="flex min-w-0 flex-1 items-center gap-3">
-                          <AssetIssuerLogo asset={asset} size={34} />
+                          {/* Sinistra: Logo inline con Ticker + Badge, poi Nome e Quote/Nominale allineati a sinistra */}
                           <div className="min-w-0 flex-1 space-y-0.5">
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-1.5">
+                              {showAsLogos && <AssetIssuerLogo asset={asset} size={22} />}
                               <span
                                 className="truncate text-[16px] font-semibold tracking-tight"
                                 style={{ color: 'var(--text-primary)' }}
                               >
-                                {asset.ticker}
+                                {displayTicker}
                               </span>
                               <span
                                 className="shrink-0 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-semibold uppercase"
@@ -332,12 +360,14 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
                               )}
                             </div>
 
-                            <div
-                              className="truncate text-[14px]"
-                              style={{ color: 'var(--text-secondary)' }}
-                            >
-                              {asset.name}
-                            </div>
+                            {showAsNames && (
+                              <div
+                                className="truncate text-[14px]"
+                                style={{ color: 'var(--text-secondary)' }}
+                              >
+                                {asset.name}
+                              </div>
+                            )}
 
                             <div
                               className="truncate text-[13px] tabular-nums"
@@ -345,32 +375,60 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
                             >
                               {isEtf
                                 ? `${formatQuantity(asset.quantity ?? 0)} quote · PMC ${formatEur(asset.avgUnitPriceCents ?? 0)}`
-                                : `Costo ${formatEur(cost)}${asset.maturityDate ? ` · Scad. ${asset.maturityDate.split('-').reverse().join('/')}` : ''}`}
+                                : `Nominale ${formatEur(nominalCents)}`}
                             </div>
                           </div>
-                          </div>
 
-                          {/* Destra: Valore attuale + delta */}
-                          <div className="flex shrink-0 flex-col items-end gap-0.5 text-right">
-                            <span
-                              className="text-[16px] font-semibold tabular-nums"
-                              style={{ color: 'var(--text-primary)' }}
-                            >
-                              {formatEur(asset.currentValueCents)}
-                            </span>
-                            <span
-                              className="text-[13px] font-medium tabular-nums"
-                              style={{
-                                color:
-                                  delta >= 0
-                                    ? 'var(--semantic-positive)'
-                                    : 'var(--semantic-negative)',
-                              }}
-                            >
-                              {delta >= 0 ? '+' : ''}
-                              {formatEur(delta)} ({formatPct(pct)})
-                            </span>
-                          </div>
+                          {/* Destra: ETF (Valore + Delta) | Obbligazione (Guadagno atteso + Scadenza -N gg) */}
+                          {isEtf ? (
+                            <div className="flex shrink-0 flex-col items-end gap-0.5 text-right">
+                              <span
+                                className="text-[16px] font-semibold tabular-nums"
+                                style={{ color: 'var(--text-primary)' }}
+                              >
+                                {formatEur(asset.currentValueCents)}
+                              </span>
+                              <span
+                                className="text-[13px] font-medium tabular-nums"
+                                style={{
+                                  color:
+                                    etfDelta >= 0
+                                      ? 'var(--semantic-positive)'
+                                      : 'var(--semantic-negative)',
+                                }}
+                              >
+                                {etfDelta >= 0 ? '+' : ''}
+                                {formatEur(etfDelta)} ({formatPct(etfPct)})
+                              </span>
+                            </div>
+                          ) : (
+                            <div className="flex shrink-0 flex-col items-end gap-0.5 text-right">
+                              <span
+                                className="text-[15px] font-semibold tabular-nums"
+                                style={{
+                                  color:
+                                    expectedGainCents >= 0
+                                      ? 'var(--semantic-positive)'
+                                      : 'var(--semantic-negative)',
+                                }}
+                              >
+                                {expectedGainCents >= 0 ? '+' : ''}
+                                {formatEur(expectedGainCents)} ({formatPct(expectedGainPct)})
+                              </span>
+                              <span
+                                className="text-[13px] tabular-nums"
+                                style={{
+                                  color: maturity?.expired
+                                    ? 'var(--semantic-warning)'
+                                    : 'var(--text-muted)',
+                                }}
+                              >
+                                {maturity
+                                  ? `${maturity.dateLabel} (${maturity.daysLabel})`
+                                  : 'Scadenza n/d'}
+                              </span>
+                            </div>
+                          )}
                         </button>
                       );
                     })}
@@ -414,7 +472,6 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
         onConfirm={() => setBlockedBroker(null)}
       />
 
-      {/* Esposto per compatibilità con chiamate esterne */}
       {(() => {
         void requestDeleteBroker;
         return null;

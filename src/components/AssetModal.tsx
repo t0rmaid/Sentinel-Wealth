@@ -85,7 +85,9 @@ export const AssetModal: React.FC<AssetModalProps> = ({
 
   // Obbligazioni / BOT
   const [nominalText, setNominalText] = useState('');
-  const [purchaseCostText, setPurchaseCostText] = useState('');
+  const [purchasePricePctText, setPurchasePricePctText] = useState('');
+  const [bondFeesText, setBondFeesText] = useState('');
+  const [bondTaxesText, setBondTaxesText] = useState('');
   const [maturityDate, setMaturityDate] = useState('');
 
   // Valore attuale (override manuale per ETF, principale per BOT)
@@ -122,8 +124,26 @@ export const AssetModal: React.FC<AssetModalProps> = ({
       setNominalText(
         editingAsset.nominalValueCents != null ? formatEuroInput(editingAsset.nominalValueCents) : ''
       );
-      setPurchaseCostText(
-        editingAsset.purchaseCostCents != null ? formatEuroInput(editingAsset.purchaseCostCents) : ''
+      if (editingAsset.purchasePricePct != null && editingAsset.purchasePricePct > 0) {
+        setPurchasePricePctText(String(editingAsset.purchasePricePct).replace('.', ','));
+      } else if (
+        editingAsset.nominalValueCents &&
+        editingAsset.nominalValueCents > 0 &&
+        editingAsset.purchaseCostCents != null
+      ) {
+        const impliedPct =
+          ((editingAsset.purchaseCostCents - (editingAsset.bondFeesCents ?? 0) - (editingAsset.bondTaxesCents ?? 0)) /
+            editingAsset.nominalValueCents) *
+          100;
+        setPurchasePricePctText(impliedPct > 0 ? impliedPct.toFixed(3).replace('.', ',') : '');
+      } else {
+        setPurchasePricePctText('');
+      }
+      setBondFeesText(
+        editingAsset.bondFeesCents != null ? formatEuroInput(editingAsset.bondFeesCents) : ''
+      );
+      setBondTaxesText(
+        editingAsset.bondTaxesCents != null ? formatEuroInput(editingAsset.bondTaxesCents) : ''
       );
       setMaturityDate(editingAsset.maturityDate ?? '');
       setCurrentValueText(formatEuroInput(editingAsset.currentValueCents));
@@ -139,7 +159,9 @@ export const AssetModal: React.FC<AssetModalProps> = ({
       setQuoteCurrency('EUR');
       setLots([]);
       setNominalText('');
-      setPurchaseCostText('');
+      setPurchasePricePctText('');
+      setBondFeesText('');
+      setBondTaxesText('');
       setMaturityDate('');
       setCurrentValueText('');
       // In creazione: entrambe le sezioni aperte
@@ -180,6 +202,44 @@ export const AssetModal: React.FC<AssetModalProps> = ({
     const nextSummary = recomputeEtfFromLots(nextLots);
     return { orderTotal, nextAvgPriceCents: nextSummary.avgUnitPriceCents };
   }, [lotQuantity, lotUnitPrice, lotFees, lotEditingId, lotDate, todayIso, lots]);
+
+  // Calcolo live Obbligazioni / BOT (controvalore, totale speso, guadagno netto e rendimento annuo)
+  const bondCalc = useMemo(() => {
+    const nominalCents = parseEuroToCentsAllowZero(nominalText);
+    const pricePct = Number(purchasePricePctText.trim().replace(',', '.'));
+    const feesCents = bondFeesText.trim() ? parseEuroToCentsAllowZero(bondFeesText) ?? 0 : 0;
+    const taxesCents = bondTaxesText.trim() ? parseEuroToCentsAllowZero(bondTaxesText) ?? 0 : 0;
+    if (nominalCents === null || nominalCents <= 0 || !Number.isFinite(pricePct) || pricePct <= 0) {
+      return null;
+    }
+    const principalCostCents = Math.round((nominalCents * pricePct) / 100);
+    const totalPaidCents = principalCostCents + Math.max(0, feesCents) + Math.max(0, taxesCents);
+    const netGainCents = nominalCents - totalPaidCents;
+    const netYieldPct = totalPaidCents > 0 ? (netGainCents / totalPaidCents) * 100 : 0;
+    let annualizedPct: number | null = null;
+    if (maturityDate) {
+      const [my, mm, md] = maturityDate.split('-').map(Number);
+      const [ty, tm, td] = todayIso.split('-').map(Number);
+      const days = Math.round(
+        (Date.UTC(my, (mm || 1) - 1, md || 1) - Date.UTC(ty, (tm || 1) - 1, td || 1)) /
+          (24 * 60 * 60 * 1000)
+      );
+      if (days > 0 && totalPaidCents > 0) {
+        annualizedPct = (netGainCents / totalPaidCents) * (365 / days) * 100;
+      }
+    }
+    return {
+      nominalCents,
+      pricePct,
+      feesCents: Math.max(0, feesCents),
+      taxesCents: Math.max(0, taxesCents),
+      principalCostCents,
+      totalPaidCents,
+      netGainCents,
+      netYieldPct,
+      annualizedPct,
+    };
+  }, [nominalText, purchasePricePctText, bondFeesText, bondTaxesText, maturityDate, todayIso]);
 
   if (!open) return null;
 
@@ -252,14 +312,18 @@ export const AssetModal: React.FC<AssetModalProps> = ({
     }
     const cleanTicker = ticker.trim().toUpperCase();
     const cleanName = name.trim();
-    if (!cleanTicker) {
+    if (assetClass === 'etf' && !cleanTicker) {
       setAnagraficaOpen(true);
       setError('Inserisci il ticker dello strumento.');
       return;
     }
     if (!cleanName) {
       setAnagraficaOpen(true);
-      setError('Inserisci il nome dello strumento.');
+      setError(
+        assetClass === 'etf'
+          ? 'Inserisci il nome dello strumento.'
+          : 'Inserisci la descrizione del titolo.'
+      );
       return;
     }
     if (!isinValid) {
@@ -330,20 +394,9 @@ export const AssetModal: React.FC<AssetModalProps> = ({
       return;
     }
 
-    // Obbligazione / BOT
-    const nominalCents = parseEuroToCentsAllowZero(nominalText);
-    if (nominalCents === null || nominalCents <= 0) {
-      setError('Inserisci un valore nominale valido.');
-      return;
-    }
-    const costCents = parseEuroToCentsAllowZero(purchaseCostText);
-    if (costCents === null || costCents <= 0) {
-      setError('Inserisci un costo di acquisto valido.');
-      return;
-    }
-    const parsedCurrent = currentValueText.trim() ? parseEuroToCentsAllowZero(currentValueText) : costCents;
-    if (parsedCurrent === null || parsedCurrent < 0) {
-      setError('Valore attuale non valido.');
+    // Obbligazioni / BOT (opzione A: valore contato nel patrimonio = totale effettivamente speso)
+    if (!bondCalc) {
+      setError('Inserisci un valore nominale e un prezzo di acquisto validi (base 100).');
       return;
     }
 
@@ -354,10 +407,13 @@ export const AssetModal: React.FC<AssetModalProps> = ({
       ticker: cleanTicker,
       name: cleanName,
       isin: normalizedIsin,
-      nominalValueCents: nominalCents,
-      purchaseCostCents: costCents,
+      nominalValueCents: bondCalc.nominalCents,
+      purchaseCostCents: bondCalc.totalPaidCents,
+      purchasePricePct: bondCalc.pricePct,
+      bondFeesCents: bondCalc.feesCents,
+      bondTaxesCents: bondCalc.taxesCents,
       maturityDate: maturityDate || undefined,
-      currentValueCents: parsedCurrent,
+      currentValueCents: bondCalc.totalPaidCents,
       lastValuedAt: todayIso,
       priceSource: 'manual',
     });
@@ -505,7 +561,7 @@ export const AssetModal: React.FC<AssetModalProps> = ({
                     {(
                       [
                         { id: 'etf', label: 'ETF' },
-                        { id: 'bond_bot', label: 'Obbligazione / BOT' },
+                        { id: 'bond_bot', label: 'Obbligazioni' },
                       ] as const
                     ).map((opt) => {
                       const active = assetClass === opt.id;
@@ -526,16 +582,15 @@ export const AssetModal: React.FC<AssetModalProps> = ({
                     })}
                   </div>
 
-                  {/* Ticker + Nome */}
+                  {/* Ticker + Nome / Descrizione (senza placeholder) */}
                   <div className="grid grid-cols-3 gap-2.5">
                     <div>
                       <label className="mb-1 block text-[13px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                        Ticker
+                        {assetClass === 'etf' ? 'Ticker' : 'Ticker (opz.)'}
                       </label>
                       <input
                         type="text"
                         aria-label="Ticker"
-                        placeholder="VALL"
                         value={ticker}
                         onChange={(e) => setTicker(e.target.value.toUpperCase())}
                         className="min-h-[46px] w-full px-3 py-2 text-[16px] font-semibold uppercase"
@@ -544,12 +599,11 @@ export const AssetModal: React.FC<AssetModalProps> = ({
                     </div>
                     <div className="col-span-2">
                       <label className="mb-1 block text-[13px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                        Nome prodotto
+                        {assetClass === 'etf' ? 'Nome prodotto' : 'Descrizione'}
                       </label>
                       <input
                         type="text"
-                        aria-label="Nome prodotto"
-                        placeholder="Es. Vanguard FTSE Global..."
+                        aria-label={assetClass === 'etf' ? 'Nome prodotto' : 'Descrizione'}
                         value={name}
                         onChange={(e) => setName(e.target.value)}
                         className="min-h-[46px] w-full px-3 py-2 text-[16px]"
@@ -558,7 +612,7 @@ export const AssetModal: React.FC<AssetModalProps> = ({
                     </div>
                   </div>
 
-                  {/* ISIN */}
+                  {/* ISIN (senza placeholder) */}
                   <div>
                     <label className="mb-1 flex items-center justify-between text-[13px] font-medium" style={{ color: 'var(--text-secondary)' }}>
                       <span>ISIN</span>
@@ -584,7 +638,6 @@ export const AssetModal: React.FC<AssetModalProps> = ({
                     <input
                       type="text"
                       aria-label="ISIN"
-                      placeholder="IE000VAHT5T0"
                       value={isin}
                       onChange={(e) => setIsin(e.target.value.toUpperCase())}
                       className="min-h-[46px] w-full px-3 py-2 font-mono text-[16px] uppercase tracking-wider"
@@ -863,7 +916,7 @@ export const AssetModal: React.FC<AssetModalProps> = ({
                 )}
               </section>
             ) : (
-              /* SEZIONE 2 — OBBLIGAZIONE / BOT */
+              /* SEZIONE 2 — OBBLIGAZIONI / BOT (calcolo automatico rendimento a scadenza) */
               <section
                 className="space-y-3.5 rounded-2xl p-4"
                 style={{
@@ -875,8 +928,9 @@ export const AssetModal: React.FC<AssetModalProps> = ({
                   className="text-[13px] font-semibold uppercase tracking-wide"
                   style={{ color: 'var(--text-secondary)' }}
                 >
-                  Dettagli titolo
+                  Dati acquisto e scadenza
                 </div>
+
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
                     <label className="mb-1 block text-[13px] font-medium" style={{ color: 'var(--text-secondary)' }}>
@@ -886,7 +940,7 @@ export const AssetModal: React.FC<AssetModalProps> = ({
                       type="text"
                       inputMode="decimal"
                       aria-label="Valore nominale"
-                      placeholder="1000,00"
+                      placeholder="30000,00"
                       value={nominalText}
                       onChange={(e) => setNominalText(e.target.value)}
                       className="min-h-[46px] w-full px-3 py-2 text-[16px] tabular-nums"
@@ -895,20 +949,54 @@ export const AssetModal: React.FC<AssetModalProps> = ({
                   </div>
                   <div>
                     <label className="mb-1 block text-[13px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                      Costo (€)
+                      Prezzo acquisto
                     </label>
                     <input
                       type="text"
                       inputMode="decimal"
-                      aria-label="Costo di acquisto"
-                      placeholder="980,00"
-                      value={purchaseCostText}
-                      onChange={(e) => setPurchaseCostText(e.target.value)}
+                      aria-label="Prezzo di acquisto base 100"
+                      placeholder="97,158"
+                      value={purchasePricePctText}
+                      onChange={(e) => setPurchasePricePctText(e.target.value)}
                       className="min-h-[46px] w-full px-3 py-2 text-[16px] tabular-nums"
                       style={fieldStyle}
                     />
                   </div>
                 </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="mb-1 block text-[13px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                      Commissioni (€)
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      aria-label="Commissioni"
+                      placeholder="0,00"
+                      value={bondFeesText}
+                      onChange={(e) => setBondFeesText(e.target.value)}
+                      className="min-h-[46px] w-full px-3 py-2 text-[16px] tabular-nums"
+                      style={fieldStyle}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[13px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                      Imposte (€)
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      aria-label="Imposte"
+                      placeholder="0,00"
+                      value={bondTaxesText}
+                      onChange={(e) => setBondTaxesText(e.target.value)}
+                      className="min-h-[46px] w-full px-3 py-2 text-[16px] tabular-nums"
+                      style={fieldStyle}
+                    />
+                  </div>
+                </div>
+
                 <div>
                   <label className="mb-1 block text-[13px] font-medium" style={{ color: 'var(--text-secondary)' }}>
                     Scadenza
@@ -920,10 +1008,57 @@ export const AssetModal: React.FC<AssetModalProps> = ({
                     onOpenChange={setMaturityPickerOpen}
                   />
                 </div>
+
+                {/* Riepilogo live automatico */}
+                {bondCalc && (
+                  <div
+                    className="space-y-1.5 rounded-xl px-3.5 py-3 text-[13px] tabular-nums"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      border: '1px solid var(--border-hairline)',
+                    }}
+                  >
+                    <div className="flex justify-between" style={{ color: 'var(--text-muted)' }}>
+                      <span>Controvalore</span>
+                      <span>{formatEur(bondCalc.principalCostCents)}</span>
+                    </div>
+                    <div className="flex justify-between font-medium" style={{ color: 'var(--text-secondary)' }}>
+                      <span>Totale speso</span>
+                      <span>{formatEur(bondCalc.totalPaidCents)}</span>
+                    </div>
+                    <div className="hairline-t my-1" />
+                    <div className="flex items-baseline justify-between text-[14px] font-semibold">
+                      <span style={{ color: 'var(--text-primary)' }}>Guadagno a scadenza</span>
+                      <span
+                        style={{
+                          color:
+                            bondCalc.netGainCents >= 0
+                              ? 'var(--semantic-positive)'
+                              : 'var(--semantic-negative)',
+                        }}
+                      >
+                        {bondCalc.netGainCents >= 0 ? '+' : ''}
+                        {formatEur(bondCalc.netGainCents)} (
+                        {bondCalc.netYieldPct >= 0 ? '+' : ''}
+                        {bondCalc.netYieldPct.toFixed(2).replace('.', ',')}%)
+                      </span>
+                    </div>
+                    {bondCalc.annualizedPct !== null && (
+                      <div className="flex justify-between text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                        <span>Rendimento annuo netto</span>
+                        <span>
+                          {bondCalc.annualizedPct >= 0 ? '+' : ''}
+                          {bondCalc.annualizedPct.toFixed(2).replace('.', ',')}%
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
               </section>
             )}
 
-            {/* SEZIONE 3 — Valore attuale (override manuale) */}
+            {/* SEZIONE 3 — Valore attuale manuale (solo per ETF) */}
+            {assetClass === 'etf' && (
             <section
               className="rounded-2xl px-4 py-3.5"
               style={{
@@ -958,11 +1093,7 @@ export const AssetModal: React.FC<AssetModalProps> = ({
                 type="text"
                 inputMode="decimal"
                 aria-label="Valore attuale manuale"
-                placeholder={
-                  assetClass === 'etf'
-                    ? 'Opzionale (aggiornato da API o manuale)'
-                    : 'Es. 985,00'
-                }
+                placeholder="Opzionale (aggiornato da API o manuale)"
                 value={currentValueText}
                 onChange={(e) => {
                   setCurrentValueText(e.target.value);
@@ -972,6 +1103,7 @@ export const AssetModal: React.FC<AssetModalProps> = ({
                 style={fieldStyle}
               />
             </section>
+            )}
 
             {error && (
               <div
