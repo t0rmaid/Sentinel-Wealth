@@ -220,33 +220,51 @@ export const CategorySelect: React.FC<CategorySelectProps> = ({
         </div>
       ) : (
         filteredParents.map(({ parent: p, subs }) => {
-          const pActive = value === p.id;
+          const hasChildren = subs.length > 0;
+          const pActive = !hasChildren && value === p.id;
           return (
             <div key={p.id} className="mb-1.5 last:mb-0 sm:mb-1">
-              <button
-                type="button"
-                onClick={() => {
-                  onChange(p.id);
-                  setOpen(false);
-                }}
-                className={`flex w-full cursor-pointer items-center justify-between gap-2 text-left font-semibold hover:bg-[var(--bg-surface)] ${
-                  isSheet
-                    ? 'min-h-[48px] rounded-xl px-3 py-2.5 text-sm'
-                    : 'min-h-[44px] rounded-lg px-3 py-2.5 text-sm sm:min-h-0 sm:rounded-md sm:px-2.5 sm:py-1.5 sm:text-xs'
-                }`}
-                style={{
-                  backgroundColor: pActive ? 'var(--accent-soft)' : 'transparent',
-                  color: pActive ? 'var(--accent-primary)' : 'var(--text-primary)',
-                }}
-              >
-                <span className="flex min-w-0 items-center gap-3 sm:gap-2.5">
-                  <span style={{ color: pActive ? 'var(--accent-primary)' : 'var(--text-secondary)' }}>
-                    <CategoryIcon name={p.icon} size={isSheet ? 18 : 16} />
+              {hasChildren ? (
+                <div
+                  role="presentation"
+                  className={`flex w-full items-center gap-3 font-semibold select-none sm:gap-2.5 ${
+                    isSheet
+                      ? 'min-h-[40px] px-3 pt-2.5 pb-1 text-[13px] uppercase tracking-wide'
+                      : 'px-3 pt-2 pb-1 text-[11px] uppercase tracking-wide sm:px-2.5'
+                  }`}
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  <span style={{ color: 'var(--text-muted)' }}>
+                    <CategoryIcon name={p.icon} size={isSheet ? 16 : 14} />
                   </span>
                   <span className="truncate">{p.name}</span>
-                </span>
-                {pActive && <Check size={16} strokeWidth={2} className="shrink-0" />}
-              </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onChange(p.id);
+                    setOpen(false);
+                  }}
+                  className={`flex w-full cursor-pointer items-center justify-between gap-2 text-left font-semibold hover:bg-[var(--bg-surface)] ${
+                    isSheet
+                      ? 'min-h-[48px] rounded-xl px-3 py-2.5 text-sm'
+                      : 'min-h-[44px] rounded-lg px-3 py-2.5 text-sm sm:min-h-0 sm:rounded-md sm:px-2.5 sm:py-1.5 sm:text-xs'
+                  }`}
+                  style={{
+                    backgroundColor: pActive ? 'var(--accent-soft)' : 'transparent',
+                    color: pActive ? 'var(--accent-primary)' : 'var(--text-primary)',
+                  }}
+                >
+                  <span className="flex min-w-0 items-center gap-3 sm:gap-2.5">
+                    <span style={{ color: pActive ? 'var(--accent-primary)' : 'var(--text-secondary)' }}>
+                      <CategoryIcon name={p.icon} size={isSheet ? 18 : 16} />
+                    </span>
+                    <span className="truncate">{p.name}</span>
+                  </span>
+                  {pActive && <Check size={16} strokeWidth={2} className="shrink-0" />}
+                </button>
+              )}
 
               {subs.length > 0 && (
                 <div className="mt-0.5 space-y-0.5 pl-4">

@@ -83,6 +83,8 @@ export interface Transaction {
   isReimbursement?: boolean; // Se entrata: compensa la categoria di spesa selezionata
   note: string;
   recurringRuleId?: string;
+  /** Timestamp di creazione in ms epoch (usato per ordinare le spese dello stesso giorno). */
+  createdAt?: number;
 }
 
 export type DebtCreditDirection = 'credit' | 'debit';
@@ -216,6 +218,9 @@ export type AssetClass = 'etf' | 'bond_bot';
 /** ADR-039: provenienza del valore corrente (prezzo automatico o fallback manuale). */
 export type AssetPriceSource = 'auto' | 'manual';
 
+/** Valuta di quotazione restituita dall'API prezzi (default EUR). */
+export type QuoteCurrency = 'EUR' | 'GBP' | 'USD' | 'CHF';
+
 export interface InvestmentAsset {
   id: string;
   brokerId: string;
@@ -224,6 +229,8 @@ export interface InvestmentAsset {
   name: string;
   /** ADR-037: obbligatorio per tutti gli strumenti (ETF e BOT), chiave di lookup prezzi. */
   isin: string;
+  /** Valuta in cui l'API restituisce il prezzo unitario (se != EUR viene convertita via BCE/Frankfurter). */
+  quoteCurrency?: QuoteCurrency;
   quantity?: number;
   avgUnitPriceCents?: number;
   lots?: EtfLot[];

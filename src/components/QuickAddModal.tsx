@@ -8,6 +8,7 @@ import {
   Check,
   FileText,
   Landmark,
+  Percent,
   RotateCcw,
   Sparkles,
   Trash2,
@@ -39,6 +40,8 @@ import {
   resolveCategoryIcon,
 } from './CustomPickers';
 import { TransferAccountCards } from './AccountBalanceUI';
+import { CalculatorModal } from './CalculatorModal';
+import { PercentModal } from './PercentModal';
 
 export type EntryTab = TransactionKind | 'debt_credit';
 
@@ -177,25 +180,6 @@ const SUGGESTION_TIER_LABEL: Record<SuggestionConfidenceTier, string> = {
   low: 'bassa',
 };
 
-/** Safe lightweight arithmetic evaluator for quick amount calculations (+ - * / %) */
-function evaluateSimpleExpr(expr: string): number | null {
-  const normalized = expr
-    .trim()
-    .replace(/,/g, '.')
-    .replace(/×/g, '*')
-    .replace(/÷/g, '/')
-    .replace(/(\d+(?:\.\d+)?)%/g, '($1/100)');
-  if (!normalized || !/^[0-9+\-*/().\s]+$/.test(normalized)) return null;
-  try {
-    // eslint-disable-next-line no-new-func
-    const val = Function(`"use strict"; return (${normalized});`)();
-    if (typeof val !== 'number' || !Number.isFinite(val) || val <= 0) return null;
-    return val;
-  } catch {
-    return null;
-  }
-}
-
 export const QuickAddModal: React.FC<QuickAddModalProps> = ({
   open,
   initialTab = 'expense',
@@ -222,7 +206,7 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
   const [amountText, setAmountText] = useState('');
   const [amountFocused, setAmountFocused] = useState(false);
   const [calcOpen, setCalcOpen] = useState(false);
-  const [calcExpr, setCalcExpr] = useState('');
+  const [percentOpen, setPercentOpen] = useState(false);
   const [date, setDate] = useState(todayIso);
   const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [accountId, setAccountId] = useState('');
@@ -265,7 +249,7 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
     setError(null);
     setConfirmDeleteOpen(false);
     setCalcOpen(false);
-    setCalcExpr('');
+    setPercentOpen(false);
     setDatePickerOpen(false);
     setShowPayeeMenu(false);
     setAutoCategoryId(null);
@@ -485,12 +469,9 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
     setShowPayeeMenu(true);
   };
 
-  const applyCalcResult = () => {
-    const result = evaluateSimpleExpr(calcExpr);
-    if (result !== null) {
-      setAmountText(result.toFixed(2).replace('.', ','));
-      setCalcOpen(false);
-      setCalcExpr('');
+  const applyNumericResult = (val: number) => {
+    if (Number.isFinite(val) && val > 0) {
+      setAmountText(val.toFixed(2).replace('.', ','));
     }
   };
 
@@ -565,7 +546,10 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
     color: 'var(--text-primary)',
   };
 
-  const calcPreview = calcExpr.trim() ? evaluateSimpleExpr(calcExpr) : null;
+  const currentAmountNumber = (() => {
+    const cents = parseItalianAmountToCents(amountText);
+    return cents !== null && cents > 0 ? cents / 100 : undefined;
+  })();
 
   return (
     <>
@@ -700,71 +684,39 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
                   className="min-w-0 flex-1 bg-transparent px-1 py-0.5 text-left text-[25px] leading-tight font-semibold tracking-tight tabular-nums placeholder:text-[var(--text-muted)] focus:outline-none"
                   style={{ color: 'var(--text-primary)' }}
                 />
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCalcOpen((o) => {
-                      const next = !o;
-                      if (next && amountText.trim()) setCalcExpr(amountText.trim());
-                      return next;
-                    });
-                  }}
-                  title="Calcolatrice rapida (+ - × ÷ %)"
-                  aria-label="Apri calcolatrice rapida"
-                  aria-expanded={calcOpen}
-                  className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-lg hover:bg-[var(--bg-elevated)] sm:h-9 sm:w-9"
-                  style={{
-                    backgroundColor: calcOpen ? 'var(--accent-soft)' : 'transparent',
-                    border: `1px solid ${calcOpen ? 'var(--accent-primary)' : 'var(--border-hairline)'}`,
-                    color: calcOpen ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                  }}
-                >
-                  <Calculator size={17} strokeWidth={1.6} />
-                </button>
-              </div>
-
-              {/* Inline Quick Calculator strip */}
-              {calcOpen && (
-                <div
-                  className="fade-in mt-2 flex items-center gap-2 p-1.5"
-                  style={{
-                    backgroundColor: 'var(--bg-surface)',
-                    border: '1px solid var(--border-hairline)',
-                    borderRadius: 'var(--radius-sm)',
-                  }}
-                >
-                  <input
-                    type="text"
-                    autoFocus
-                    placeholder="es. 45,50/2  o  120-20%"
-                    value={calcExpr}
-                    onChange={(e) => setCalcExpr(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        applyCalcResult();
-                      }
-                    }}
-                    className="min-w-0 flex-1 bg-transparent px-2 py-1 text-xs tabular-nums focus:outline-none"
-                    style={{ color: 'var(--text-primary)' }}
-                  />
-                  {calcPreview !== null && (
-                    <span className="shrink-0 text-xs font-medium tabular-nums" style={{ color: 'var(--semantic-positive)' }}>
-                      = € {calcPreview.toFixed(2).replace('.', ',')}
-                    </span>
-                  )}
+                <div className="flex shrink-0 items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={applyCalcResult}
-                    disabled={calcPreview === null}
-                    className="inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center rounded px-3 py-2 text-[11px] font-medium disabled:opacity-35 sm:min-h-8 sm:px-2.5 sm:py-1"
-                    style={{ backgroundColor: 'var(--accent-fill)',
-              color: 'var(--on-accent)' }}
+                    data-open-calculator
+                    onClick={() => setCalcOpen(true)}
+                    title="Calcolatrice"
+                    aria-label="Apri calcolatrice"
+                    className="m3-pressable flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl hover:bg-[var(--bg-elevated)]"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      border: '1px solid var(--border-strong)',
+                      color: 'var(--text-secondary)',
+                    }}
                   >
-                    Applica
+                    <Calculator size={17} strokeWidth={1.7} />
+                  </button>
+                  <button
+                    type="button"
+                    data-open-percent
+                    onClick={() => setPercentOpen(true)}
+                    title="Calcolo percentuale"
+                    aria-label="Apri calcolo percentuale"
+                    className="m3-pressable flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl hover:bg-[var(--bg-elevated)]"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      border: '1px solid var(--border-strong)',
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
+                    <Percent size={17} strokeWidth={1.7} />
                   </button>
                 </div>
-              )}
+              </div>
             </div>
 
             {/* ADR-042: Rimborso come riga dedicata (non ruba spazio all'importo) */}
@@ -1120,31 +1072,34 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
               <button
                 type="button"
                 onClick={() => setConfirmDeleteOpen(true)}
-                className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium hover:bg-[var(--bg-elevated)] sm:min-h-9 sm:px-2.5"
+                className="m3-pressable inline-flex min-h-[46px] cursor-pointer items-center gap-1.5 rounded-xl px-4 py-2 text-[15px] font-semibold hover:bg-[var(--semantic-negative-soft)]"
                 style={{ color: 'var(--semantic-negative)' }}
               >
-                <Trash2 size={13} strokeWidth={1.5} />
+                <Trash2 size={16} strokeWidth={1.7} />
                 Elimina
               </button>
             ) : (
               <span />
             )}
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5">
               <button
                 type="button"
                 onClick={onClose}
-                className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg px-3.5 py-2 text-xs font-medium hover:bg-[var(--bg-elevated)] sm:min-h-9"
-                style={{ color: 'var(--text-secondary)' }}
+                className="m3-pressable inline-flex min-h-[46px] cursor-pointer items-center justify-center rounded-xl px-5 py-2 text-[15px] font-semibold hover:bg-[var(--bg-elevated)]"
+                style={{
+                  color: 'var(--text-secondary)',
+                  border: '1px solid var(--border-hairline)',
+                }}
               >
                 Annulla
               </button>
               <button
                 type="submit"
-                className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg px-4 py-2 text-xs font-medium sm:min-h-9"
+                className="m3-pressable inline-flex min-h-[46px] cursor-pointer items-center justify-center rounded-xl px-5 py-2 text-[15px] font-semibold"
                 style={{
                   backgroundColor: 'var(--accent-fill)',
-              color: 'var(--on-accent)',
+                  color: 'var(--on-accent)',
                 }}
               >
                 Salva
@@ -1155,6 +1110,20 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
         </form>
       </div>
     </div>
+
+    <CalculatorModal
+      open={calcOpen}
+      initialValue={currentAmountNumber}
+      onClose={() => setCalcOpen(false)}
+      onApply={applyNumericResult}
+    />
+
+    <PercentModal
+      open={percentOpen}
+      initialAmount={currentAmountNumber}
+      onClose={() => setPercentOpen(false)}
+      onApply={applyNumericResult}
+    />
 
     {isEditing && editingTransaction && onDeleteTransaction && (
       <ConfirmDialog

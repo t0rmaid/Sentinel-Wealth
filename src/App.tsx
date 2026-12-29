@@ -1048,7 +1048,14 @@ export function App() {
   const prevMonthSum = useMemo(() => summarizeMonth(prevMonthPrefix), [visibleTransactions, prevMonthPrefix]);
 
   const sortedTransactions = useMemo(
-    () => [...transactions].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.id.localeCompare(a.id))),
+    () =>
+      [...transactions].sort((a, b) => {
+        if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+        const ca = a.createdAt ?? 0;
+        const cb = b.createdAt ?? 0;
+        if (ca !== cb) return cb - ca;
+        return b.id.localeCompare(a.id);
+      }),
     [transactions]
   );
 
@@ -1201,7 +1208,10 @@ export function App() {
   };
 
   const handleAddTransaction = (payload: Omit<Transaction, 'id'>) => {
-    setTransactions((prev) => [{ id: newId('tx'), ...payload }, ...prev]);
+    setTransactions((prev) => [
+      { id: newId('tx'), ...payload, createdAt: payload.createdAt ?? Date.now() },
+      ...prev,
+    ]);
     syncPayee(payload.payee, payload.categoryId);
     showToast(
       payload.isReimbursement
@@ -2758,6 +2768,7 @@ export function App() {
       const result = await fetchEulerpoolEtfQuote({
         isin: latestAsset.isin,
         apiKey,
+        quoteCurrency: latestAsset.quoteCurrency ?? 'EUR',
       });
       if (result.ok) {
         const quantity = latestAsset.quantity ?? 0;

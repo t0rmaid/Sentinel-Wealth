@@ -329,10 +329,14 @@ export interface AssetPriceBadge {
 /** Etichetta per riga strumento: `Auto · EOD gg-mm` oppure `Manuale`. */
 export function getAssetPriceBadge(asset: InvestmentAsset): AssetPriceBadge {
   if (asset.assetClass === 'etf' && asset.priceSource === 'auto') {
+    const fxSuffix =
+      asset.quoteCurrency && asset.quoteCurrency !== 'EUR'
+        ? ` (${asset.quoteCurrency} → EUR)`
+        : '';
     return {
       kind: 'auto',
-      label: `Auto · EOD ${formatDayMonthIt(asset.lastValuedAt)}`,
-      detail: `Prezzo automatico Eulerpool (EOD ${formatDayIt(asset.lastValuedAt)}). Clicca il valore per correggerlo manualmente.`,
+      label: `Auto · EOD ${formatDayMonthIt(asset.lastValuedAt)}${fxSuffix}`,
+      detail: `Prezzo automatico Eulerpool (EOD ${formatDayIt(asset.lastValuedAt)}${fxSuffix}).`,
     };
   }
   return {

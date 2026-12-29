@@ -291,6 +291,9 @@ function ensureMigrations(db: Database): void {
   addColumnIfMissing(db, 'ALTER TABLE assets ADD COLUMN price_source TEXT;');
   addColumnIfMissing(db, 'ALTER TABLE assets ADD COLUMN last_price_sync_at TEXT;');
   addColumnIfMissing(db, 'ALTER TABLE assets ADD COLUMN last_price_error TEXT;');
+  // ADR-070: timestamp di creazione movimento (ordine intragiornaliero) e valuta quotazione API ETF.
+  addColumnIfMissing(db, 'ALTER TABLE transactions ADD COLUMN created_at INTEGER;');
+  addColumnIfMissing(db, 'ALTER TABLE assets ADD COLUMN quote_currency TEXT;');
 }
 
 interface PersistedSnapshot {
@@ -764,8 +767,8 @@ function writeAllToDb(
       const insTx = db.prepare(`
         INSERT INTO transactions (
           id, date, amount_cents, kind, account_id, to_account_id,
-          category_id, category, payee, is_reimbursement, note, recurring_rule_id
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+          category_id, category, payee, is_reimbursement, note, recurring_rule_id, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
       `);
       state.transactions.forEach((t) => {
         insTx.run([
@@ -781,6 +784,7 @@ function writeAllToDb(
           t.isReimbursement ? 1 : 0,
           t.note ?? '',
           t.recurringRuleId ?? null,
+          t.createdAt ?? null,
         ]);
       });
       insTx.free();
@@ -863,8 +867,8 @@ function writeAllToDb(
           quantity, avg_unit_price_cents, lots_json,
           nominal_value_cents, purchase_cost_cents, maturity_date,
           current_value_cents, last_valued_at,
-          price_source, last_price_sync_at, last_price_error
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+          price_source, last_price_sync_at, last_price_error, quote_currency
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
       `);
       state.assets.forEach((a) => {
         insAs.run([
@@ -885,6 +889,7 @@ function writeAllToDb(
           a.priceSource ?? 'manual',
           a.lastPriceSyncAt ?? null,
           a.lastPriceError ?? null,
+          a.quoteCurrency ?? 'EUR',
         ]);
       });
       insAs.free();
@@ -1001,6 +1006,7 @@ function readAllFromDb(db: Database, fallback: PersistedState): PersistedState {
     isReimbursement: Number(r.is_reimbursement) === 1 ? true : undefined,
     note: String(r.note ?? ''),
     recurringRuleId: r.recurring_rule_id ? String(r.recurring_rule_id) : undefined,
+    createdAt: r.created_at != null ? Number(r.created_at) : undefined,
   }));
 
   const debtsCredits: DebtCredit[] = queryRows(db, 'SELECT * FROM debts_credits ORDER BY date DESC').map((r) => ({
@@ -1064,6 +1070,10 @@ function readAllFromDb(db: Database, fallback: PersistedState): PersistedState {
     priceSource: r.price_source === 'auto' ? 'auto' : 'manual',
     lastPriceSyncAt: r.last_price_sync_at ? String(r.last_price_sync_at) : undefined,
     lastPriceError: r.last_price_error ? String(r.last_price_error) : undefined,
+    quoteCurrency:
+      r.quote_currency === 'GBP' || r.quote_currency === 'USD' || r.quote_currency === 'CHF'
+        ? r.quote_currency
+        : 'EUR',
   }));
 
   const valuations: AssetValuation[] = queryRows(

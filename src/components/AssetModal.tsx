@@ -1,11 +1,19 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, ChevronRight, Plus, Trash2, X } from 'lucide-react';
-import type { AssetClass, AssetPriceSource, Broker, EtfLot, InvestmentAsset } from '../types';
+import type {
+  AssetClass,
+  AssetPriceSource,
+  Broker,
+  EtfLot,
+  InvestmentAsset,
+  QuoteCurrency,
+} from '../types';
 import { formatDateFull, formatEur } from '../utils/format';
 import { newId } from '../utils/ids';
 import { useModalA11y } from '../hooks/useModalA11y';
 import { PickerSelect } from './PickerSelect';
+import { CustomDatePicker } from './CustomPickers';
 import { ConfirmDialog } from './ConfirmDialog';
 import {
   formatEuroInput,
@@ -57,10 +65,13 @@ export const AssetModal: React.FC<AssetModalProps> = ({
   const [ticker, setTicker] = useState('');
   const [name, setName] = useState('');
   const [isin, setIsin] = useState('');
+  const [quoteCurrency, setQuoteCurrency] = useState<QuoteCurrency>('EUR');
 
   // Sezioni collassabili
   const [anagraficaOpen, setAnagraficaOpen] = useState(true);
   const [lotFormOpen, setLotFormOpen] = useState(false);
+  const [lotDatePickerOpen, setLotDatePickerOpen] = useState(false);
+  const [maturityPickerOpen, setMaturityPickerOpen] = useState(false);
 
   // ETF lotti
   const [lots, setLots] = useState<EtfLot[]>([]);
@@ -106,6 +117,7 @@ export const AssetModal: React.FC<AssetModalProps> = ({
       setTicker(editingAsset.ticker);
       setName(editingAsset.name);
       setIsin(editingAsset.isin ?? '');
+      setQuoteCurrency(editingAsset.quoteCurrency ?? 'EUR');
       setLots((editingAsset.lots ?? []).map((l) => ({ ...l })));
       setNominalText(
         editingAsset.nominalValueCents != null ? formatEuroInput(editingAsset.nominalValueCents) : ''
@@ -124,6 +136,7 @@ export const AssetModal: React.FC<AssetModalProps> = ({
       setTicker('');
       setName('');
       setIsin('');
+      setQuoteCurrency('EUR');
       setLots([]);
       setNominalText('');
       setPurchaseCostText('');
@@ -302,6 +315,7 @@ export const AssetModal: React.FC<AssetModalProps> = ({
         ticker: cleanTicker,
         name: cleanName,
         isin: normalizedIsin,
+        quoteCurrency,
         quantity: summary.quantity,
         avgUnitPriceCents: summary.avgUnitPriceCents,
         lots: finalLots,
@@ -599,6 +613,27 @@ export const AssetModal: React.FC<AssetModalProps> = ({
                       triggerClassName="min-h-[46px] text-[15px]"
                     />
                   </div>
+
+                  {/* Valuta quotazione API (solo ETF) */}
+                  {assetClass === 'etf' && (
+                    <div>
+                      <label className="mb-1 block text-[13px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                        Valuta quotazione API
+                      </label>
+                      <PickerSelect
+                        value={quoteCurrency}
+                        onChange={(v) => setQuoteCurrency(v as QuoteCurrency)}
+                        title="Valuta quotazione API"
+                        options={[
+                          { value: 'EUR', label: 'EUR (€)' },
+                          { value: 'GBP', label: 'GBP (£ → convertito BCE)' },
+                          { value: 'USD', label: 'USD ($ → convertito BCE)' },
+                          { value: 'CHF', label: 'CHF (Fr → convertito BCE)' },
+                        ]}
+                        triggerClassName="min-h-[46px] text-[15px]"
+                      />
+                    </div>
+                  )}
                 </div>
               )}
             </section>
@@ -680,13 +715,11 @@ export const AssetModal: React.FC<AssetModalProps> = ({
                         <label className="mb-1 block text-[13px] font-medium" style={{ color: 'var(--text-secondary)' }}>
                           Data
                         </label>
-                        <input
-                          type="date"
-                          aria-label="Data acquisto"
-                          value={lotDate}
-                          onChange={(e) => setLotDate(e.target.value)}
-                          className="min-h-[46px] w-full px-3 py-2 text-[15px] tabular-nums"
-                          style={fieldStyle}
+                        <CustomDatePicker
+                          value={lotDate || todayIso}
+                          onChange={setLotDate}
+                          open={lotDatePickerOpen}
+                          onOpenChange={setLotDatePickerOpen}
                         />
                       </div>
                       <div>
@@ -880,13 +913,11 @@ export const AssetModal: React.FC<AssetModalProps> = ({
                   <label className="mb-1 block text-[13px] font-medium" style={{ color: 'var(--text-secondary)' }}>
                     Scadenza
                   </label>
-                  <input
-                    type="date"
-                    aria-label="Data di scadenza"
-                    value={maturityDate}
-                    onChange={(e) => setMaturityDate(e.target.value)}
-                    className="min-h-[46px] w-full px-3 py-2 text-[15px] tabular-nums"
-                    style={fieldStyle}
+                  <CustomDatePicker
+                    value={maturityDate || todayIso}
+                    onChange={setMaturityDate}
+                    open={maturityPickerOpen}
+                    onOpenChange={setMaturityPickerOpen}
                   />
                 </div>
               </section>

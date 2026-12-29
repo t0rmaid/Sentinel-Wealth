@@ -4,6 +4,39 @@ import { getLocalIsoDate } from './format.ts';
 /** ADR-039: endpoint documentati Eulerpool per quotazioni ETF e multi-borsa. */
 export const EULERPOOL_QUOTES_BASE = 'https://api.eulerpool.com/api/1/etf/quotes';
 export const EULERPOOL_EXCHANGES_BASE = 'https://api.eulerpool.com/api/1/market/quotes/exchanges';
+export const FRANKFURTER_FX_BASE = 'https://api.frankfurter.app/latest';
+
+export type FxCurrency = 'EUR' | 'GBP' | 'USD' | 'CHF';
+
+const fxCache = new Map<string, { day: string; rate: number }>();
+
+/**
+ * ADR-070: converte una valuta estera (GBP/USD/CHF) in EUR usando i tassi ufficiali BCE
+ * tramite Frankfurter (gratuita, senza chiave API, CORS aperto), con cache giornaliera.
+ */
+export async function fetchFxRateToEur(
+  currency: FxCurrency,
+  fetchImpl: typeof fetch = fetch,
+  todayIso: string = getLocalIsoDate()
+): Promise<number | null> {
+  if (currency === 'EUR') return 1;
+  const cached = fxCache.get(currency);
+  if (cached && cached.day === todayIso && cached.rate > 0) return cached.rate;
+  try {
+    const resp = await fetchImpl(`${FRANKFURTER_FX_BASE}?from=${encodeURIComponent(currency)}&to=EUR`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+    });
+    if (!resp.ok) return null;
+    const data = (await resp.json()) as { rates?: Record<string, unknown> };
+    const rate = Number(data?.rates?.EUR);
+    if (!Number.isFinite(rate) || rate <= 0) return null;
+    fxCache.set(currency, { day: todayIso, rate });
+    return rate;
+  } catch {
+    return null;
+  }
+}
 
 export type EulerpoolErrorCode =
   | 'missing_key'
@@ -227,6 +260,8 @@ export function classifyEulerpoolHttpError(status: number): { error: EulerpoolEr
 export interface FetchEulerpoolQuoteOptions {
   isin: string;
   apiKey: string;
+  /** Valuta attesa dal fallback storico /api/1/etf/quotes (se != EUR converte via BCE/Frankfurter). */
+  quoteCurrency?: FxCurrency;
   nowMs?: number;
   fetchImpl?: typeof fetch;
 }
@@ -259,49 +294,53 @@ export async function fetchEulerpoolEtfQuote(
   }
   const nowMs = options.nowMs ?? Date.now();
   const doFetch = options.fetchImpl ?? fetch;
+  const targetCurrency: FxCurrency = options.quoteCurrency ?? 'EUR';
 
-  // Passo 1: endpoint multi-borsa con valuta esplicita (evita prezzi USD/GBP mostrati come €)
-  try {
-    const exUrl = buildEulerpoolExchangesUrl(isin, apiKey);
-    const exResp = await doFetch(exUrl, {
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-    });
-    if (exResp.ok) {
-      const exText = await exResp.text().catch(() => '');
-      if (exText) {
-        try {
-          const exPayload = JSON.parse(exText);
-          const outcome = parseEulerpoolExchangePayload(exPayload, nowMs);
-          if (outcome.kind === 'ok') {
-            return {
-              ok: true,
-              isin,
-              price: outcome.quote.price,
-              priceCents: Math.round(outcome.quote.price * 100),
-              timestampMs: outcome.quote.timestampMs,
-              quoteDate: outcome.quote.quoteDate,
-              currency: outcome.quote.currency,
-              exchange: outcome.quote.exchange,
-            };
+  // Passo 1: se l'utente ha scelto esplicitamente una valuta estera (es. GBP per LSE),
+  // salta direttamente alla quotazione storica e converte via BCE/Frankfurter.
+  if (targetCurrency === 'EUR') {
+    try {
+      const exUrl = buildEulerpoolExchangesUrl(isin, apiKey);
+      const exResp = await doFetch(exUrl, {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+      });
+      if (exResp.ok) {
+        const exText = await exResp.text().catch(() => '');
+        if (exText) {
+          try {
+            const exPayload = JSON.parse(exText);
+            const outcome = parseEulerpoolExchangePayload(exPayload, nowMs);
+            if (outcome.kind === 'ok') {
+              return {
+                ok: true,
+                isin,
+                price: outcome.quote.price,
+                priceCents: Math.round(outcome.quote.price * 100),
+                timestampMs: outcome.quote.timestampMs,
+                quoteDate: outcome.quote.quoteDate,
+                currency: outcome.quote.currency,
+                exchange: outcome.quote.exchange,
+              };
+            }
+            if (outcome.kind === 'wrong_currency') {
+              return {
+                ok: false,
+                error: 'wrong_currency',
+                message: `Quotazione trovata solo in ${outcome.currencies.join('/')}, non in EUR. Imposta la valuta in Anagrafica o usa il valore manuale.`,
+              };
+            }
+          } catch {
+            // Risposta non JSON: prova il fallback storico
           }
-          if (outcome.kind === 'wrong_currency') {
-            return {
-              ok: false,
-              error: 'wrong_currency',
-              message: `Quotazione trovata solo in ${outcome.currencies.join('/')}, non in EUR. Inserisci il valore manuale in €.`,
-            };
-          }
-        } catch {
-          // Risposta non JSON: prova il fallback storico
         }
+      } else if (exResp.status === 401 || exResp.status === 403 || exResp.status === 429) {
+        const info = classifyEulerpoolHttpError(exResp.status);
+        return { ok: false, error: info.error, message: info.message };
       }
-    } else if (exResp.status === 401 || exResp.status === 403 || exResp.status === 429) {
-      const info = classifyEulerpoolHttpError(exResp.status);
-      return { ok: false, error: info.error, message: info.message };
+    } catch {
+      // Rete non disponibile o endpoint bloccato: lascia gestire il fallback/errore sotto
     }
-  } catch {
-    // Rete non disponibile o endpoint bloccato: lascia gestire il fallback/errore sotto
   }
 
   // Passo 2: fallback storico ETF
@@ -348,12 +387,26 @@ export async function fetchEulerpoolEtfQuote(
     };
   }
 
+  let finalPrice = parsed.price;
+  if (targetCurrency !== 'EUR') {
+    const fxRate = await fetchFxRateToEur(targetCurrency, doFetch);
+    if (!fxRate) {
+      return {
+        ok: false,
+        error: 'network',
+        message: `Impossibile scaricare il cambio ${targetCurrency} → EUR dalla BCE.`,
+      };
+    }
+    finalPrice = parsed.price * fxRate;
+  }
+
   return {
     ok: true,
     isin,
-    price: parsed.price,
-    priceCents: Math.round(parsed.price * 100),
+    price: finalPrice,
+    priceCents: Math.round(finalPrice * 100),
     timestampMs: parsed.timestampMs,
     quoteDate: parsed.quoteDate,
+    currency: 'EUR',
   };
 }
