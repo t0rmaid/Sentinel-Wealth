@@ -13,8 +13,6 @@ interface PercentModalProps {
   onApply: (value: number) => void;
 }
 
-const QUICK_PCTS = ['5', '10', '20', '22', '50'];
-
 const fieldStyle: React.CSSProperties = {
   backgroundColor: 'var(--bg-input)',
   border: '1px solid var(--border-hairline)',
@@ -22,7 +20,7 @@ const fieldStyle: React.CSSProperties = {
   color: 'var(--text-primary)',
 };
 
-/** ADR-070: modale dedicata ai calcoli percentuali (sconto, IVA/aumento, quota). */
+/** ADR-071: modale percentuali compatta senza chip preset (Importo e % affiancati). */
 export const PercentModal: React.FC<PercentModalProps> = ({
   open,
   initialAmount,
@@ -31,7 +29,7 @@ export const PercentModal: React.FC<PercentModalProps> = ({
 }) => {
   const [mode, setMode] = useState<PercentMode>('discount');
   const [baseText, setBaseText] = useState('');
-  const [pctText, setPctText] = useState('20');
+  const [pctText, setPctText] = useState('');
 
   useEffect(() => {
     if (!open) return;
@@ -40,8 +38,7 @@ export const PercentModal: React.FC<PercentModalProps> = ({
     } else {
       setBaseText('');
     }
-    setPctText(mode === 'markup' ? '22' : '20');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    setPctText('');
   }, [open, initialAmount]);
 
   const dialogRef = useModalA11y<HTMLDivElement>(open, onClose);
@@ -49,7 +46,12 @@ export const PercentModal: React.FC<PercentModalProps> = ({
 
   const baseCents = parseItalianAmountToCents(baseText);
   const pctNum = Number(pctText.replace(',', '.'));
-  const valid = baseCents !== null && baseCents > 0 && Number.isFinite(pctNum) && pctNum >= 0;
+  const valid =
+    baseCents !== null &&
+    baseCents > 0 &&
+    pctText.trim() !== '' &&
+    Number.isFinite(pctNum) &&
+    pctNum >= 0;
 
   let deltaCents = 0;
   let resultCents = 0;
@@ -126,11 +128,7 @@ export const PercentModal: React.FC<PercentModalProps> = ({
               <button
                 key={opt.id}
                 type="button"
-                onClick={() => {
-                  setMode(opt.id);
-                  if (opt.id === 'markup' && pctText === '20') setPctText('22');
-                  if (opt.id === 'discount' && pctText === '22') setPctText('20');
-                }}
+                onClick={() => setMode(opt.id)}
                 className="min-h-[40px] cursor-pointer rounded-lg px-2 text-[13px] font-semibold transition-colors"
                 style={{
                   backgroundColor: active ? 'var(--bg-elevated)' : 'transparent',
@@ -143,20 +141,20 @@ export const PercentModal: React.FC<PercentModalProps> = ({
           })}
         </div>
 
-        {/* Campi */}
-        <div className="space-y-3.5">
-          <div>
+        {/* Campi affiancati 2/3 + 1/3 (senza chip preset) */}
+        <div className="grid grid-cols-3 gap-2.5">
+          <div className="col-span-2">
             <label
               className="mb-1.5 block text-[13px] font-medium"
               style={{ color: 'var(--text-secondary)' }}
             >
-              {mode === 'markup' ? 'Importo base / imponibile (€)' : 'Importo di partenza (€)'}
+              {mode === 'markup' ? 'Imponibile (€)' : 'Importo (€)'}
             </label>
             <input
               type="text"
               inputMode="decimal"
               aria-label="Importo di partenza"
-              placeholder="Es. 120,00"
+              placeholder="120,00"
               value={baseText}
               onChange={(e) => setBaseText(e.target.value)}
               className="min-h-[48px] w-full px-3.5 py-2 text-[18px] font-semibold tabular-nums"
@@ -169,66 +167,44 @@ export const PercentModal: React.FC<PercentModalProps> = ({
               className="mb-1.5 block text-[13px] font-medium"
               style={{ color: 'var(--text-secondary)' }}
             >
-              Percentuale (%)
+              Percent. %
             </label>
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                inputMode="decimal"
-                aria-label="Percentuale"
-                placeholder="20"
-                value={pctText}
-                onChange={(e) => setPctText(e.target.value)}
-                className="min-h-[48px] w-28 shrink-0 px-3.5 py-2 text-[18px] font-semibold tabular-nums"
-                style={fieldStyle}
-              />
-              <div className="flex flex-1 flex-wrap gap-1.5">
-                {QUICK_PCTS.map((p) => {
-                  const active = pctText.trim() === p;
-                  return (
-                    <button
-                      key={p}
-                      type="button"
-                      onClick={() => setPctText(p)}
-                      className="min-h-[38px] cursor-pointer rounded-lg px-2.5 text-[13px] font-semibold tabular-nums"
-                      style={{
-                        backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-canvas)',
-                        border: `1px solid ${active ? 'var(--accent-primary)' : 'var(--border-hairline)'}`,
-                        color: active ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                      }}
-                    >
-                      {p}%
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+            <input
+              type="text"
+              inputMode="decimal"
+              aria-label="Percentuale"
+              placeholder="20"
+              value={pctText}
+              onChange={(e) => setPctText(e.target.value)}
+              className="min-h-[48px] w-full px-3 py-2 text-[18px] font-semibold tabular-nums"
+              style={fieldStyle}
+            />
           </div>
+        </div>
 
-          {/* Risultato live */}
-          <div
-            className="space-y-1.5 rounded-2xl px-4 py-3 text-[14px] tabular-nums"
-            style={{
-              backgroundColor: 'var(--bg-canvas)',
-              border: '1px solid var(--border-hairline)',
-            }}
-          >
-            {mode !== 'part' && (
-              <div className="flex items-center justify-between" style={{ color: 'var(--text-muted)' }}>
-                <span>{mode === 'discount' ? `Sconto (${pctText || '0'}%)` : `Quota (${pctText || '0'}%)`}</span>
-                <span>
-                  {valid ? `${mode === 'discount' ? '−' : '+'}${formatEur(deltaCents)}` : '—'}
-                </span>
-              </div>
-            )}
-            <div className="flex items-center justify-between text-[16px] font-semibold">
-              <span style={{ color: 'var(--text-secondary)' }}>
-                {mode === 'part' ? 'Risultato' : 'Totale finale'}
-              </span>
-              <span style={{ color: 'var(--text-primary)' }}>
-                {valid ? formatEur(resultCents) : '—'}
+        {/* Risultato live */}
+        <div
+          className="mt-4 space-y-1.5 rounded-2xl px-4 py-3 text-[14px] tabular-nums"
+          style={{
+            backgroundColor: 'var(--bg-canvas)',
+            border: '1px solid var(--border-hairline)',
+          }}
+        >
+          {mode !== 'part' && (
+            <div className="flex items-center justify-between" style={{ color: 'var(--text-muted)' }}>
+              <span>{mode === 'discount' ? `Sconto (${pctText || '0'}%)` : `Quota (${pctText || '0'}%)`}</span>
+              <span>
+                {valid ? `${mode === 'discount' ? '−' : '+'}${formatEur(deltaCents)}` : '—'}
               </span>
             </div>
+          )}
+          <div className="flex items-center justify-between text-[16px] font-semibold">
+            <span style={{ color: 'var(--text-secondary)' }}>
+              {mode === 'part' ? 'Risultato' : 'Totale finale'}
+            </span>
+            <span style={{ color: 'var(--text-primary)' }}>
+              {valid ? formatEur(resultCents) : '—'}
+            </span>
           </div>
         </div>
 

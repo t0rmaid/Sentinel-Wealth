@@ -9,6 +9,7 @@ import {
 import type { Broker, InvestmentAsset, TableDensity } from '../types';
 import { resolveBankLogoId } from '../utils/bankLogos';
 import { BankLogo } from './BankLogo';
+import { AssetIssuerLogo } from './AssetIssuerLogo';
 import { ConfirmDialog } from './ConfirmDialog';
 import { InvestmentsFreshnessBadge } from './InvestmentsFreshnessBadge';
 import { formatEur, formatPct, getCostBasisCents } from '../utils/format';
@@ -289,7 +290,9 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
                           onClick={() => onEditAsset(asset)}
                           className="m3-pressable flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3.5 text-left hover:bg-[var(--bg-elevated)]"
                         >
-                          {/* Sinistra: 3 righe pulite (Ticker+badge, Nome truncate, Quote·PMC) */}
+                          {/* Sinistra: icona emittente + 3 righe pulite */}
+                          <div className="flex min-w-0 flex-1 items-center gap-3">
+                          <AssetIssuerLogo asset={asset} size={34} />
                           <div className="min-w-0 flex-1 space-y-0.5">
                             <div className="flex items-center gap-2">
                               <span
@@ -344,6 +347,7 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
                                 ? `${formatQuantity(asset.quantity ?? 0)} quote · PMC ${formatEur(asset.avgUnitPriceCents ?? 0)}`
                                 : `Costo ${formatEur(cost)}${asset.maturityDate ? ` · Scad. ${asset.maturityDate.split('-').reverse().join('/')}` : ''}`}
                             </div>
+                          </div>
                           </div>
 
                           {/* Destra: Valore attuale + delta */}

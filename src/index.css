@@ -434,6 +434,15 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   animation: pw-sheet-up 240ms var(--ease-expressive);
 }
 
+/* ADR-071: nasconde la barra di scroll visibile mantenendo lo scorrimento fluido col dito. */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 @keyframes pw-sheet-up {
   from {
     opacity: 0.7;

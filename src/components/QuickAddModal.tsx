@@ -1,11 +1,10 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDownLeft,
   ArrowLeftRight,
   ArrowUpRight,
   Calculator,
   Calendar,
-  Check,
   FileText,
   Landmark,
   Percent,
@@ -223,10 +222,6 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
   // Categoria applicata automaticamente dal beneficiario (per poter tornare vuota).
   const [autoCategoryId, setAutoCategoryId] = useState<string | null>(null);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
-  // ADR-052: con la tastiera aperta la sheet si compatta (footer nascosto, Salva nell'header)
-  // così non viene spinta fino in cima e resta spazio utile per i campi.
-  const [keyboardOpen, setKeyboardOpen] = useState(false);
-  const viewportBaselineRef = useRef(0);
 
   const pickDefaultAccountId = (targetTab: EntryTab) => {
     // ADR-042: i nuovi movimenti non propongono conti archiviati.
@@ -297,40 +292,6 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
 
   // ADR-052: rileva la tastiera dal restringimento della viewport (adjustResize) solo su mobile.
   // Il baseline viene aggiornato al rialzo (chiusura tastiera / rotazione) e non scende con l'IME.
-  useEffect(() => {
-    if (!open) {
-      setKeyboardOpen(false);
-      viewportBaselineRef.current = 0;
-      return;
-    }
-    const mobileQuery = window.matchMedia('(max-width: 639px)');
-    if (!mobileQuery.matches) {
-      setKeyboardOpen(false);
-      return;
-    }
-    viewportBaselineRef.current = window.innerHeight;
-    const evaluate = () => {
-      const height = window.innerHeight;
-      if (height > viewportBaselineRef.current) viewportBaselineRef.current = height;
-      setKeyboardOpen(viewportBaselineRef.current - height > 120);
-    };
-    evaluate();
-    window.addEventListener('resize', evaluate);
-    window.visualViewport?.addEventListener('resize', evaluate);
-    const onChange = () => {
-      if (!mobileQuery.matches) {
-        viewportBaselineRef.current = window.innerHeight;
-        setKeyboardOpen(false);
-      }
-    };
-    mobileQuery.addEventListener('change', onChange);
-    return () => {
-      window.removeEventListener('resize', evaluate);
-      window.visualViewport?.removeEventListener('resize', evaluate);
-      mobileQuery.removeEventListener('change', onChange);
-    };
-  }, [open]);
-
   const effectiveCatKind: 'income' | 'expense' =
     tab === 'income' && !isReimbursement ? 'income' : 'expense';
 
@@ -574,67 +535,64 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Material 3 Expressive drag handle on mobile */}
-        <div className="mx-auto mb-1.5 h-1 w-10 shrink-0 rounded-full sm:mb-2 sm:hidden" style={{ backgroundColor: 'var(--border-strong)' }} />
+        <div className="mx-auto mb-2 h-1 w-10 shrink-0 rounded-full sm:mb-2 sm:hidden" style={{ backgroundColor: 'var(--border-strong)' }} />
 
-        {/* Compact single-row semantic header (never scrolls off-screen) */}
-        <div
-          data-entry-kind={tab}
-          className="hairline-b mb-2 flex shrink-0 items-center justify-between gap-2 pb-2 sm:mb-3 sm:pb-2.5"
-        >
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
-              style={{ backgroundColor: entryTheme.soft, color: entryTheme.color }}
-              aria-hidden="true"
-            >
-              <EntryIcon size={16} strokeWidth={1.85} />
-            </span>
-            <h2
-              className="truncate text-base leading-tight font-semibold tracking-tight sm:text-[17px]"
-              style={{ color: 'var(--text-primary)' }}
-            >
-              {title}
-            </h2>
-          </div>
-          <div className="flex shrink-0 items-center gap-1">
-            {/* ADR-052: con la tastiera aperta il footer sparisce e Salva resta nell'header. */}
-            {keyboardOpen && (
-              <button
-                type="submit"
-                form="quick-add-form"
-                aria-label="Salva"
-                title="Salva"
-                className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full"
-                style={{ backgroundColor: 'var(--accent-fill)', color: 'var(--on-accent)' }}
+        {/* ADR-071: Header testuale solo per Credito/Debito; per Spesa/Entrata/Rimborso/Trasferimento
+            l'icona colorata vive direttamente nella riga dell'Importo per recuperare ~52px sul mobile. */}
+        {tab === 'debt_credit' && (
+          <div
+            data-entry-kind={tab}
+            className="hairline-b mb-2 flex shrink-0 items-center justify-between gap-2 pb-2 sm:mb-3 sm:pb-2.5"
+          >
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+                style={{ backgroundColor: entryTheme.soft, color: entryTheme.color }}
+                aria-hidden="true"
               >
-                <Check size={18} strokeWidth={2.2} />
-              </button>
-            )}
+                <EntryIcon size={16} strokeWidth={1.85} />
+              </span>
+              <h2
+                className="truncate text-base leading-tight font-semibold tracking-tight sm:text-[17px]"
+                style={{ color: 'var(--text-primary)' }}
+              >
+                {title}
+              </h2>
+            </div>
             <button
               type="button"
               onClick={onClose}
-              className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-[var(--bg-elevated)] sm:h-9 sm:w-9"
+              className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-[var(--bg-elevated)] sm:h-9 sm:w-9"
               style={{ color: 'var(--text-muted)' }}
               aria-label="Chiudi"
             >
               <X size={18} strokeWidth={1.6} />
             </button>
           </div>
-        </div>
+        )}
 
         <form id="quick-add-form" onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-          <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain pr-0.5 pb-3 sm:space-y-3 sm:pb-0">
-          {/* 1. IMPORTO — riga unica compatta con stile POS/banca (6B: cifre da destra / centesimi) */}
-          <div className="space-y-2 pb-0.5">
+          {/* 1. IMPORTO — riga unica fissa in cima (icona tipo + segno € + Importo + calc + %) */}
+          <div className="shrink-0 space-y-2 pb-2">
             <div
+              data-entry-kind={tab}
               data-amount-hero
-              className="rounded-xl px-3 py-1.5 transition-colors"
+              className="rounded-xl px-2.5 py-1.5 transition-colors"
               style={{
                 backgroundColor: 'var(--bg-canvas)',
                 border: `1px solid ${amountFocused ? entryTheme.color : 'var(--border-hairline)'}`,
               }}
             >
               <div className="flex min-h-11 items-center gap-2">
+                {tab !== 'debt_credit' && (
+                  <span
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+                    style={{ backgroundColor: entryTheme.soft, color: entryTheme.color }}
+                    aria-hidden="true"
+                  >
+                    <EntryIcon size={16} strokeWidth={1.9} />
+                  </span>
+                )}
                 <div className="flex shrink-0 items-center gap-1 select-none" aria-hidden="true">
                   {entryTheme.sign && (
                     <span
@@ -773,6 +731,8 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
               </button>
             )}
           </div>
+
+          <div className="no-scrollbar min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain pb-2 sm:space-y-3 sm:pb-0">
 
           <div className="hairline-t space-y-2 pt-2 sm:space-y-2.5 sm:pt-3">
             {/* 2. BENEFICIARIO (OPZIONALE) — suggestions ONLY after typing 1st character */}
@@ -1065,9 +1025,8 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
             </div>
           )}
 
-          {/* Footer actions (pinned at bottom quando la tastiera è chiusa; con IME aperto Salva è nell'header) */}
-          {!keyboardOpen && (
-          <div className="hairline-t mt-3 flex shrink-0 items-center justify-between gap-2 pt-3">
+          {/* Footer actions — ADR-071: sempre visibili sopra la tastiera */}
+          <div className="hairline-t mt-2.5 flex shrink-0 items-center justify-between gap-2 pt-2.5">
             {isEditing && editingTransaction && onDeleteTransaction ? (
               <button
                 type="button"
@@ -1106,7 +1065,6 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
               </button>
             </div>
           </div>
-          )}
         </form>
       </div>
     </div>
