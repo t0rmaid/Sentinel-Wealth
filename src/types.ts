@@ -262,6 +262,8 @@ export interface InvestmentAsset {
   lastPriceSyncAt?: string;
   /** ADR-039: ultimo errore di sync per questo strumento (la UI mostra il fallback). */
   lastPriceError?: string;
+  /** Ordine manuale di visualizzazione dentro il broker. */
+  sortOrder?: number;
 }
 
 /** ADR-038: snapshot storico del valore di uno strumento per la linea Investimenti. */

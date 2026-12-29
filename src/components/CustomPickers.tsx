@@ -644,6 +644,8 @@ export const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
     for (let d = 1; d <= days; d++) {
       list.push(`${viewYear}-${String(viewMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`);
     }
+    // Altezza fissa a 6 righe (42 celle) così il calendario non salta cambiando mese.
+    while (list.length < 42) list.push(null);
     return list;
   }, [viewYear, viewMonth]);
 

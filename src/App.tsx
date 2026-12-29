@@ -3004,6 +3004,25 @@ export function App() {
     });
   };
 
+  /** Riordino touch degli strumenti all'interno del proprio broker. */
+  const handleMoveAsset = (assetId: string, delta: number) => {
+    setAssets((prev) => {
+      const target = prev.find((a) => a.id === assetId);
+      if (!target) return prev;
+      const siblings = prev.filter((a) => a.brokerId === target.brokerId);
+      const fromIdx = siblings.findIndex((a) => a.id === assetId);
+      const toIdx = fromIdx + delta;
+      if (fromIdx < 0 || toIdx < 0 || toIdx >= siblings.length) return prev;
+      const reordered = [...siblings];
+      const [item] = reordered.splice(fromIdx, 1);
+      reordered.splice(toIdx, 0, item);
+      let cursor = 0;
+      return prev
+        .map((a) => (a.brokerId === target.brokerId ? reordered[cursor++] : a))
+        .map((a, idx) => ({ ...a, sortOrder: idx }));
+    });
+  };
+
   const handleUpdateCategory = (previous: Category, updated: Category) => {
     const result = validateCategoryUpdate(categories, previous.id, {
       name: updated.name,
@@ -3927,6 +3946,7 @@ export function App() {
                   brokers={brokers}
                   assets={assets}
                   accounts={accounts}
+                  accountBalances={accountBalances}
                   transactions={transactions}
                   freshness={investmentsFreshness}
                   priceSyncing={priceSyncing}
@@ -3952,6 +3972,7 @@ export function App() {
                   }}
                   onDeleteAsset={handleDeleteAsset}
                   onEditTransaction={openEditTransaction}
+                  onMoveAsset={handleMoveAsset}
                 />
               )}
 

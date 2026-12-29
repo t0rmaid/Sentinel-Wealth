@@ -677,7 +677,7 @@ export const AssetModal: React.FC<AssetModalProps> = ({
                       onChange={setBrokerId}
                       title="Scegli broker"
                       options={brokers.map((b) => ({ value: b.id, label: b.name }))}
-                      triggerClassName="min-h-[46px] text-[15px]"
+                      triggerClassName="min-h-[46px] px-3.5 py-2.5 text-[15px]"
                     />
                   </div>
 
@@ -697,7 +697,7 @@ export const AssetModal: React.FC<AssetModalProps> = ({
                           { value: 'USD', label: 'USD ($ → convertito BCE)' },
                           { value: 'CHF', label: 'CHF (Fr → convertito BCE)' },
                         ]}
-                        triggerClassName="min-h-[46px] text-[15px]"
+                        triggerClassName="min-h-[46px] px-3.5 py-2.5 text-[15px]"
                       />
                     </div>
                   )}

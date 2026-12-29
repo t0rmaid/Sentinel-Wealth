@@ -290,8 +290,11 @@ export const PickerSelect: React.FC<PickerSelectProps> = ({
           aria-expanded={open}
           onClick={() => (open ? close(false) : openMenu())}
           className={`flex w-full cursor-pointer items-center justify-between gap-2 text-left outline-none transition-colors focus-visible:border-[var(--accent-primary)] disabled:cursor-not-allowed disabled:opacity-50 ${
-            triggerClassName ??
-            'min-h-[46px] px-3.5 py-2.5 text-sm sm:min-h-[38px] sm:px-3 sm:py-2'
+            triggerClassName
+              ? /\b(?:px|p)-\S+/.test(triggerClassName)
+                ? triggerClassName
+                : `px-3.5 py-2.5 sm:px-3 sm:py-2 ${triggerClassName}`
+              : 'min-h-[46px] px-3.5 py-2.5 text-sm sm:min-h-[38px] sm:px-3 sm:py-2'
           }`}
           style={{ ...DEFAULT_TRIGGER_STYLE, ...triggerStyle }}
           {...dataAttrs}

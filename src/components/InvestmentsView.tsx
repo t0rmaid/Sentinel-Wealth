@@ -2,8 +2,12 @@ import React, { useState } from 'react';
 import {
   AlertTriangle,
   ArrowDownLeft,
+  ArrowUpDown,
   ArrowUpRight,
+  Check,
+  ChevronDown,
   ChevronRight,
+  ChevronUp,
   Plus,
   RefreshCw,
   TrendingUp,
@@ -19,12 +23,16 @@ import {
   getAssetPriceBadge,
   type InvestmentsFreshness,
 } from '../utils/investments';
-import { buildInvestmentLedgerEntries } from '../utils/investmentSync';
+import {
+  buildInvestmentLedgerEntries,
+  isEligibleBrokerLinkedAccount,
+} from '../utils/investmentSync';
 
 interface InvestmentsViewProps {
   brokers: Broker[];
   assets: InvestmentAsset[];
   accounts?: Account[];
+  accountBalances?: ReadonlyMap<string, number>;
   transactions?: Transaction[];
   freshness: InvestmentsFreshness;
   priceSyncing?: boolean;
@@ -36,6 +44,7 @@ interface InvestmentsViewProps {
   onEditAsset: (asset: InvestmentAsset) => void;
   onDeleteAsset: (asset: InvestmentAsset) => void;
   onEditTransaction?: (tx: Transaction) => void;
+  onMoveAsset?: (assetId: string, delta: number) => void;
 }
 
 function formatMaturityCountdown(maturityIso: string): { dateLabel: string; daysLabel: string; expired: boolean } {
@@ -63,6 +72,7 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
   brokers,
   assets,
   accounts = [],
+  accountBalances,
   transactions = [],
   freshness,
   priceSyncing = false,
@@ -72,12 +82,25 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
   onAddAsset,
   onEditAsset,
   onEditTransaction,
+  onMoveAsset,
 }) => {
   const [activeTab, setActiveTab] = useState<'portfolio' | 'history'>('portfolio');
+  const [reorderMode, setReorderMode] = useState(false);
 
   const ledgerEntries = React.useMemo(
     () => buildInvestmentLedgerEntries(brokers, assets, accounts, transactions),
     [brokers, assets, accounts, transactions]
+  );
+
+  const accountById = React.useMemo(
+    () => new Map(accounts.map((a) => [a.id, a])),
+    [accounts]
+  );
+
+  const canShowReorder = Boolean(
+    onMoveAsset &&
+      activeTab === 'portfolio' &&
+      brokers.some((b) => assets.filter((a) => a.brokerId === b.id).length >= 2)
   );
 
   const totalCurrent = assets.reduce((s, a) => s + a.currentValueCents, 0);
@@ -86,9 +109,9 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
   const totalPct = totalCost > 0 ? totalDelta / totalCost : 0;
 
   return (
-    <div className="fade-in space-y-6 pb-8">
+    <div className="fade-in space-y-3.5 pb-8">
       {/* Portfolio Header Summary */}
-      <div className="hairline-b pb-5">
+      <div className="hairline-b pb-3.5">
         <div
           className="text-[12px] font-medium uppercase tracking-wider"
           style={{ color: 'var(--text-muted)' }}
@@ -96,7 +119,7 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
           Valore attuale portafoglio
         </div>
 
-        <div className="mt-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
           <div
             className="text-3xl font-semibold tracking-tight tabular-nums sm:text-4xl"
             style={{ color: 'var(--text-primary)' }}
@@ -117,13 +140,13 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
           )}
         </div>
 
-        <div className="mt-2 text-[14px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-          Costo di carico {formatEur(totalCost)} ·{' '}
+        <div className="mt-1.5 text-[14px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+          Capitale investito {formatEur(totalCost)} ·{' '}
           {assets.length === 1 ? '1 strumento' : `${assets.length} strumenti`}
         </div>
 
-        {/* Riga azioni: badge 34px, refresh con area tap 44x44 e cerchio visivo 34px, Broker */}
-        <div className="mt-4 flex items-center justify-between gap-2">
+        {/* Riga azioni: badge 34px, refresh con area tap 44x44 e cerchio visivo 34px, Riordina / Broker */}
+        <div className="mt-3 flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
             <InvestmentsFreshnessBadge freshness={freshness} />
             <button
@@ -152,26 +175,54 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
             </button>
           </div>
 
-          <button
-            type="button"
-            data-add-broker
-            onClick={onAddBroker}
-            className="m3-pressable inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-[14px] font-semibold hover:bg-[var(--bg-elevated)]"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              border: '1px solid var(--border-strong)',
-              color: 'var(--text-primary)',
-            }}
-          >
-            <Plus size={16} strokeWidth={2} />
-            Broker
-          </button>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {canShowReorder && (
+              <button
+                type="button"
+                data-toggle-reorder-assets
+                onClick={() => setReorderMode((r) => !r)}
+                aria-pressed={reorderMode}
+                className="m3-pressable inline-flex min-h-[38px] shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-[13px] font-semibold hover:bg-[var(--bg-elevated)]"
+                style={{
+                  backgroundColor: reorderMode ? 'var(--accent-soft)' : 'var(--bg-surface)',
+                  border: `1px solid ${reorderMode ? 'var(--accent-primary)' : 'var(--border-strong)'}`,
+                  color: reorderMode ? 'var(--accent-primary)' : 'var(--text-primary)',
+                }}
+              >
+                {reorderMode ? (
+                  <>
+                    <Check size={15} strokeWidth={2.2} />
+                    Fatto
+                  </>
+                ) : (
+                  <>
+                    <ArrowUpDown size={15} strokeWidth={1.85} />
+                    Riordina
+                  </>
+                )}
+              </button>
+            )}
+            <button
+              type="button"
+              data-add-broker
+              onClick={onAddBroker}
+              className="m3-pressable inline-flex min-h-[38px] shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-[13px] font-semibold hover:bg-[var(--bg-elevated)]"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                border: '1px solid var(--border-strong)',
+                color: 'var(--text-primary)',
+              }}
+            >
+              <Plus size={15} strokeWidth={2} />
+              Broker
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Tab Portafoglio | Storico */}
+      {/* Tab Portafoglio | Storico (compatta) */}
       <div
-        className="grid grid-cols-2 gap-1 rounded-xl p-1"
+        className="grid grid-cols-2 gap-1 rounded-xl p-[3px]"
         style={{
           backgroundColor: 'var(--bg-surface)',
           border: '1px solid var(--border-hairline)',
@@ -189,8 +240,11 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
               key={tabOpt.id}
               type="button"
               data-investments-tab={tabOpt.id}
-              onClick={() => setActiveTab(tabOpt.id)}
-              className="min-h-11 cursor-pointer rounded-lg px-3 text-[14px] font-semibold transition-colors"
+              onClick={() => {
+                setActiveTab(tabOpt.id);
+                if (tabOpt.id === 'history') setReorderMode(false);
+              }}
+              className="min-h-[38px] cursor-pointer rounded-lg px-3 text-[13px] font-semibold transition-colors"
               style={{
                 backgroundColor: active ? 'var(--bg-elevated)' : 'transparent',
                 color: active ? 'var(--text-primary)' : 'var(--text-muted)',
@@ -334,6 +388,13 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
           {brokers.map((broker) => {
             const brokerAssets = assets.filter((a) => a.brokerId === broker.id);
             const brokerValue = brokerAssets.reduce((s, a) => s + a.currentValueCents, 0);
+            const linkedAccount = broker.linkedAccountId
+              ? accountById.get(broker.linkedAccountId)
+              : undefined;
+            const brokerLiquidityCents =
+              linkedAccount && isEligibleBrokerLinkedAccount(linkedAccount) && accountBalances
+                ? accountBalances.get(linkedAccount.id) ?? null
+                : null;
             const showBrLogo = broker.showBrokerLogo !== false;
             const showAsLogos = broker.showAssetLogos !== false;
             const showAsNames = broker.showAssetNames !== false;
@@ -386,12 +447,17 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
                       >
                         {broker.name}
                       </div>
-                      {broker.note && (
+                      {(brokerLiquidityCents !== null || broker.note) && (
                         <div
-                          className="truncate text-[12px]"
+                          data-broker-liquidity={brokerLiquidityCents !== null ? broker.id : undefined}
+                          className="truncate text-[12px] tabular-nums"
                           style={{ color: 'var(--text-muted)' }}
                         >
-                          {broker.note}
+                          {brokerLiquidityCents !== null
+                            ? `Liquidità ${formatEur(brokerLiquidityCents)}`
+                            : ''}
+                          {brokerLiquidityCents !== null && broker.note ? ' · ' : ''}
+                          {broker.note ?? ''}
                         </div>
                       )}
                     </div>
@@ -425,7 +491,7 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
                   </button>
                 ) : (
                   <div className="divide-y divide-[var(--border-hairline)]">
-                    {brokerAssets.map((asset) => {
+                    {brokerAssets.map((asset, assetIdx) => {
                       const cost = getCostBasisCents(asset);
                       const isEtf = asset.assetClass === 'etf';
                       const priceBadge = getAssetPriceBadge(asset);
@@ -443,6 +509,116 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
                         : null;
                       const displayTicker = asset.ticker?.trim() || 'BOT';
 
+                      const leftBlock = (
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="flex items-center gap-1.5">
+                            {showAsLogos && <AssetIssuerLogo asset={asset} size={22} />}
+                            <span
+                              className="truncate text-[16px] font-semibold tracking-tight"
+                              style={{ color: 'var(--text-primary)' }}
+                            >
+                              {displayTicker}
+                            </span>
+                            <span
+                              className="shrink-0 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-semibold uppercase"
+                              style={{
+                                backgroundColor: 'var(--bg-elevated)',
+                                color: 'var(--text-secondary)',
+                              }}
+                            >
+                              {isEtf ? 'ETF' : 'Obbl.'}
+                            </span>
+                            {priceBadge.kind === 'manual' && isEtf && (
+                              <span
+                                className="shrink-0 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-medium"
+                                style={{
+                                  backgroundColor: 'var(--semantic-warning-soft)',
+                                  color: 'var(--semantic-warning)',
+                                }}
+                              >
+                                Manuale
+                              </span>
+                            )}
+                            {asset.lastPriceError && isEtf && (
+                              <span
+                                title={asset.lastPriceError}
+                                className="shrink-0"
+                                style={{ color: 'var(--semantic-warning)' }}
+                              >
+                                <AlertTriangle size={14} strokeWidth={1.8} />
+                              </span>
+                            )}
+                          </div>
+
+                          {showAsNames && (
+                            <div
+                              className="truncate text-[14px]"
+                              style={{ color: 'var(--text-secondary)' }}
+                            >
+                              {asset.name}
+                            </div>
+                          )}
+
+                          <div
+                            className="truncate text-[13px] tabular-nums"
+                            style={{ color: 'var(--text-muted)' }}
+                          >
+                            {isEtf
+                              ? `${formatQuantity(asset.quantity ?? 0)} quote · PMC ${formatEur(asset.avgUnitPriceCents ?? 0)}`
+                              : `Nominale ${formatEur(nominalCents)}`}
+                          </div>
+                        </div>
+                      );
+
+                      if (reorderMode && onMoveAsset) {
+                        const canMoveUp = assetIdx > 0;
+                        const canMoveDown = assetIdx < brokerAssets.length - 1;
+                        return (
+                          <div
+                            key={asset.id}
+                            data-asset-row={asset.id}
+                            data-asset-reorder-row="true"
+                            className="flex items-center justify-between gap-2 px-4 py-2.5"
+                          >
+                            {leftBlock}
+                            <div className="flex shrink-0 items-center gap-1">
+                              <button
+                                type="button"
+                                data-move-asset-up={asset.id}
+                                aria-label={`Sposta su ${displayTicker}`}
+                                title="Sposta su"
+                                disabled={!canMoveUp}
+                                onClick={() => onMoveAsset(asset.id, -1)}
+                                className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl hover:bg-[var(--bg-elevated)] active:bg-[var(--bg-elevated)] disabled:cursor-not-allowed disabled:opacity-30"
+                                style={{
+                                  backgroundColor: 'var(--bg-surface)',
+                                  border: '1px solid var(--border-hairline)',
+                                  color: 'var(--text-primary)',
+                                }}
+                              >
+                                <ChevronUp size={18} strokeWidth={1.8} />
+                              </button>
+                              <button
+                                type="button"
+                                data-move-asset-down={asset.id}
+                                aria-label={`Sposta giù ${displayTicker}`}
+                                title="Sposta giù"
+                                disabled={!canMoveDown}
+                                onClick={() => onMoveAsset(asset.id, 1)}
+                                className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl hover:bg-[var(--bg-elevated)] active:bg-[var(--bg-elevated)] disabled:cursor-not-allowed disabled:opacity-30"
+                                style={{
+                                  backgroundColor: 'var(--bg-surface)',
+                                  border: '1px solid var(--border-hairline)',
+                                  color: 'var(--text-primary)',
+                                }}
+                              >
+                                <ChevronDown size={18} strokeWidth={1.8} />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      }
+
                       return (
                         <button
                           key={asset.id}
@@ -451,65 +627,7 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
                           onClick={() => onEditAsset(asset)}
                           className="m3-pressable flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3.5 text-left hover:bg-[var(--bg-elevated)]"
                         >
-                          {/* Sinistra: Logo inline con Ticker + Badge, poi Nome e Quote/Nominale allineati a sinistra */}
-                          <div className="min-w-0 flex-1 space-y-0.5">
-                            <div className="flex items-center gap-1.5">
-                              {showAsLogos && <AssetIssuerLogo asset={asset} size={22} />}
-                              <span
-                                className="truncate text-[16px] font-semibold tracking-tight"
-                                style={{ color: 'var(--text-primary)' }}
-                              >
-                                {displayTicker}
-                              </span>
-                              <span
-                                className="shrink-0 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-semibold uppercase"
-                                style={{
-                                  backgroundColor: 'var(--bg-elevated)',
-                                  color: 'var(--text-secondary)',
-                                }}
-                              >
-                                {isEtf ? 'ETF' : 'Obbl.'}
-                              </span>
-                              {priceBadge.kind === 'manual' && isEtf && (
-                                <span
-                                  className="shrink-0 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-medium"
-                                  style={{
-                                    backgroundColor: 'var(--semantic-warning-soft)',
-                                    color: 'var(--semantic-warning)',
-                                  }}
-                                >
-                                  Manuale
-                                </span>
-                              )}
-                              {asset.lastPriceError && isEtf && (
-                                <span
-                                  title={asset.lastPriceError}
-                                  className="shrink-0"
-                                  style={{ color: 'var(--semantic-warning)' }}
-                                >
-                                  <AlertTriangle size={14} strokeWidth={1.8} />
-                                </span>
-                              )}
-                            </div>
-
-                            {showAsNames && (
-                              <div
-                                className="truncate text-[14px]"
-                                style={{ color: 'var(--text-secondary)' }}
-                              >
-                                {asset.name}
-                              </div>
-                            )}
-
-                            <div
-                              className="truncate text-[13px] tabular-nums"
-                              style={{ color: 'var(--text-muted)' }}
-                            >
-                              {isEtf
-                                ? `${formatQuantity(asset.quantity ?? 0)} quote · PMC ${formatEur(asset.avgUnitPriceCents ?? 0)}`
-                                : `Nominale ${formatEur(nominalCents)}`}
-                            </div>
-                          </div>
+                          {leftBlock}
 
                           {/* Destra: ETF (Valore + Delta) | Obbligazione (Guadagno atteso + Scadenza -N gg) */}
                           {isEtf ? (

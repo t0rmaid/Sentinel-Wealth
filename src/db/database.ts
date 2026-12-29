@@ -217,7 +217,8 @@ CREATE TABLE IF NOT EXISTS assets (
   last_valued_at TEXT NOT NULL,
   price_source TEXT,
   last_price_sync_at TEXT,
-  last_price_error TEXT
+  last_price_error TEXT,
+  sort_order INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS asset_valuations (
@@ -306,6 +307,8 @@ function ensureMigrations(db: Database): void {
   addColumnIfMissing(db, 'ALTER TABLE assets ADD COLUMN purchase_date TEXT;');
   addColumnIfMissing(db, 'ALTER TABLE transactions ADD COLUMN is_investment_move INTEGER;');
   addColumnIfMissing(db, 'ALTER TABLE transactions ADD COLUMN investment_ref_id TEXT;');
+  // Riordino manuale strumenti dentro il broker.
+  addColumnIfMissing(db, 'ALTER TABLE assets ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0;');
 }
 
 interface PersistedSnapshot {
@@ -893,10 +896,11 @@ function writeAllToDb(
           nominal_value_cents, purchase_cost_cents, maturity_date,
           current_value_cents, last_valued_at,
           price_source, last_price_sync_at, last_price_error, quote_currency,
-          purchase_price_pct, bond_fees_cents, bond_taxes_cents, purchase_date
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+          purchase_price_pct, bond_fees_cents, bond_taxes_cents, purchase_date,
+          sort_order
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
       `);
-      state.assets.forEach((a) => {
+      state.assets.forEach((a, idx) => {
         insAs.run([
           a.id,
           a.brokerId,
@@ -920,6 +924,7 @@ function writeAllToDb(
           a.bondFeesCents ?? null,
           a.bondTaxesCents ?? null,
           a.purchaseDate ?? null,
+          a.sortOrder ?? idx,
         ]);
       });
       insAs.free();
@@ -1088,7 +1093,10 @@ function readAllFromDb(db: Database, fallback: PersistedState): PersistedState {
     linkedAccountId: r.linked_account_id ? String(r.linked_account_id) : undefined,
   }));
 
-  const assets: InvestmentAsset[] = queryRows(db, 'SELECT * FROM assets').map((r) => ({
+  const assets: InvestmentAsset[] = queryRows(
+    db,
+    'SELECT * FROM assets ORDER BY sort_order ASC, rowid ASC'
+  ).map((r) => ({
     id: String(r.id),
     brokerId: String(r.broker_id),
     assetClass: r.asset_class as InvestmentAsset['assetClass'],
@@ -1114,6 +1122,7 @@ function readAllFromDb(db: Database, fallback: PersistedState): PersistedState {
       r.quote_currency === 'GBP' || r.quote_currency === 'USD' || r.quote_currency === 'CHF'
         ? r.quote_currency
         : 'EUR',
+    sortOrder: r.sort_order != null ? Number(r.sort_order) : undefined,
   }));
 
   const valuations: AssetValuation[] = queryRows(
