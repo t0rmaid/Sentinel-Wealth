@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import {
   ArchiveRestore,
+  ArrowDownLeft,
   ArrowLeftRight,
+  ArrowUpRight,
   Briefcase,
   Landmark,
   Repeat,
@@ -84,7 +86,7 @@ function entryAmount(entry: TrashEntry): { text: string; color: string } | null 
   }
 }
 
-function entryMeta(entry: TrashEntry): string {
+function entryMeta(entry: TrashEntry, title: string): string {
   switch (entry.kind) {
     case 'account': {
       const baseType = entry.account.type === 'card' ? 'Carta' : entry.account.isBroker ? 'Broker' : 'Conto';
@@ -95,7 +97,14 @@ function entryMeta(entry: TrashEntry): string {
     case 'transaction': {
       const tx = entry.transaction;
       const parts: string[] = [];
-      if (tx.category && tx.category !== 'Trasferimento') parts.push(tx.category);
+      // Evita di ripetere la categoria se è già usata come titolo (nessun beneficiario).
+      if (
+        tx.category &&
+        tx.category !== 'Trasferimento' &&
+        tx.category.trim().toLowerCase() !== title.trim().toLowerCase()
+      ) {
+        parts.push(tx.category);
+      }
       parts.push(formatDateFull(tx.date));
       return parts.join(' · ');
     }
@@ -112,45 +121,78 @@ function entryMeta(entry: TrashEntry): string {
   }
 }
 
-function entryTypeLabel(entry: TrashEntry): string {
-  switch (entry.kind) {
-    case 'account':
-      return entry.account.type === 'card' ? 'Carta' : 'Conto';
-    case 'transaction':
-      return entry.transaction.kind === 'income'
-        ? 'Entrata'
-        : entry.transaction.kind === 'transfer'
-        ? 'Trasf.'
-        : 'Spesa';
-    case 'recurring':
-      return 'Pianificata';
-    case 'debt_credit':
-      return entry.debtCredit.direction === 'credit' ? 'Credito' : 'Debito';
-    case 'payee':
-      return 'Beneficiario';
-    case 'broker':
-      return 'Broker';
-    case 'asset':
-      return entry.asset.assetClass === 'etf' ? 'ETF' : 'Obbl.';
-  }
-}
-
-function entryIcon(entry: TrashEntry): React.ReactNode {
+function entryIconMeta(entry: TrashEntry): {
+  node: React.ReactNode;
+  bg: string;
+  color: string;
+} {
   if (entry.kind === 'account') {
-    return <AccountIcon account={entry.account} size={17} showBroker />;
+    return {
+      node: <AccountIcon account={entry.account} size={17} showBroker />,
+      bg: 'var(--bg-elevated)',
+      color: 'var(--text-secondary)',
+    };
   }
-  if (entry.kind === 'transaction') return <ArrowLeftRight size={16} strokeWidth={1.7} />;
-  if (entry.kind === 'recurring') return <Repeat size={16} strokeWidth={1.7} />;
-  if (entry.kind === 'debt_credit') return <Users size={16} strokeWidth={1.7} />;
-  if (entry.kind === 'broker') return <Briefcase size={16} strokeWidth={1.7} />;
+  if (entry.kind === 'transaction') {
+    const kind = entry.transaction.kind;
+    if (kind === 'income') {
+      return {
+        node: <ArrowDownLeft size={16} strokeWidth={2} />,
+        bg: 'var(--semantic-positive-soft)',
+        color: 'var(--semantic-positive)',
+      };
+    }
+    if (kind === 'transfer') {
+      return {
+        node: <ArrowLeftRight size={16} strokeWidth={2} />,
+        bg: 'var(--semantic-transfer-soft)',
+        color: 'var(--semantic-transfer)',
+      };
+    }
+    return {
+      node: <ArrowUpRight size={16} strokeWidth={2} />,
+      bg: 'var(--semantic-negative-soft)',
+      color: 'var(--semantic-negative)',
+    };
+  }
+  if (entry.kind === 'recurring') {
+    return {
+      node: <Repeat size={16} strokeWidth={1.7} />,
+      bg: 'var(--bg-elevated)',
+      color: 'var(--text-secondary)',
+    };
+  }
+  if (entry.kind === 'debt_credit') {
+    return {
+      node: <Users size={16} strokeWidth={1.7} />,
+      bg: 'var(--bg-elevated)',
+      color: 'var(--text-secondary)',
+    };
+  }
+  if (entry.kind === 'broker') {
+    return {
+      node: <Briefcase size={16} strokeWidth={1.7} />,
+      bg: 'var(--bg-elevated)',
+      color: 'var(--text-secondary)',
+    };
+  }
   if (entry.kind === 'asset') {
-    return entry.asset.assetClass === 'etf' ? (
-      <TrendingUp size={16} strokeWidth={1.7} />
-    ) : (
-      <Landmark size={16} strokeWidth={1.7} />
-    );
+    return {
+      node:
+        entry.asset.assetClass === 'etf' ? (
+          <TrendingUp size={16} strokeWidth={1.7} />
+        ) : (
+          <Landmark size={16} strokeWidth={1.7} />
+        ),
+      bg: 'var(--accent-soft)',
+      color: 'var(--accent-primary)',
+    };
   }
-  return <UserRound size={16} strokeWidth={1.7} />;
+  return {
+    node: <UserRound size={16} strokeWidth={1.7} />,
+    bg: 'var(--bg-elevated)',
+    color: 'var(--text-secondary)',
+  };
 }
 
 export const TrashSection: React.FC<TrashSectionProps> = ({
@@ -218,83 +260,88 @@ export const TrashSection: React.FC<TrashSectionProps> = ({
         >
           {trash.map((entry) => {
             const title = entryTitle(entry);
+            const meta = entryMeta(entry, title);
             const amount = entryAmount(entry);
+            const iconMeta = entryIconMeta(entry);
             const days = trashDaysRemaining(entry.deletedAt);
+            const expiringSoon = days <= 3;
+
             return (
               <div
                 key={entry.id}
                 data-trash-entry={entry.kind}
-                className="space-y-2 p-3.5"
+                className="flex items-center justify-between gap-2.5 px-3.5 py-3"
               >
-                <div className="flex items-start justify-between gap-2.5">
-                  <div className="flex min-w-0 flex-1 items-start gap-2.5">
-                    <span
-                      className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
-                      style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
-                    >
-                      {entryIcon(entry)}
-                    </span>
-                    <div className="min-w-0 flex-1 space-y-0.5">
-                      <div className="flex min-w-0 items-center gap-1.5">
+                <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                  <span
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
+                    style={{ backgroundColor: iconMeta.bg, color: iconMeta.color }}
+                  >
+                    {iconMeta.node}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <span
+                        className="truncate text-[15px] font-semibold"
+                        style={{ color: 'var(--text-primary)' }}
+                      >
+                        {title}
+                      </span>
+                      {expiringSoon && (
                         <span
-                          className="truncate text-[15px] font-semibold"
-                          style={{ color: 'var(--text-primary)' }}
+                          className="shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-semibold"
+                          style={{
+                            backgroundColor: 'var(--semantic-warning-soft)',
+                            color: 'var(--semantic-warning)',
+                          }}
                         >
-                          {title}
+                          {days === 0 ? 'Oggi' : `${days} gg`}
                         </span>
+                      )}
+                    </div>
+                    <div className="flex min-w-0 items-center gap-2 text-[13px]">
+                      <span className="truncate" style={{ color: 'var(--text-secondary)' }}>
+                        {meta}
+                      </span>
+                      {amount && (
                         <span
-                          className="shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-medium"
-                          style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
+                          className="shrink-0 font-semibold whitespace-nowrap tabular-nums"
+                          style={{ color: amount.color }}
                         >
-                          {entryTypeLabel(entry)}
+                          {amount.text}
                         </span>
-                      </div>
-                      <div className="truncate text-[13px]" style={{ color: 'var(--text-secondary)' }}>
-                        {entryMeta(entry)}
-                      </div>
-                      <div className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                        {days === 0 ? 'Scade oggi' : `Scade tra ${days} giorn${days === 1 ? 'o' : 'i'}`}
-                      </div>
+                      )}
                     </div>
                   </div>
-
-                  {amount && (
-                    <span
-                      className="shrink-0 text-[15px] font-semibold whitespace-nowrap tabular-nums"
-                      style={{ color: amount.color }}
-                    >
-                      {amount.text}
-                    </span>
-                  )}
                 </div>
 
-                <div className="flex items-center justify-end gap-2">
+                <div className="flex shrink-0 items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => onRestore(entry.id)}
                     aria-label={`Ripristina ${title}`}
-                    className="m3-pressable inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-xl px-3 text-[13px] font-semibold"
+                    title="Ripristina"
+                    className="m3-pressable inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full"
                     style={{
                       backgroundColor: 'var(--accent-soft)',
                       border: '1px solid var(--accent-primary)',
                       color: 'var(--accent-primary)',
                     }}
                   >
-                    <ArchiveRestore size={14} strokeWidth={1.8} />
-                    Ripristina
+                    <ArchiveRestore size={15} strokeWidth={1.9} />
                   </button>
                   <button
                     type="button"
                     onClick={() => setPurgeTarget(entry)}
                     aria-label={`Elimina definitivamente ${title}`}
-                    className="m3-pressable inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-xl px-3 text-[13px] font-medium hover:bg-[var(--bg-elevated)]"
+                    title="Elimina definitivamente"
+                    className="m3-pressable inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full hover:bg-[var(--bg-elevated)]"
                     style={{
                       border: '1px solid var(--border-strong)',
                       color: 'var(--semantic-negative)',
                     }}
                   >
-                    <Trash2 size={14} strokeWidth={1.8} />
-                    Elimina
+                    <Trash2 size={15} strokeWidth={1.9} />
                   </button>
                 </div>
               </div>

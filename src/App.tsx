@@ -12,7 +12,7 @@ import {
   EyeOff,
   LayoutDashboard,
   Lock,
-  LockOpen,
+  UserRound,
   Menu,
   Moon,
   PieChart as PieChartIcon,
@@ -355,6 +355,8 @@ export function App() {
   const [payeeCategorySuggestionsEnabled, setPayeeCategorySuggestionsEnabled] = useState<boolean>(true);
   const [dateFormat, setDateFormatState] = useState<DateFormatId>(DEFAULT_DATE_FORMAT);
   const [showBankLogos, setShowBankLogos] = useState<boolean>(true);
+  const [profileName, setProfileName] = useState<string>('');
+  const [profileAvatarDataUrl, setProfileAvatarDataUrl] = useState<string | undefined>(undefined);
   // ADR-039/040: modulo Investimenti, chiave Eulerpool e freschezza prezzi.
   const [investmentsEnabled, setInvestmentsEnabled] = useState<boolean>(true);
   const [eulerpoolApiKey, setEulerpoolApiKey] = useState<string>('');
@@ -544,6 +546,8 @@ export function App() {
     setPayeeCategorySuggestionsEnabled(st.prefs.payeeCategorySuggestionsEnabled ?? true);
     setDateFormatState(normalizeDateFormat(st.prefs.dateFormat ?? DEFAULT_DATE_FORMAT));
     setShowBankLogos(st.prefs.showBankLogos ?? true);
+    setProfileName(st.prefs.profileName ?? '');
+    setProfileAvatarDataUrl(st.prefs.profileAvatarDataUrl);
     setAutoLockMinutes(normalizeAutoLockMinutes(st.prefs.autoLockMinutes ?? 0));
     const previewsEnabled = Boolean(st.prefs.allowTaskSwitcherPreviews);
     setAllowTaskSwitcherPreviews(previewsEnabled);
@@ -729,6 +733,8 @@ export function App() {
       payeeCategorySuggestionsEnabled,
       dateFormat,
       showBankLogos,
+      profileName: profileName.trim() || undefined,
+      profileAvatarDataUrl,
       investmentsEnabled,
       eulerpoolApiKey,
       lastPriceAttemptAt,
@@ -778,6 +784,8 @@ export function App() {
     payeeCategorySuggestionsEnabled,
     dateFormat,
     showBankLogos,
+    profileName,
+    profileAvatarDataUrl,
     investmentsEnabled,
     eulerpoolApiKey,
     lastPriceAttemptAt,
@@ -2715,6 +2723,8 @@ export function App() {
     setPayeeCategorySuggestionsEnabled(true);
     setDateFormatState(DEFAULT_DATE_FORMAT);
     setShowBankLogos(true);
+    setProfileName('');
+    setProfileAvatarDataUrl(undefined);
     setInvestmentsEnabled(true);
     setAutoLockMinutes(0);
     setAllowTaskSwitcherPreviews(false);
@@ -3133,11 +3143,8 @@ export function App() {
               style={{ backgroundColor: '#1A2438', border: '1px solid var(--border-hairline)' }}
             />
             <div className="min-w-0">
-              <div className="truncate text-[14px] font-semibold tracking-tight" style={{ color: 'var(--text-primary)' }}>
+              <div className="truncate text-[15px] font-semibold tracking-tight" style={{ color: 'var(--text-primary)' }}>
                 {BRAND.name}
-              </div>
-              <div className="mt-0.5 text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                {isDemoMode ? 'Dati demo · SQLite' : installedVersionLabel}
               </div>
             </div>
           </div>
@@ -3156,13 +3163,20 @@ export function App() {
           <button
             type="button"
             onClick={() => navigateTo('dashboard')}
-            className="flex min-h-[46px] w-full cursor-pointer items-center gap-3 px-3 py-2.5 text-[16px] font-medium lg:min-h-0 lg:gap-2.5 lg:px-2.5 lg:py-2 lg:text-[15px]"
+            className="relative flex min-h-[46px] w-full cursor-pointer items-center gap-3 px-3 py-2.5 text-[16px] font-medium lg:min-h-0 lg:gap-2.5 lg:px-2.5 lg:py-2 lg:text-[15px]"
             style={{
               borderRadius: 'var(--radius-sm)',
               backgroundColor: view === 'dashboard' ? 'var(--bg-elevated)' : 'transparent',
               color: view === 'dashboard' ? 'var(--text-primary)' : 'var(--text-secondary)',
             }}
           >
+            {view === 'dashboard' && (
+              <span
+                aria-hidden="true"
+                className="h-4 w-[3px] shrink-0 rounded-full"
+                style={{ backgroundColor: 'var(--accent-primary)' }}
+              />
+            )}
             <span style={{ color: 'var(--chart-investments)' }}>
               <LayoutDashboard size={18} strokeWidth={1.65} />
             </span>
@@ -3177,13 +3191,20 @@ export function App() {
                   key={item.id}
                   type="button"
                   onClick={() => navigateTo(item.id)}
-                  className="flex min-h-[46px] w-full cursor-pointer items-center gap-3 px-3 py-2.5 text-[16px] font-medium lg:min-h-0 lg:gap-2.5 lg:px-2.5 lg:py-2 lg:text-[15px]"
+                  className="relative flex min-h-[46px] w-full cursor-pointer items-center gap-3 px-3 py-2.5 text-[16px] font-medium lg:min-h-0 lg:gap-2.5 lg:px-2.5 lg:py-2 lg:text-[15px]"
                   style={{
                     borderRadius: 'var(--radius-sm)',
                     backgroundColor: active ? 'var(--bg-elevated)' : 'transparent',
                     color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
                   }}
                 >
+                  {active && (
+                    <span
+                      aria-hidden="true"
+                      className="h-4 w-[3px] shrink-0 rounded-full"
+                      style={{ backgroundColor: 'var(--accent-primary)' }}
+                    />
+                  )}
                   <span style={{ color: active ? 'var(--accent-primary)' : 'var(--text-muted)' }}>
                     {item.icon}
                   </span>
@@ -3198,42 +3219,68 @@ export function App() {
           <button
             type="button"
             onClick={() => navigateTo('settings')}
-            className="flex min-h-[46px] w-full cursor-pointer items-center gap-3 px-3 py-2.5 text-[16px] font-medium lg:min-h-0 lg:gap-2.5 lg:px-2.5 lg:py-2 lg:text-[15px]"
+            className="relative flex min-h-[46px] w-full cursor-pointer items-center gap-3 px-3 py-2.5 text-[16px] font-medium lg:min-h-0 lg:gap-2.5 lg:px-2.5 lg:py-2 lg:text-[15px]"
             style={{
               borderRadius: 'var(--radius-sm)',
               backgroundColor: view === 'settings' ? 'var(--bg-elevated)' : 'transparent',
               color: view === 'settings' ? 'var(--text-primary)' : 'var(--text-secondary)',
             }}
           >
-            <Settings size={18} strokeWidth={1.6} style={{ color: 'var(--text-muted)' }} />
+            {view === 'settings' && (
+              <span
+                aria-hidden="true"
+                className="h-4 w-[3px] shrink-0 rounded-full"
+                style={{ backgroundColor: 'var(--accent-primary)' }}
+              />
+            )}
+            <Settings
+              size={18}
+              strokeWidth={1.6}
+              style={{ color: view === 'settings' ? 'var(--accent-primary)' : 'var(--text-muted)' }}
+            />
             Impostazioni
           </button>
         </div>
       </div>
 
-      <div className="hairline-t space-y-2 pt-4">
+      {/* Footer profilo utente: avatar con cornice palette + nome + versione app (Opzione A) */}
+      <div className="hairline-t pt-3.5">
         <button
           type="button"
-          onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
-          className="flex min-h-[44px] w-full cursor-pointer items-center justify-between px-3 py-2 text-[16px] lg:min-h-0 lg:px-2.5 lg:py-1.5 lg:text-[15px]"
-          style={{ borderRadius: 'var(--radius-sm)', color: 'var(--text-secondary)' }}
+          data-sidebar-profile
+          onClick={() => navigateTo('settings')}
+          className="m3-pressable flex w-full cursor-pointer items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors hover:bg-[var(--bg-elevated)]"
         >
-          <span className="flex items-center gap-2.5 lg:gap-2">
-            {theme === 'dark' ? <Moon size={18} strokeWidth={1.6} /> : <Sun size={18} strokeWidth={1.6} />}
-            Tema
+          <span
+            className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full"
+            style={{
+              border: '2px solid var(--accent-primary)',
+              backgroundColor: 'var(--bg-elevated)',
+              color: 'var(--text-muted)',
+            }}
+          >
+            {profileAvatarDataUrl ? (
+              <img
+                src={profileAvatarDataUrl}
+                alt={profileName.trim() || 'Profilo'}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <UserRound size={19} strokeWidth={1.7} />
+            )}
           </span>
-          <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
-            {theme === 'dark' ? 'Scuro' : 'Chiaro'}
-          </span>
+          <div className="min-w-0 flex-1">
+            <div
+              className="truncate text-[14px] font-semibold"
+              style={{ color: 'var(--text-primary)' }}
+            >
+              {profileName.trim() || 'Profilo'}
+            </div>
+            <div className="truncate text-[12px]" style={{ color: 'var(--text-muted)' }}>
+              {isDemoMode ? 'Dati demo · SQLite' : installedVersionLabel}
+            </div>
+          </div>
         </button>
-        <div
-          data-sidebar-vault-status
-          className="flex items-center gap-2.5 px-3 py-2 text-xs lg:gap-2 lg:px-2.5 lg:py-1.5"
-          style={{ color: vaultEncrypted ? 'var(--semantic-positive)' : 'var(--text-muted)' }}
-        >
-          {vaultEncrypted ? <Lock size={13} strokeWidth={1.5} /> : <LockOpen size={13} strokeWidth={1.5} />}
-          {vaultEncrypted ? 'Master Password attiva' : 'Master Password disattiva'}
-        </div>
       </div>
     </div>
   );
@@ -4124,6 +4171,10 @@ export function App() {
                   theme={theme}
                   palette={palette}
                   onChangePalette={setPalette}
+                  profileName={profileName}
+                  profileAvatarDataUrl={profileAvatarDataUrl}
+                  onChangeProfileName={setProfileName}
+                  onChangeProfileAvatar={setProfileAvatarDataUrl}
                   onToggleTransfersInRecent={() => setShowTransfersInRecent((v) => !v)}
                   onTogglePayeeCategorySuggestions={() => {
                     const next = !payeeCategorySuggestionsEnabled;

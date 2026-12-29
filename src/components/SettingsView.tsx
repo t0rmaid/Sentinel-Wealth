@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Camera,
   Check,
   ChevronDown,
   ChevronRight,
@@ -13,6 +14,7 @@ import {
   Search,
   Trash2,
   Upload,
+  UserRound,
   X,
 } from 'lucide-react';
 import type {
@@ -46,6 +48,7 @@ import { ResetAppModal } from './ResetAppModal';
 import { UpdateSection } from './UpdateSection';
 import { BackupAutomaticiSection } from './BackupAutomaticiSection';
 import { ExportNameModal } from './ExportNameModal';
+import { AvatarCropModal } from './AvatarCropModal';
 import type { AutoBackupMeta, AutoBackupSettings } from '../utils/autoBackup';
 import type { BackupKind } from '../utils/backupNaming';
 
@@ -147,6 +150,10 @@ interface SettingsViewProps {
   taskSwitcherPreviewsSupported?: boolean;
   allowTaskSwitcherPreviews?: boolean;
   onToggleTaskSwitcherPreviews?: () => void;
+  profileName?: string;
+  profileAvatarDataUrl?: string;
+  onChangeProfileName?: (name: string) => void;
+  onChangeProfileAvatar?: (dataUrl: string | undefined) => void;
 }
 
 const TABS: { id: SettingsTab; label: string }[] = [
@@ -251,8 +258,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   taskSwitcherPreviewsSupported = false,
   allowTaskSwitcherPreviews = false,
   onToggleTaskSwitcherPreviews,
+  profileName = '',
+  profileAvatarDataUrl,
+  onChangeProfileName,
+  onChangeProfileAvatar,
 }) => {
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
+  const [cropImageSrc, setCropImageSrc] = useState<string | null>(null);
   const [confirmDeleteInvestments, setConfirmDeleteInvestments] = useState(false);
   const [eulerpoolKeyInput, setEulerpoolKeyInput] = useState('');
 
@@ -624,6 +637,129 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {/* TAB 1: GENERALE */}
       {activeTab === 'general' && (
         <section className="space-y-6">
+          {/* Profilo personale (sidebar avatar + nome) */}
+          <div className="hairline-b pb-5" data-profile-settings>
+            <div className="mb-3 flex items-center gap-2">
+              <UserRound size={16} strokeWidth={1.7} style={{ color: 'var(--accent-primary)' }} />
+              <h2 className="text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+                Profilo
+              </h2>
+            </div>
+
+            <div
+              className="flex items-center gap-3.5 rounded-2xl p-3.5"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                border: '1px solid var(--border-hairline)',
+              }}
+            >
+              <div className="relative shrink-0">
+                <button
+                  type="button"
+                  onClick={() => avatarInputRef.current?.click()}
+                  aria-label="Cambia foto profilo"
+                  title="Cambia foto profilo"
+                  className="m3-pressable relative flex h-14 w-14 cursor-pointer items-center justify-center overflow-hidden rounded-full"
+                  style={{
+                    border: '2px solid var(--accent-primary)',
+                    backgroundColor: 'var(--bg-elevated)',
+                    color: 'var(--text-muted)',
+                  }}
+                >
+                  {profileAvatarDataUrl ? (
+                    <img
+                      src={profileAvatarDataUrl}
+                      alt="Foto profilo"
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <UserRound size={24} strokeWidth={1.6} />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => avatarInputRef.current?.click()}
+                  aria-label="Carica foto"
+                  className="absolute -right-0.5 -bottom-0.5 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full"
+                  style={{
+                    backgroundColor: 'var(--accent-fill)',
+                    color: 'var(--on-accent)',
+                    border: '2px solid var(--bg-surface)',
+                  }}
+                >
+                  <Camera size={12} strokeWidth={2.2} />
+                </button>
+                <input
+                  ref={avatarInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                      if (typeof reader.result === 'string') setCropImageSrc(reader.result);
+                    };
+                    reader.readAsDataURL(file);
+                  }}
+                />
+              </div>
+
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <label
+                  htmlFor="settings-profile-name"
+                  className="block text-[12px] font-medium"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  Nome visualizzato
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    id="settings-profile-name"
+                    type="text"
+                    maxLength={32}
+                    placeholder="Il tuo nome"
+                    value={profileName}
+                    onChange={(e) => onChangeProfileName?.(e.target.value)}
+                    className="min-h-[38px] min-w-0 flex-1 rounded-xl px-3 py-1.5 text-[14px] font-medium outline-none focus:border-[var(--accent-primary)]"
+                    style={{
+                      backgroundColor: 'var(--bg-input)',
+                      border: '1px solid var(--border-hairline)',
+                      color: 'var(--text-primary)',
+                    }}
+                  />
+                  {profileAvatarDataUrl && (
+                    <button
+                      type="button"
+                      onClick={() => onChangeProfileAvatar?.(undefined)}
+                      aria-label="Rimuovi foto profilo"
+                      title="Rimuovi foto"
+                      className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-[var(--bg-elevated)]"
+                      style={{
+                        border: '1px solid var(--border-hairline)',
+                        color: 'var(--semantic-negative)',
+                      }}
+                    >
+                      <Trash2 size={14} strokeWidth={1.8} />
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <AvatarCropModal
+            open={Boolean(cropImageSrc)}
+            imageSrc={cropImageSrc}
+            onCancel={() => setCropImageSrc(null)}
+            onConfirm={(dataUrl) => {
+              onChangeProfileAvatar?.(dataUrl);
+              setCropImageSrc(null);
+            }}
+          />
+
           {/* Default Expense & Income accounts */}
           <div className="hairline-b space-y-4 pb-6">
             <div>

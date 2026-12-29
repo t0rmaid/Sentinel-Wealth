@@ -99,6 +99,9 @@ export interface PersistedState {
     autoLockMinutes?: number;
     /** ADR-065: anteprime multitasking Android (default false = FLAG_SECURE attivo). */
     allowTaskSwitcherPreviews?: boolean;
+    /** Personalizzazione profilo locale (sidebar e Impostazioni). */
+    profileName?: string;
+    profileAvatarDataUrl?: string;
     isDemoMode: boolean;
   };
 }

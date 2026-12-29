@@ -261,37 +261,37 @@ export const BackupAutomaticiSection: React.FC<BackupAutomaticiSectionProps> = (
           )}
         </div>
 
-        {/* Riga 3: Investimenti JSON (nota singola chiara) */}
+        {/* Riga 3: Investimenti JSON con toggle a destra (coerente con Riga 1) */}
         {investmentsEnabled && (
           <div
-            className="pt-3"
+            className="flex items-center justify-between gap-3 pt-3"
             style={{ borderTop: '1px solid var(--border-hairline)' }}
           >
-            <label className="flex cursor-pointer items-start gap-2.5">
-              <input
-                type="checkbox"
-                data-auto-backup-investments
-                checked={settings.includeInvestmentsJson}
-                onChange={(e) => onChangeSettings({ includeInvestmentsJson: e.target.checked })}
-                disabled={!available}
-                className="mt-0.5 h-[18px] w-[18px] shrink-0 accent-[var(--accent-primary)] disabled:opacity-40"
-              />
-              <span className="min-w-0">
-                <span
-                  className="block text-[14px] font-semibold"
-                  style={{ color: 'var(--text-primary)' }}
-                >
-                  Includi investimenti (.json)
-                </span>
-                <span
-                  data-auto-backup-plaintext-warning
-                  className="mt-0.5 block text-[12px]"
-                  style={{ color: 'var(--semantic-warning)' }}
-                >
-                  Salvato in chiaro (solo broker e strumenti).
-                </span>
+            <div className="min-w-0">
+              <div
+                className="text-[14px] font-semibold"
+                style={{ color: 'var(--text-primary)' }}
+              >
+                Includi investimenti (.json)
+              </div>
+              <span
+                data-auto-backup-plaintext-warning
+                className="mt-0.5 block text-[12px]"
+                style={{ color: 'var(--semantic-warning)' }}
+              >
+                Salvato in chiaro (solo broker e strumenti).
               </span>
-            </label>
+            </div>
+            <span data-auto-backup-investments>
+              <BackupSwitch
+                checked={settings.includeInvestmentsJson}
+                onChange={() =>
+                  onChangeSettings({ includeInvestmentsJson: !settings.includeInvestmentsJson })
+                }
+                disabled={!available}
+                label="Includi investimenti (.json)"
+              />
+            </span>
           </div>
         )}
 
