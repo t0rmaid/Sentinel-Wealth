@@ -3399,8 +3399,8 @@ export function App() {
 
     if (id === 'accounts') {
       return (
-        <section key="accounts" aria-label="Conti preferiti" className="hairline-b pb-5">
-          <div className="mb-3 flex items-baseline justify-between">
+        <section key="accounts" aria-label="Conti preferiti" className="hairline-b pb-3">
+          <div className="mb-1.5 flex items-baseline justify-between">
             <h2
               className="flex items-center gap-2 text-[13px] font-semibold uppercase tracking-[0.1em]"
               style={{ color: 'var(--text-secondary)' }}
@@ -3421,7 +3421,7 @@ export function App() {
               Vedi tutti
             </button>
           </div>
-          <div className="grid grid-cols-1 gap-0 md:grid-cols-2 md:gap-y-4 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-0 md:grid-cols-2 md:gap-y-3 lg:grid-cols-4">
             {pinnedAccounts.map((acc, idx) => {
               const bal = accountBalances.get(acc.id) ?? 0;
               const isRowStartDesktop = idx % 4 === 0;
@@ -3436,7 +3436,7 @@ export function App() {
                     setAccountModalMode(acc.type === 'card' ? 'card' : 'account');
                     setAccountModalOpen(true);
                   }}
-                  className={`flex min-h-[56px] cursor-pointer items-center justify-between py-3 text-left transition-colors hover:bg-[var(--bg-surface)] md:block md:min-h-0 md:py-0 ${
+                  className={`flex min-h-[44px] cursor-pointer items-center justify-between py-2 text-left transition-colors hover:bg-[var(--bg-surface)] md:block md:min-h-0 md:py-0 ${
                     idx > 0 ? 'hairline-t md:border-t-0' : ''
                   } ${!isRowStartDesktop ? 'lg:hairline-l lg:pl-5' : ''} md:pr-4`}
                 >
@@ -3494,7 +3494,7 @@ export function App() {
 
       return (
         <section key="recentTx" aria-label="Transazioni recenti">
-          <div className="mb-3 flex items-baseline justify-between">
+          <div className="mb-1.5 flex items-baseline justify-between">
             <h2
               className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.1em]"
               style={{ color: 'var(--text-secondary)' }}
@@ -3671,11 +3671,11 @@ export function App() {
         </header>
 
         <div className="flex flex-1">
-          <main className="min-w-0 flex-1 px-4 pt-6 pb-24 sm:px-6 lg:px-8 lg:pb-10">
+          <main className="min-w-0 flex-1 px-4 pt-3.5 pb-24 sm:px-6 sm:pt-5 lg:px-8 lg:pb-10">
             <div className="mx-auto max-w-[1080px]">
               {/* DASHBOARD */}
               {view === 'dashboard' && (
-                <div className="fade-in space-y-7">
+                <div className="fade-in space-y-4 sm:space-y-5">
                   {homeSections.filter((s) => s.enabled).map((s) => renderHomeSection(s.id))}
                 </div>
               )}

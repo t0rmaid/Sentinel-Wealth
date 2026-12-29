@@ -26,7 +26,7 @@ const BalanceBars: React.FC<{
   const expPct = expense > 0 ? Math.max(4, Math.min(100, (expense / safeMax) * 100)) : 0;
 
   return (
-    <div className="mt-2.5 space-y-1.5" aria-hidden="true">
+    <div className="mt-1.5 space-y-1" aria-hidden="true">
       <div className="h-[7px] w-full overflow-hidden rounded-full" style={{ backgroundColor: 'var(--bg-elevated)' }}>
         <div
           className="h-full rounded-full transition-all duration-300"
@@ -83,7 +83,7 @@ const MonthBlock: React.FC<{
       <BalanceBars income={data.incomeCents} expense={data.expenseCents} maxScale={maxScale} />
 
       {/* Full-width aligned figures */}
-      <div className="mt-2.5 space-y-1 text-[13px] tabular-nums sm:text-sm">
+      <div className="mt-1.5 space-y-0.5 text-[13px] tabular-nums sm:text-sm">
         <div className="flex items-center justify-between gap-2">
           <span className="hidden sm:inline" style={{ color: 'var(--text-secondary)' }}>Entrate</span>
           <span className="sm:hidden" style={{ color: 'var(--text-secondary)' }}>Entr.</span>
@@ -133,8 +133,8 @@ export const MonthCompareStrip: React.FC<MonthCompareStripProps> = ({
   );
 
   return (
-    <section aria-label="Confronto bilancio mensile" className="hairline-t hairline-b py-4 sm:py-5">
-      <div className="mb-3 flex items-baseline justify-between">
+    <section aria-label="Confronto bilancio mensile" className="hairline-t hairline-b py-3 sm:py-4">
+      <div className="mb-1.5 flex items-baseline justify-between">
         <h2
           className="flex items-center gap-2 text-[13px] font-semibold uppercase tracking-[0.1em]"
           style={{ color: 'var(--text-secondary)' }}
