@@ -1,27 +1,32 @@
 import React, { useState } from 'react';
 import {
   AlertTriangle,
+  ArrowDownLeft,
+  ArrowUpRight,
   ChevronRight,
   Plus,
   RefreshCw,
   TrendingUp,
 } from 'lucide-react';
-import type { Broker, InvestmentAsset, TableDensity } from '../types';
+import type { Account, Broker, InvestmentAsset, TableDensity, Transaction } from '../types';
 import { resolveBankLogoId } from '../utils/bankLogos';
 import { BankLogo } from './BankLogo';
 import { AssetIssuerLogo } from './AssetIssuerLogo';
 import { ConfirmDialog } from './ConfirmDialog';
 import { InvestmentsFreshnessBadge } from './InvestmentsFreshnessBadge';
-import { formatEur, formatPct, getCostBasisCents, getLocalIsoDate } from '../utils/format';
+import { formatDateFull, formatEur, formatPct, getCostBasisCents, getLocalIsoDate } from '../utils/format';
 import {
   formatQuantity,
   getAssetPriceBadge,
   type InvestmentsFreshness,
 } from '../utils/investments';
+import { buildInvestmentLedgerEntries } from '../utils/investmentSync';
 
 interface InvestmentsViewProps {
   brokers: Broker[];
   assets: InvestmentAsset[];
+  accounts?: Account[];
+  transactions?: Transaction[];
   density: TableDensity;
   showBankLogos?: boolean;
   freshness: InvestmentsFreshness;
@@ -34,6 +39,7 @@ interface InvestmentsViewProps {
   onAddAsset: (brokerId?: string) => void;
   onEditAsset: (asset: InvestmentAsset) => void;
   onDeleteAsset: (asset: InvestmentAsset) => void;
+  onEditTransaction?: (tx: Transaction) => void;
 }
 
 function formatMaturityCountdown(maturityIso: string): { dateLabel: string; daysLabel: string; expired: boolean } {
@@ -60,6 +66,8 @@ function formatMaturityCountdown(maturityIso: string): { dateLabel: string; days
 export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
   brokers,
   assets,
+  accounts = [],
+  transactions = [],
   freshness,
   priceSyncing = false,
   onRefreshPrices,
@@ -68,9 +76,16 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
   onDeleteBroker,
   onAddAsset,
   onEditAsset,
+  onEditTransaction,
 }) => {
+  const [activeTab, setActiveTab] = useState<'portfolio' | 'history'>('portfolio');
   const [deleteBrokerTarget, setDeleteBrokerTarget] = useState<Broker | null>(null);
   const [blockedBroker, setBlockedBroker] = useState<{ broker: Broker; count: number } | null>(null);
+
+  const ledgerEntries = React.useMemo(
+    () => buildInvestmentLedgerEntries(brokers, assets, accounts, transactions),
+    [brokers, assets, accounts, transactions]
+  );
 
   const totalCurrent = assets.reduce((s, a) => s + a.currentValueCents, 0);
   const totalCost = assets.reduce((s, a) => s + getCostBasisCents(a), 0);
@@ -166,8 +181,137 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
         </div>
       </div>
 
-      {/* Elenco Broker & Asset */}
-      {brokers.length === 0 ? (
+      {/* Tab Portafoglio | Storico */}
+      <div
+        className="grid grid-cols-2 gap-1 rounded-xl p-1"
+        style={{
+          backgroundColor: 'var(--bg-surface)',
+          border: '1px solid var(--border-hairline)',
+        }}
+      >
+        {(
+          [
+            { id: 'portfolio', label: 'Portafoglio' },
+            { id: 'history', label: `Storico (${ledgerEntries.length})` },
+          ] as const
+        ).map((tabOpt) => {
+          const active = activeTab === tabOpt.id;
+          return (
+            <button
+              key={tabOpt.id}
+              type="button"
+              data-investments-tab={tabOpt.id}
+              onClick={() => setActiveTab(tabOpt.id)}
+              className="min-h-[40px] cursor-pointer rounded-lg px-3 text-[14px] font-semibold transition-colors"
+              style={{
+                backgroundColor: active ? 'var(--bg-elevated)' : 'transparent',
+                color: active ? 'var(--text-primary)' : 'var(--text-muted)',
+              }}
+            >
+              {tabOpt.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {activeTab === 'history' ? (
+        ledgerEntries.length === 0 ? (
+          <div
+            className="rounded-2xl px-6 py-10 text-center text-[14px]"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              border: '1px solid var(--border-hairline)',
+              color: 'var(--text-muted)',
+            }}
+          >
+            Nessun movimento investimenti registrato. Collega un conto liquidità al broker per vedere anche versamenti e prelievi.
+          </div>
+        ) : (
+          <div
+            className="divide-y divide-[var(--border-hairline)] overflow-hidden rounded-2xl"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              border: '1px solid var(--border-hairline)',
+            }}
+          >
+            {ledgerEntries.map((entry) => {
+              const isIn = entry.kind === 'transfer_in';
+              const isTransfer = entry.kind === 'transfer_in' || entry.kind === 'transfer_out';
+              const amountColor = isIn
+                ? 'var(--semantic-positive)'
+                : isTransfer
+                ? 'var(--semantic-transfer)'
+                : 'var(--text-primary)';
+
+              return (
+                <button
+                  key={entry.id}
+                  type="button"
+                  onClick={() => {
+                    if (entry.kind === 'buy_etf' || entry.kind === 'buy_bond') {
+                      onEditAsset(entry.asset);
+                    } else if (onEditTransaction) {
+                      onEditTransaction(entry.transaction);
+                    }
+                  }}
+                  className="m3-pressable flex min-h-[60px] w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left hover:bg-[var(--bg-elevated)]"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
+                      style={{
+                        backgroundColor: isIn
+                          ? 'var(--semantic-positive-soft)'
+                          : isTransfer
+                          ? 'var(--semantic-transfer-soft)'
+                          : 'var(--accent-soft)',
+                        color: isIn
+                          ? 'var(--semantic-positive)'
+                          : isTransfer
+                          ? 'var(--semantic-transfer)'
+                          : 'var(--accent-primary)',
+                      }}
+                    >
+                      {isIn ? (
+                        <ArrowDownLeft size={16} strokeWidth={2} />
+                      ) : isTransfer ? (
+                        <ArrowUpRight size={16} strokeWidth={2} />
+                      ) : (
+                        <TrendingUp size={16} strokeWidth={1.9} />
+                      )}
+                    </span>
+                    <div className="min-w-0">
+                      <div
+                        className="truncate text-[15px] font-semibold"
+                        style={{ color: 'var(--text-primary)' }}
+                      >
+                        {entry.title}
+                      </div>
+                      <div
+                        className="truncate text-[13px]"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        {formatDateFull(entry.date)} · {entry.subtitle}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <span
+                      className="text-[15px] font-semibold tabular-nums"
+                      style={{ color: amountColor }}
+                    >
+                      {isIn ? '+' : '−'}
+                      {formatEur(entry.amountCents)}
+                    </span>
+                    <ChevronRight size={16} style={{ color: 'var(--text-muted)' }} />
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )
+      ) : /* Elenco Broker & Asset */
+      brokers.length === 0 ? (
         <div
           className="flex flex-col items-center justify-center rounded-2xl px-6 py-12 text-center"
           style={{

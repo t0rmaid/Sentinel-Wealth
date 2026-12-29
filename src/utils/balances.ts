@@ -1,7 +1,10 @@
 import type { Account, Transaction, TransactionKind } from '../types';
 
 /** ADR-042: forma minima di un movimento per applicarne l'effetto su un saldo. */
-export type BalanceDeltaTx = Pick<Transaction, 'kind' | 'amountCents' | 'accountId' | 'toAccountId'>;
+export type BalanceDeltaTx = Pick<
+  Transaction,
+  'kind' | 'amountCents' | 'accountId' | 'toAccountId' | 'isInvestmentMove'
+>;
 
 /**
  * Applica (+1) o annulla (-1) l'effetto di un movimento sui saldi.
@@ -17,9 +20,11 @@ export function applyTransactionDelta(
     balances.set(tx.accountId, (balances.get(tx.accountId) ?? 0) + amount);
   } else if (tx.kind === 'expense') {
     balances.set(tx.accountId, (balances.get(tx.accountId) ?? 0) - amount);
-  } else if (tx.kind === 'transfer' && tx.toAccountId) {
+  } else if (tx.kind === 'transfer' && (tx.toAccountId || tx.isInvestmentMove)) {
     balances.set(tx.accountId, (balances.get(tx.accountId) ?? 0) - amount);
-    balances.set(tx.toAccountId, (balances.get(tx.toAccountId) ?? 0) + amount);
+    if (tx.toAccountId) {
+      balances.set(tx.toAccountId, (balances.get(tx.toAccountId) ?? 0) + amount);
+    }
   }
 }
 

@@ -113,12 +113,15 @@ import {
   resolveManualExportFilename,
 } from './utils/backupNaming';
 import {
-  buildInvestmentsCarryForward,
   getInvestmentsFreshness,
   isValidIsin,
   normalizeIsin,
   upsertAssetValuation,
 } from './utils/investments';
+import {
+  buildInvestmentsHistoryWithBackfill,
+  syncBrokerInvestmentTransactions,
+} from './utils/investmentSync';
 import { fetchEulerpoolEtfQuote } from './utils/eulerpool';
 import {
   VaultCorruptError,
@@ -937,13 +940,21 @@ export function App() {
     [assets, investmentsEnabled, todayIso, offline, lastPriceSyncAt, lastPriceSyncError]
   );
 
-  // Dynamic monthly wealth history + ADR-038 real investments series with carry-forward.
+  // ADR-073: sincronizza automaticamente gli acquisti ETF/BOT sul conto liquidità collegato al broker.
+  useEffect(() => {
+    if (!dbReady || vaultLocked || isDemoMode) return;
+    setTransactions((prev) => {
+      const synced = syncBrokerInvestmentTransactions(brokers, assets, prev);
+      return synced.changed ? synced.transactions : prev;
+    });
+  }, [dbReady, vaultLocked, isDemoMode, brokers, assets]);
+
+  // Dynamic monthly wealth history + ADR-038/073 real investments series with purchase-date backfill.
   const wealthHistory: WealthPoint[] = useMemo(() => {
-    const activeAssetIds = assets.map((a) => a.id);
     if (isDemoMode) {
       const dates = initialWealthHistory.map((p) => p.date);
       const invSeries = investmentsEnabled
-        ? buildInvestmentsCarryForward(valuations, activeAssetIds, dates)
+        ? buildInvestmentsHistoryWithBackfill(valuations, assets, dates)
         : dates.map(() => 0);
       return initialWealthHistory.map((pt, idx) => {
         if (idx === dates.length - 1) {
@@ -972,7 +983,12 @@ export function App() {
     const byMonth = new Map<string, number>();
     for (const tx of visibleTransactions) {
       const key = tx.date.slice(0, 7);
-      const d = tx.kind === 'income' ? tx.amountCents : tx.kind === 'expense' ? -tx.amountCents : 0;
+      const d =
+        tx.kind === 'income'
+          ? tx.amountCents
+          : tx.kind === 'expense' || tx.isInvestmentMove
+          ? -tx.amountCents
+          : 0;
       byMonth.set(key, (byMonth.get(key) ?? 0) + d);
     }
     const keys = Array.from(byMonth.keys()).sort();
@@ -991,7 +1007,7 @@ export function App() {
 
     const dates = keys.map((mKey) => `${mKey}-28`);
     const invSeries = investmentsEnabled
-      ? buildInvestmentsCarryForward(valuations, activeAssetIds, dates)
+      ? buildInvestmentsHistoryWithBackfill(valuations, assets, dates)
       : dates.map(() => 0);
 
     let running = baseLiq;
@@ -3873,6 +3889,8 @@ export function App() {
                 <InvestmentsView
                   brokers={brokers}
                   assets={assets}
+                  accounts={accounts}
+                  transactions={transactions}
                   density="compact"
                   showBankLogos={showBankLogos}
                   freshness={investmentsFreshness}
@@ -3899,6 +3917,7 @@ export function App() {
                     setAssetModalOpen(true);
                   }}
                   onDeleteAsset={handleDeleteAsset}
+                  onEditTransaction={openEditTransaction}
                 />
               )}
 
@@ -4226,6 +4245,7 @@ export function App() {
       <BrokerModal
         open={brokerModalOpen}
         editingBroker={editingBroker}
+        accounts={accounts}
         assetCount={editingBroker ? assets.filter((a) => a.brokerId === editingBroker.id).length : 0}
         onClose={() => {
           setBrokerModalOpen(false);

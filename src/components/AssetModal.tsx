@@ -88,6 +88,8 @@ export const AssetModal: React.FC<AssetModalProps> = ({
   const [purchasePricePctText, setPurchasePricePctText] = useState('');
   const [bondFeesText, setBondFeesText] = useState('');
   const [bondTaxesText, setBondTaxesText] = useState('');
+  const [purchaseDate, setPurchaseDate] = useState(todayIso);
+  const [purchaseDatePickerOpen, setPurchaseDatePickerOpen] = useState(false);
   const [maturityDate, setMaturityDate] = useState('');
 
   // Valore attuale (override manuale per ETF, principale per BOT)
@@ -145,6 +147,7 @@ export const AssetModal: React.FC<AssetModalProps> = ({
       setBondTaxesText(
         editingAsset.bondTaxesCents != null ? formatEuroInput(editingAsset.bondTaxesCents) : ''
       );
+      setPurchaseDate(editingAsset.purchaseDate || editingAsset.lastValuedAt || todayIso);
       setMaturityDate(editingAsset.maturityDate ?? '');
       setCurrentValueText(formatEuroInput(editingAsset.currentValueCents));
       // In modifica: Anagrafica collassata, form nuovo acquisto chiuso (focus sui lotti esistenti)
@@ -162,6 +165,7 @@ export const AssetModal: React.FC<AssetModalProps> = ({
       setPurchasePricePctText('');
       setBondFeesText('');
       setBondTaxesText('');
+      setPurchaseDate(todayIso);
       setMaturityDate('');
       setCurrentValueText('');
       // In creazione: entrambe le sezioni aperte
@@ -412,6 +416,7 @@ export const AssetModal: React.FC<AssetModalProps> = ({
       purchasePricePct: bondCalc.pricePct,
       bondFeesCents: bondCalc.feesCents,
       bondTaxesCents: bondCalc.taxesCents,
+      purchaseDate: purchaseDate || todayIso,
       maturityDate: maturityDate || undefined,
       currentValueCents: bondCalc.totalPaidCents,
       lastValuedAt: todayIso,
@@ -997,16 +1002,29 @@ export const AssetModal: React.FC<AssetModalProps> = ({
                   </div>
                 </div>
 
-                <div>
-                  <label className="mb-1 block text-[13px] font-medium" style={{ color: 'var(--text-secondary)' }}>
-                    Scadenza
-                  </label>
-                  <CustomDatePicker
-                    value={maturityDate || todayIso}
-                    onChange={setMaturityDate}
-                    open={maturityPickerOpen}
-                    onOpenChange={setMaturityPickerOpen}
-                  />
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="mb-1 block text-[13px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                      Data acquisto
+                    </label>
+                    <CustomDatePicker
+                      value={purchaseDate || todayIso}
+                      onChange={setPurchaseDate}
+                      open={purchaseDatePickerOpen}
+                      onOpenChange={setPurchaseDatePickerOpen}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[13px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                      Scadenza
+                    </label>
+                    <CustomDatePicker
+                      value={maturityDate || todayIso}
+                      onChange={setMaturityDate}
+                      open={maturityPickerOpen}
+                      onOpenChange={setMaturityPickerOpen}
+                    />
+                  </div>
                 </div>
 
                 {/* Riepilogo live automatico */}

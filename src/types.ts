@@ -85,6 +85,9 @@ export interface Transaction {
   recurringRuleId?: string;
   /** Timestamp di creazione in ms epoch (usato per ordinare le spese dello stesso giorno). */
   createdAt?: number;
+  /** ADR-073: movimento generato da acquisto ETF/BOT collegato al conto liquidità del broker. */
+  isInvestmentMove?: boolean;
+  investmentRefId?: string;
 }
 
 export type DebtCreditDirection = 'credit' | 'debit';
@@ -138,6 +141,8 @@ export interface Broker {
   showBrokerLogo?: boolean;
   showAssetLogos?: boolean;
   showAssetNames?: boolean;
+  /** ADR-073: conto di liquidità collegato al broker (scala automaticamente gli acquisti). */
+  linkedAccountId?: string;
 }
 
 /** ADR-033: voci nel Cestino (soft-delete con ripristino entro 30 giorni). */
@@ -245,6 +250,8 @@ export interface InvestmentAsset {
   /** ADR-072: commissioni e imposte dell'acquisto obbligazionario. */
   bondFeesCents?: number;
   bondTaxesCents?: number;
+  /** ADR-073: data di acquisto BOT/obbligazione (YYYY-MM-DD). */
+  purchaseDate?: string;
   maturityDate?: string;
   currentValueCents: number;
   /** Data (YYYY-MM-DD) a cui si riferisce l'ultimo valore noto (EOD per ETF Auto). */

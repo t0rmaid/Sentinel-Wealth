@@ -301,6 +301,11 @@ function ensureMigrations(db: Database): void {
   addColumnIfMissing(db, 'ALTER TABLE assets ADD COLUMN purchase_price_pct REAL;');
   addColumnIfMissing(db, 'ALTER TABLE assets ADD COLUMN bond_fees_cents INTEGER;');
   addColumnIfMissing(db, 'ALTER TABLE assets ADD COLUMN bond_taxes_cents INTEGER;');
+  // ADR-073: collegamento broker <-> conto liquidità e data acquisto BOT.
+  addColumnIfMissing(db, 'ALTER TABLE brokers ADD COLUMN linked_account_id TEXT;');
+  addColumnIfMissing(db, 'ALTER TABLE assets ADD COLUMN purchase_date TEXT;');
+  addColumnIfMissing(db, 'ALTER TABLE transactions ADD COLUMN is_investment_move INTEGER;');
+  addColumnIfMissing(db, 'ALTER TABLE transactions ADD COLUMN investment_ref_id TEXT;');
 }
 
 interface PersistedSnapshot {
@@ -774,8 +779,9 @@ function writeAllToDb(
       const insTx = db.prepare(`
         INSERT INTO transactions (
           id, date, amount_cents, kind, account_id, to_account_id,
-          category_id, category, payee, is_reimbursement, note, recurring_rule_id, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+          category_id, category, payee, is_reimbursement, note, recurring_rule_id, created_at,
+          is_investment_move, investment_ref_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
       `);
       state.transactions.forEach((t) => {
         insTx.run([
@@ -792,6 +798,8 @@ function writeAllToDb(
           t.note ?? '',
           t.recurringRuleId ?? null,
           t.createdAt ?? null,
+          t.isInvestmentMove ? 1 : 0,
+          t.investmentRefId ?? null,
         ]);
       });
       insTx.free();
@@ -860,7 +868,7 @@ function writeAllToDb(
     if (changes.brokers) {
       db.run('DELETE FROM brokers;');
       const insBr = db.prepare(
-        'INSERT INTO brokers (id, name, note, show_broker_logo, show_asset_logos, show_asset_names) VALUES (?, ?, ?, ?, ?, ?);'
+        'INSERT INTO brokers (id, name, note, show_broker_logo, show_asset_logos, show_asset_names, linked_account_id) VALUES (?, ?, ?, ?, ?, ?, ?);'
       );
       state.brokers.forEach((b) => {
         insBr.run([
@@ -870,6 +878,7 @@ function writeAllToDb(
           b.showBrokerLogo === false ? 0 : 1,
           b.showAssetLogos === false ? 0 : 1,
           b.showAssetNames === false ? 0 : 1,
+          b.linkedAccountId ?? null,
         ]);
       });
       insBr.free();
@@ -884,8 +893,8 @@ function writeAllToDb(
           nominal_value_cents, purchase_cost_cents, maturity_date,
           current_value_cents, last_valued_at,
           price_source, last_price_sync_at, last_price_error, quote_currency,
-          purchase_price_pct, bond_fees_cents, bond_taxes_cents
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+          purchase_price_pct, bond_fees_cents, bond_taxes_cents, purchase_date
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
       `);
       state.assets.forEach((a) => {
         insAs.run([
@@ -910,6 +919,7 @@ function writeAllToDb(
           a.purchasePricePct ?? null,
           a.bondFeesCents ?? null,
           a.bondTaxesCents ?? null,
+          a.purchaseDate ?? null,
         ]);
       });
       insAs.free();
@@ -1027,6 +1037,8 @@ function readAllFromDb(db: Database, fallback: PersistedState): PersistedState {
     note: String(r.note ?? ''),
     recurringRuleId: r.recurring_rule_id ? String(r.recurring_rule_id) : undefined,
     createdAt: r.created_at != null ? Number(r.created_at) : undefined,
+    isInvestmentMove: Number(r.is_investment_move ?? 0) === 1 ? true : undefined,
+    investmentRefId: r.investment_ref_id ? String(r.investment_ref_id) : undefined,
   }));
 
   const debtsCredits: DebtCredit[] = queryRows(db, 'SELECT * FROM debts_credits ORDER BY date DESC').map((r) => ({
@@ -1073,6 +1085,7 @@ function readAllFromDb(db: Database, fallback: PersistedState): PersistedState {
     showBrokerLogo: r.show_broker_logo == null ? true : Number(r.show_broker_logo) === 1,
     showAssetLogos: r.show_asset_logos == null ? true : Number(r.show_asset_logos) === 1,
     showAssetNames: r.show_asset_names == null ? true : Number(r.show_asset_names) === 1,
+    linkedAccountId: r.linked_account_id ? String(r.linked_account_id) : undefined,
   }));
 
   const assets: InvestmentAsset[] = queryRows(db, 'SELECT * FROM assets').map((r) => ({
@@ -1090,6 +1103,7 @@ function readAllFromDb(db: Database, fallback: PersistedState): PersistedState {
     purchasePricePct: r.purchase_price_pct != null ? Number(r.purchase_price_pct) : undefined,
     bondFeesCents: r.bond_fees_cents != null ? Number(r.bond_fees_cents) : undefined,
     bondTaxesCents: r.bond_taxes_cents != null ? Number(r.bond_taxes_cents) : undefined,
+    purchaseDate: r.purchase_date ? String(r.purchase_date) : undefined,
     maturityDate: r.maturity_date ? String(r.maturity_date) : undefined,
     currentValueCents: Number(r.current_value_cents),
     lastValuedAt: String(r.last_valued_at),

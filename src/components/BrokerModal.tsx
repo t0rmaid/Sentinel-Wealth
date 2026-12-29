@@ -1,15 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Plus, Trash2, X } from 'lucide-react';
-import type { Broker } from '../types';
+import type { Account, Broker } from '../types';
 import { newId } from '../utils/ids';
 import { useModalA11y } from '../hooks/useModalA11y';
 import { resolveBankLogoId } from '../utils/bankLogos';
 import { BankLogo } from './BankLogo';
+import { PickerSelect } from './PickerSelect';
 
 interface BrokerModalProps {
   open: boolean;
   editingBroker?: Broker | null;
+  accounts?: Account[];
   assetCount?: number;
   onClose: () => void;
   onSave: (broker: Broker) => void;
@@ -63,6 +65,7 @@ const ToggleRow: React.FC<ToggleRowProps> = ({ label, checked, onChange }) => (
 export const BrokerModal: React.FC<BrokerModalProps> = ({
   open,
   editingBroker,
+  accounts = [],
   assetCount = 0,
   onClose,
   onSave,
@@ -71,6 +74,7 @@ export const BrokerModal: React.FC<BrokerModalProps> = ({
 }) => {
   const [name, setName] = useState('');
   const [note, setNote] = useState('');
+  const [linkedAccountId, setLinkedAccountId] = useState('');
   const [showBrokerLogo, setShowBrokerLogo] = useState(true);
   const [showAssetLogos, setShowAssetLogos] = useState(true);
   const [showAssetNames, setShowAssetNames] = useState(true);
@@ -80,6 +84,7 @@ export const BrokerModal: React.FC<BrokerModalProps> = ({
     if (!open) return;
     setName(editingBroker?.name ?? '');
     setNote(editingBroker?.note ?? '');
+    setLinkedAccountId(editingBroker?.linkedAccountId ?? '');
     setShowBrokerLogo(editingBroker?.showBrokerLogo !== false);
     setShowAssetLogos(editingBroker?.showAssetLogos !== false);
     setShowAssetNames(editingBroker?.showAssetNames !== false);
@@ -103,6 +108,7 @@ export const BrokerModal: React.FC<BrokerModalProps> = ({
       id: editingBroker?.id ?? newId('br'),
       name: cleanName,
       note: note.trim() || undefined,
+      linkedAccountId: linkedAccountId || undefined,
       showBrokerLogo,
       showAssetLogos,
       showAssetNames,
@@ -219,6 +225,32 @@ export const BrokerModal: React.FC<BrokerModalProps> = ({
               style={fieldStyle}
             />
           </div>
+
+          {accounts.length > 0 && (
+            <div>
+              <label className="mb-1.5 block text-[13px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+                Conto liquidità collegato
+              </label>
+              <PickerSelect
+                value={linkedAccountId}
+                onChange={setLinkedAccountId}
+                title="Conto liquidità broker"
+                options={[
+                  { value: '', label: 'Nessun conto collegato' },
+                  ...accounts
+                    .filter((a) => !a.isArchived && a.type !== 'card')
+                    .map((a) => ({
+                      value: a.id,
+                      label: a.isBroker ? `${a.name} (Broker)` : a.name,
+                    })),
+                ]}
+                triggerClassName="min-h-[46px] text-[15px]"
+              />
+              <p className="mt-1 text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                Scala automaticamente gli acquisti ETF/BOT da questo conto (escluso dal Bilancio).
+              </p>
+            </div>
+          )}
 
           {/* Toggle visualizzazione per singolo broker */}
           <div
