@@ -3244,7 +3244,7 @@ export function App() {
       </div>
 
       {/* Footer profilo utente: avatar con cornice palette + nome + versione app (Opzione A) */}
-      <div className="hairline-t pt-3.5">
+      <div className="hairline-t pt-2.5">
         <button
           type="button"
           data-sidebar-profile
@@ -3252,9 +3252,9 @@ export function App() {
           className="m3-pressable flex w-full cursor-pointer items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors hover:bg-[var(--bg-elevated)]"
         >
           <span
-            className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full"
+            className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full"
             style={{
-              border: '2px solid var(--accent-primary)',
+              border: '2.5px solid var(--accent-primary)',
               backgroundColor: 'var(--bg-elevated)',
               color: 'var(--text-muted)',
             }}
@@ -3266,12 +3266,12 @@ export function App() {
                 className="h-full w-full object-cover"
               />
             ) : (
-              <UserRound size={19} strokeWidth={1.7} />
+              <UserRound size={22} strokeWidth={1.7} />
             )}
           </span>
           <div className="min-w-0 flex-1">
             <div
-              className="truncate text-[14px] font-semibold"
+              className="truncate text-[15px] font-semibold"
               style={{ color: 'var(--text-primary)' }}
             >
               {profileName.trim() || 'Profilo'}

@@ -35,7 +35,31 @@ export const AvatarCropModal: React.FC<AvatarCropModalProps> = ({
     if (!open || !imageSrc) return;
     setZoom(1);
     setOffset({ x: 0, y: 0 });
-    setNaturalSize(null);
+
+    let cancelled = false;
+    const probe = new Image();
+    probe.onload = () => {
+      if (!cancelled && probe.naturalWidth > 0 && probe.naturalHeight > 0) {
+        setNaturalSize({ w: probe.naturalWidth, h: probe.naturalHeight });
+      }
+    };
+    probe.src = imageSrc;
+
+    // Fallback se l'immagine DOM è già decodificata sincronamente (data URL su WebView).
+    if (probe.complete && probe.naturalWidth > 0 && probe.naturalHeight > 0) {
+      setNaturalSize({ w: probe.naturalWidth, h: probe.naturalHeight });
+    } else if (imgRef.current?.complete && imgRef.current.naturalWidth > 0) {
+      setNaturalSize({
+        w: imgRef.current.naturalWidth,
+        h: imgRef.current.naturalHeight,
+      });
+    } else {
+      setNaturalSize(null);
+    }
+
+    return () => {
+      cancelled = true;
+    };
   }, [open, imageSrc]);
 
   if (!open || !imageSrc) return null;
