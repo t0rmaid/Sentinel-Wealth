@@ -7,6 +7,7 @@ import {
   ChevronUp,
   CornerDownRight,
   EyeOff,
+  FileSpreadsheet,
   Plus,
   Star,
 } from 'lucide-react';
@@ -26,6 +27,9 @@ interface AccountsViewProps {
   onEditAccount: (account: Account) => void;
   /** ADR-065: spostamento touch di conti/Pocket (delta -1/+1 nello scope visibile). */
   onMoveAccount?: (accountId: string, delta: number, visibleIds: string[]) => void;
+  /** Esporta foglio .xlsx di censimento saldi nella cartella Documenti/SentinelWealth. */
+  onExportReconciliation?: () => void | Promise<void>;
+  exportingReconciliation?: boolean;
 }
 
 const ACCOUNT_TYPE_META: Record<AccountType, { label: string }> = {
@@ -44,6 +48,8 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
   onAddAccount,
   onEditAccount,
   onMoveAccount,
+  onExportReconciliation,
+  exportingReconciliation = false,
 }) => {
   // ADR-050: archiviati collassati di default a ogni apertura.
   const [archivedOpen, setArchivedOpen] = useState(false);
@@ -285,50 +291,81 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
   return (
     <div className="fade-in space-y-6">
       <section aria-label="Conti">
-        <div className="hairline-b flex flex-wrap items-center justify-between gap-2 pb-4">
-          <h2 className="text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-            Conti
-          </h2>
+        <div className="hairline-b flex items-center justify-between gap-2 pb-2.5">
+          <span
+            className="min-w-0 truncate text-[13px] font-medium tabular-nums"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            {activeOrdered.length === 1 ? '1 conto' : `${activeOrdered.length} conti`}
+          </span>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={onAddAccount}
+              className="m3-pressable inline-flex min-h-[36px] shrink-0 cursor-pointer items-center gap-1 rounded-xl px-3 py-1.5 text-[13px] font-semibold"
+              style={{
+                backgroundColor: 'var(--accent-soft)',
+                border: '1px solid var(--accent-primary)',
+                color: 'var(--accent-primary)',
+              }}
+            >
+              <Plus size={15} strokeWidth={2.2} />
+              Nuovo conto
+            </button>
+
+            {activeOrdered.length > 0 && onExportReconciliation && (
+              <button
+                type="button"
+                data-export-reconciliation
+                disabled={exportingReconciliation}
+                onClick={onExportReconciliation}
+                aria-label="Esporta censimento Excel"
+                title="Esporta censimento Excel (.xlsx)"
+                className="m3-pressable inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-[var(--bg-elevated)] disabled:cursor-wait disabled:opacity-60"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  border: '1px solid var(--border-strong)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                <FileSpreadsheet size={15} strokeWidth={1.85} />
+              </button>
+            )}
+
             {activeOrdered.length > 1 && onMoveAccount && (
               <button
                 type="button"
                 data-reorder-accounts-toggle
                 aria-pressed={reorderMode}
+                aria-label={reorderMode ? 'Conferma ordine' : 'Riordina conti'}
+                title={reorderMode ? 'Conferma ordine' : 'Riordina conti'}
                 onClick={() => setReorderMode((mode) => !mode)}
-                className="m3-pressable inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium sm:min-h-9"
+                className="m3-pressable inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-[var(--bg-elevated)]"
                 style={{
-                  backgroundColor: reorderMode ? 'var(--accent-soft)' : 'transparent',
-                  border: `1px solid ${reorderMode ? 'var(--accent-primary)' : 'var(--border-hairline)'}`,
-                  color: reorderMode ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                  backgroundColor: reorderMode
+                    ? 'var(--semantic-positive-soft)'
+                    : 'var(--bg-surface)',
+                  border: `1px solid ${
+                    reorderMode ? 'var(--semantic-positive)' : 'var(--border-strong)'
+                  }`,
+                  color: reorderMode ? 'var(--semantic-positive)' : 'var(--text-primary)',
                 }}
               >
                 {reorderMode ? (
-                  <Check size={14} strokeWidth={2} />
+                  <Check size={16} strokeWidth={2.3} />
                 ) : (
-                  <ArrowUpDown size={14} strokeWidth={1.7} />
+                  <ArrowUpDown size={15} strokeWidth={1.85} />
                 )}
-                {reorderMode ? 'Fine' : 'Riordina'}
               </button>
             )}
-
-            <button
-              type="button"
-              onClick={onAddAccount}
-              className="m3-pressable inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium sm:min-h-9"
-              style={{ backgroundColor: 'var(--accent-fill)', color: 'var(--on-accent)' }}
-            >
-              <Plus size={14} strokeWidth={2} />
-              Nuovo conto
-            </button>
           </div>
         </div>
 
         {reorderMode && onMoveAccount && (
           <div
             data-reorder-accounts-hint
-            className="mt-3 flex items-start gap-2 rounded-xl px-3 py-2 text-[11px] leading-relaxed"
+            className="mt-2.5 flex items-start gap-2 rounded-xl px-3 py-2 text-[11px] leading-relaxed"
             style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--text-secondary)' }}
           >
             <ArrowUpDown
@@ -340,7 +377,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
             />
             <span>
               Usa le frecce per riordinare. Un conto principale si sposta insieme ai suoi Pocket; i Pocket si spostano
-              dentro il conto genitore. Tocca «Fine» per tornare alla modifica.
+              dentro il conto genitore. Tocca la spunta verde per confermare.
             </span>
           </div>
         )}

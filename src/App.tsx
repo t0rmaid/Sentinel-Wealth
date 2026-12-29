@@ -113,6 +113,11 @@ import {
   resolveManualExportFilename,
 } from './utils/backupNaming';
 import {
+  XLSX_MIME_TYPE,
+  buildReconciliationFilename,
+  buildReconciliationXlsxBytes,
+} from './utils/reconciliationXlsx';
+import {
   getInvestmentsFreshness,
   isValidIsin,
   normalizeIsin,
@@ -387,6 +392,7 @@ export function App() {
   const [toast, setToast] = useState<ToastState | null>(null);
   // ADR-048: esito persistente delle esportazioni (dialog con file, percorso e condivisione).
   const [exportOutcome, setExportOutcome] = useState<ExportOutcome | null>(null);
+  const [exportingReconciliation, setExportingReconciliation] = useState(false);
   // ADR-036: fase di uscita del toast per l'animazione (poi smontato).
   const [toastLeaving, setToastLeaving] = useState(false);
   const toastTimerRef = useRef<number | null>(null);
@@ -2504,6 +2510,59 @@ export function App() {
     setBackupImportError(null);
   };
 
+  const handleExportReconciliation = async (): Promise<void> => {
+    if (exportingReconciliation) return;
+    setExportingReconciliation(true);
+    setExportOutcome(null);
+    let shareBytes: Uint8Array | null = null;
+    let shareName = '';
+    try {
+      const now = new Date();
+      const bytes = buildReconciliationXlsxBytes(accounts, accountBalances);
+      const filename = buildReconciliationFilename(now);
+      shareBytes = bytes;
+      shareName = filename;
+      const saved = await saveVaultFile(bytes, filename, XLSX_MIME_TYPE);
+      if (saved.mode === 'native') {
+        setExportOutcome({
+          tone: 'success',
+          title: 'Censimento esportato',
+          description:
+            'Il file Excel (.xlsx) è pronto nella cartella Documenti con formule e colori automatici.',
+          filename: saved.filename,
+          location: saved.location,
+          sizeBytes: saved.sizeBytes,
+          onShare: () => shareVaultFile(bytes, saved.filename),
+          shareLabel: saved.platform === 'desktop' ? 'Apri cartella' : undefined,
+        });
+      } else {
+        setExportOutcome({
+          tone: 'success',
+          title: 'Censimento esportato',
+          description: 'Download avviato dal browser. Controlla la cartella Download.',
+          filename,
+          sizeBytes: saved.sizeBytes,
+        });
+      }
+    } catch (err) {
+      console.error('Reconciliation export failed:', err);
+      const fallbackBytes = shareBytes;
+      setExportOutcome({
+        tone: 'error',
+        title: 'Esportazione censimento non riuscita',
+        description:
+          err instanceof Error && err.message
+            ? err.message
+            : 'Impossibile salvare il foglio di censimento.',
+        filename: fallbackBytes ? shareName : undefined,
+        onShare: fallbackBytes ? () => shareVaultFile(fallbackBytes, shareName) : undefined,
+        shareLabel: 'Condividi invece',
+      });
+    } finally {
+      setExportingReconciliation(false);
+    }
+  };
+
   const handleExportInvestmentsBackup = async (customName?: string): Promise<boolean> => {
     setExportOutcome(null);
     let shareBytes: Uint8Array | null = null;
@@ -4011,6 +4070,8 @@ export function App() {
                     setAccountModalOpen(true);
                   }}
                   onMoveAccount={handleMoveAccount}
+                  onExportReconciliation={handleExportReconciliation}
+                  exportingReconciliation={exportingReconciliation}
                 />
               )}
 
