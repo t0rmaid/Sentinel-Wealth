@@ -112,14 +112,7 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
     <div className="fade-in space-y-3.5 pb-8">
       {/* Portfolio Header Summary */}
       <div className="hairline-b pb-3.5">
-        <div
-          className="text-[12px] font-medium uppercase tracking-wider"
-          style={{ color: 'var(--text-muted)' }}
-        >
-          Valore attuale portafoglio
-        </div>
-
-        <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
           <div
             className="text-3xl font-semibold tracking-tight tabular-nums sm:text-4xl"
             style={{ color: 'var(--text-primary)' }}
@@ -145,10 +138,12 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
           {assets.length === 1 ? '1 strumento' : `${assets.length} strumenti`}
         </div>
 
-        {/* Riga azioni: badge 34px, refresh con area tap 44x44 e cerchio visivo 34px, Riordina / Broker */}
+        {/* Riga azioni: badge + refresh (sx), +Broker + icona Riordina/Conferma (dx) */}
         <div className="mt-3 flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
-            <InvestmentsFreshnessBadge freshness={freshness} />
+            <div className="min-w-0 truncate">
+              <InvestmentsFreshnessBadge freshness={freshness} />
+            </div>
             <button
               type="button"
               data-refresh-prices
@@ -156,71 +151,67 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
               disabled={priceSyncing}
               aria-label="Aggiorna prezzi"
               title="Aggiorna prezzi"
-              className="m3-pressable -my-[5px] inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full disabled:cursor-wait disabled:opacity-60"
-            >
-              <span
-                className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-full"
-                style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  border: '1px solid var(--border-strong)',
-                  color: 'var(--text-primary)',
-                }}
-              >
-                <RefreshCw
-                  size={15}
-                  strokeWidth={1.85}
-                  className={priceSyncing ? 'animate-spin' : ''}
-                />
-              </span>
-            </button>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-1.5">
-            {canShowReorder && (
-              <button
-                type="button"
-                data-toggle-reorder-assets
-                onClick={() => setReorderMode((r) => !r)}
-                aria-pressed={reorderMode}
-                className="m3-pressable inline-flex min-h-[38px] shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-[13px] font-semibold hover:bg-[var(--bg-elevated)]"
-                style={{
-                  backgroundColor: reorderMode ? 'var(--accent-soft)' : 'var(--bg-surface)',
-                  border: `1px solid ${reorderMode ? 'var(--accent-primary)' : 'var(--border-strong)'}`,
-                  color: reorderMode ? 'var(--accent-primary)' : 'var(--text-primary)',
-                }}
-              >
-                {reorderMode ? (
-                  <>
-                    <Check size={15} strokeWidth={2.2} />
-                    Fatto
-                  </>
-                ) : (
-                  <>
-                    <ArrowUpDown size={15} strokeWidth={1.85} />
-                    Riordina
-                  </>
-                )}
-              </button>
-            )}
-            <button
-              type="button"
-              data-add-broker
-              onClick={onAddBroker}
-              className="m3-pressable inline-flex min-h-[38px] shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-[13px] font-semibold hover:bg-[var(--bg-elevated)]"
+              className="m3-pressable inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full disabled:cursor-wait disabled:opacity-60"
               style={{
                 backgroundColor: 'var(--bg-surface)',
                 border: '1px solid var(--border-strong)',
                 color: 'var(--text-primary)',
               }}
             >
-              <Plus size={15} strokeWidth={2} />
+              <RefreshCw
+                size={15}
+                strokeWidth={1.85}
+                className={priceSyncing ? 'animate-spin' : ''}
+              />
+            </button>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              data-add-broker
+              onClick={onAddBroker}
+              className="m3-pressable inline-flex min-h-[36px] shrink-0 cursor-pointer items-center gap-1 rounded-xl px-3 py-1.5 text-[13px] font-semibold"
+              style={{
+                backgroundColor: 'var(--accent-soft)',
+                border: '1px solid var(--accent-primary)',
+                color: 'var(--accent-primary)',
+              }}
+            >
+              <Plus size={15} strokeWidth={2.2} />
               Broker
             </button>
+            {canShowReorder && (
+              <button
+                type="button"
+                data-toggle-reorder-assets
+                onClick={() => setReorderMode((r) => !r)}
+                aria-pressed={reorderMode}
+                aria-label={reorderMode ? 'Conferma ordine' : 'Riordina strumenti'}
+                title={reorderMode ? 'Conferma ordine' : 'Riordina strumenti'}
+                className="m3-pressable inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full"
+                style={{
+                  backgroundColor: reorderMode
+                    ? 'var(--semantic-positive-soft)'
+                    : 'var(--bg-surface)',
+                  border: `1px solid ${
+                    reorderMode ? 'var(--semantic-positive)' : 'var(--border-strong)'
+                  }`,
+                  color: reorderMode ? 'var(--semantic-positive)' : 'var(--text-primary)',
+                }}
+              >
+                {reorderMode ? (
+                  <Check size={16} strokeWidth={2.3} />
+                ) : (
+                  <ArrowUpDown size={15} strokeWidth={1.85} />
+                )}
+              </button>
+            )}
           </div>
         </div>
       </div>
 
-      {/* Tab Portafoglio | Storico (compatta) */}
+      {/* Tab Portafoglio | Storico (compatta, attiva con accento palette) */}
       <div
         className="grid grid-cols-2 gap-1 rounded-xl p-[3px]"
         style={{
@@ -246,8 +237,11 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
               }}
               className="min-h-[38px] cursor-pointer rounded-lg px-3 text-[13px] font-semibold transition-colors"
               style={{
-                backgroundColor: active ? 'var(--bg-elevated)' : 'transparent',
-                color: active ? 'var(--text-primary)' : 'var(--text-muted)',
+                backgroundColor: active ? 'var(--accent-soft)' : 'transparent',
+                border: active
+                  ? '1px solid var(--accent-primary)'
+                  : '1px solid transparent',
+                color: active ? 'var(--accent-primary)' : 'var(--text-muted)',
               }}
             >
               {tabOpt.label}
@@ -433,8 +427,8 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
                         <span
                           className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
                           style={{
-                            backgroundColor: 'var(--bg-elevated)',
-                            color: 'var(--text-muted)',
+                            backgroundColor: 'var(--accent-soft)',
+                            color: 'var(--accent-primary)',
                           }}
                         >
                           <TrendingUp size={16} strokeWidth={1.6} />
