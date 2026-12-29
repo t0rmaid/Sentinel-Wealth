@@ -4,7 +4,7 @@ import { getLocalIsoDate } from './format.ts';
 /** ADR-039: endpoint documentati Eulerpool per quotazioni ETF e multi-borsa. */
 export const EULERPOOL_QUOTES_BASE = 'https://api.eulerpool.com/api/1/etf/quotes';
 export const EULERPOOL_EXCHANGES_BASE = 'https://api.eulerpool.com/api/1/market/quotes/exchanges';
-export const FRANKFURTER_FX_BASE = 'https://api.frankfurter.app/latest';
+export const FRANKFURTER_FX_BASE = 'https://api.frankfurter.dev/v1/latest';
 
 export type FxCurrency = 'EUR' | 'GBP' | 'USD' | 'CHF';
 
