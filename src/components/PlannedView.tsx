@@ -31,7 +31,6 @@ interface PlannedViewProps {
   /** ADR-035: data di riferimento (DEMO_TODAY in demo, oggi reale in produzione). */
   todayIso: string;
   density?: TableDensity;
-  onToggleActive: (id: string) => void;
   /** ADR-035: conferma manuale di una occorrenza scaduta. */
   onConfirmRule: (id: string) => void;
   /** ADR-035: salta una occorrenza scaduta senza generare movimenti. */
@@ -248,7 +247,7 @@ export const PlannedView: React.FC<PlannedViewProps> = ({
           <button
             type="button"
             onClick={onAddRule}
-            className="m3-pressable inline-flex min-h-[36px] shrink-0 cursor-pointer items-center gap-1 rounded-xl px-3 py-1.5 text-[13px] font-semibold"
+            className="m3-pressable inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1 rounded-xl px-3 py-1.5 text-[13px] font-semibold sm:min-h-9"
             style={{
               backgroundColor: 'var(--accent-soft)',
               border: '1px solid var(--accent-primary)',
@@ -322,7 +321,7 @@ export const PlannedView: React.FC<PlannedViewProps> = ({
               aria-selected={active}
               data-planned-tab={tabOpt.id}
               onClick={() => setTab(tabOpt.id)}
-              className="min-h-[38px] cursor-pointer rounded-lg px-3 text-[13px] font-semibold transition-colors"
+              className="min-h-11 cursor-pointer rounded-lg px-3 text-[13px] font-semibold transition-colors sm:min-h-9"
               style={{
                 backgroundColor: active ? 'var(--accent-soft)' : 'transparent',
                 border: active
@@ -396,7 +395,7 @@ export const PlannedView: React.FC<PlannedViewProps> = ({
                       data-confirm-rule={r.id}
                       aria-label={`Conferma ${r.title}`}
                       onClick={() => onConfirmRule(r.id)}
-                      className="m3-pressable inline-flex min-h-[36px] flex-1 cursor-pointer items-center justify-center gap-1 rounded-xl px-3 text-[12px] font-semibold"
+                      className="m3-pressable inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-1 rounded-xl px-3 text-[12px] font-semibold sm:min-h-9"
                       style={{
                         backgroundColor: 'var(--semantic-positive-soft)',
                         border: '1px solid var(--semantic-positive)',
@@ -411,7 +410,7 @@ export const PlannedView: React.FC<PlannedViewProps> = ({
                       data-skip-rule={r.id}
                       aria-label={`Salta ${r.title}`}
                       onClick={() => onSkipRule(r.id)}
-                      className="m3-pressable inline-flex min-h-[36px] flex-1 cursor-pointer items-center justify-center gap-1 rounded-xl px-3 text-[12px] font-medium hover:bg-[var(--bg-elevated)]"
+                      className="m3-pressable inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-1 rounded-xl px-3 text-[12px] font-medium hover:bg-[var(--bg-elevated)] sm:min-h-9"
                       style={{
                         border: '1px solid var(--border-strong)',
                         color: 'var(--text-secondary)',

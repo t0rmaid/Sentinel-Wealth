@@ -303,7 +303,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
             <button
               type="button"
               onClick={onAddAccount}
-              className="m3-pressable inline-flex min-h-[36px] shrink-0 cursor-pointer items-center gap-1 rounded-xl px-3 py-1.5 text-[13px] font-semibold"
+              className="m3-pressable inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1 rounded-xl px-3 py-1.5 text-[13px] font-semibold sm:min-h-9"
               style={{
                 backgroundColor: 'var(--accent-soft)',
                 border: '1px solid var(--accent-primary)',
@@ -322,7 +322,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                 onClick={onExportReconciliation}
                 aria-label="Esporta censimento Excel"
                 title="Esporta censimento Excel (.xlsx)"
-                className="m3-pressable inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-[var(--bg-elevated)] disabled:cursor-wait disabled:opacity-60"
+                className="m3-pressable inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-[var(--bg-elevated)] disabled:cursor-wait disabled:opacity-60 sm:h-9 sm:w-9"
                 style={{
                   backgroundColor: 'var(--bg-surface)',
                   border: '1px solid var(--border-strong)',
@@ -341,7 +341,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                 aria-label={reorderMode ? 'Conferma ordine' : 'Riordina conti'}
                 title={reorderMode ? 'Conferma ordine' : 'Riordina conti'}
                 onClick={() => setReorderMode((mode) => !mode)}
-                className="m3-pressable inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-[var(--bg-elevated)]"
+                className="m3-pressable inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-[var(--bg-elevated)] sm:h-9 sm:w-9"
                 style={{
                   backgroundColor: reorderMode
                     ? 'var(--semantic-positive-soft)'

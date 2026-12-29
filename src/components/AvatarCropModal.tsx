@@ -158,7 +158,7 @@ export const AvatarCropModal: React.FC<AvatarCropModalProps> = ({
             type="button"
             onClick={onCancel}
             aria-label="Chiudi"
-            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full hover:bg-[var(--bg-elevated)]"
+            className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full hover:bg-[var(--bg-elevated)] sm:h-9 sm:w-9"
             style={{ color: 'var(--text-muted)' }}
           >
             <X size={18} strokeWidth={1.8} />
@@ -207,7 +207,7 @@ export const AvatarCropModal: React.FC<AvatarCropModalProps> = ({
               value={zoom}
               onChange={(e) => handleZoomChange(Number(e.target.value))}
               aria-label="Zoom foto profilo"
-              className="flex-1 accent-[var(--accent-primary)]"
+              className="h-11 flex-1 accent-[var(--accent-primary)]"
             />
             <span className="w-9 text-right text-[12px] font-medium tabular-nums" style={{ color: 'var(--text-secondary)' }}>
               {zoom.toFixed(1)}×
@@ -223,7 +223,7 @@ export const AvatarCropModal: React.FC<AvatarCropModalProps> = ({
           <button
             type="button"
             onClick={onCancel}
-            className="min-h-[40px] cursor-pointer rounded-xl px-4 text-[13px] font-medium hover:bg-[var(--bg-elevated)]"
+            className="min-h-11 cursor-pointer rounded-xl px-4 text-[13px] font-medium hover:bg-[var(--bg-elevated)] sm:min-h-9"
             style={{ color: 'var(--text-secondary)' }}
           >
             Annulla
@@ -232,7 +232,7 @@ export const AvatarCropModal: React.FC<AvatarCropModalProps> = ({
             type="button"
             disabled={!naturalSize}
             onClick={handleSave}
-            className="m3-pressable inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl px-4 text-[13px] font-semibold disabled:opacity-50"
+            className="m3-pressable inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-xl px-4 text-[13px] font-semibold disabled:opacity-50 sm:min-h-9"
             style={{
               backgroundColor: 'var(--accent-soft)',
               border: '1px solid var(--accent-primary)',

@@ -3753,11 +3753,6 @@ export function App() {
                   rules={recurringRules}
                   accounts={accounts}
                   todayIso={todayIso}
-                  onToggleActive={(id) =>
-                    setRecurringRules((prev) =>
-                      prev.map((r) => (r.id === id ? { ...r, isActive: !r.isActive } : r))
-                    )
-                  }
                   onConfirmRule={handleConfirmPlanned}
                   onSkipRule={handleSkipPlanned}
                   onAddRule={() => {

@@ -7,11 +7,23 @@ import {
   Lock,
   ShieldCheck,
   ShieldOff,
+  Smartphone,
 } from 'lucide-react';
 import { ConfirmDialog } from './ConfirmDialog';
 import { VaultBackupReminderModal } from './VaultBackupReminderModal';
 import { PickerSelect } from './PickerSelect';
 import { AUTO_LOCK_OPTIONS, normalizeAutoLockMinutes } from '../utils/autoLock';
+import {
+  SettingsBadge,
+  SettingsButton,
+  SettingsCard,
+  SettingsNotice,
+  SettingsRow,
+  SettingsSection,
+  SettingsSwitch,
+  settingsTriggerClass,
+  settingsTriggerStyle,
+} from './settings/SettingsUI';
 
 export interface VaultSecuritySectionProps {
   /** ADR-043: `true` quando il caveau è cifrato con una Master Password. */
@@ -135,14 +147,13 @@ const PasswordField: React.FC<{
 
 const ErrorLine: React.FC<{ error: string | null; kind: string }> = ({ error, kind }) =>
   error ? (
-    <div
-      data-vault-error={kind}
-      role="alert"
-      className="flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium"
-      style={{ backgroundColor: 'var(--semantic-negative-soft)', color: 'var(--semantic-negative)' }}
-    >
-      <AlertTriangle size={13} strokeWidth={1.75} className="shrink-0" />
-      <span>{error}</span>
+    <div role="alert" data-vault-error={kind}>
+      <SettingsNotice
+        tone="negative"
+        icon={<AlertTriangle size={14} strokeWidth={1.75} />}
+      >
+        <span className="font-medium">{error}</span>
+      </SettingsNotice>
     </div>
   ) : null;
 
@@ -323,439 +334,383 @@ export const VaultSecuritySection: React.FC<VaultSecuritySectionProps> = ({
   };
 
   return (
-    <section data-vault-security className="space-y-6">
-      {/* Stato del caveau: badge accanto al titolo, azioni a destra */}
-      <div
-        className="rounded-2xl p-4 sm:p-5"
-        style={{
-          backgroundColor: 'var(--bg-surface)',
-          border: `1px solid ${encrypted ? 'var(--accent-primary)' : 'var(--border-hairline)'}`,
-        }}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-x-2.5 gap-y-2">
-          <div className="flex min-w-0 flex-1 items-center gap-2.5">
-            <span
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl sm:h-9 sm:w-9"
-              style={{
-                backgroundColor: encrypted ? 'var(--accent-soft)' : 'var(--bg-canvas)',
-                color: encrypted ? 'var(--accent-primary)' : 'var(--text-muted)',
-              }}
-              aria-hidden="true"
+    <>
+      <div data-vault-security className="space-y-5 sm:space-y-6">
+        {/* Stato del caveau */}
+        <SettingsSection
+          icon={
+            encrypted ? (
+              <ShieldCheck size={16} strokeWidth={1.7} />
+            ) : (
+              <ShieldOff size={16} strokeWidth={1.7} />
+            )
+          }
+          title="Master Password"
+          meta={
+            <SettingsBadge
+              tone={encrypted ? 'positive' : 'neutral'}
+              dataAttrs={{ 'data-vault-status': encrypted ? 'on' : 'off' }}
             >
-              {encrypted ? <ShieldCheck size={17} strokeWidth={1.6} /> : <ShieldOff size={17} strokeWidth={1.6} />}
-            </span>
-            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-              <h2 className="text-[15px] leading-tight font-semibold" style={{ color: 'var(--text-primary)' }}>
-                Master Password
-              </h2>
-              <span
-                data-vault-status={encrypted ? 'on' : 'off'}
-                className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] leading-none font-semibold tracking-wider uppercase"
-                style={{
-                  backgroundColor: encrypted ? 'var(--semantic-positive-soft)' : 'var(--bg-canvas)',
-                  color: encrypted ? 'var(--semantic-positive)' : 'var(--text-muted)',
-                  border: `1px solid ${encrypted ? 'var(--semantic-positive)' : 'var(--border-hairline)'}`,
-                }}
-              >
-                {encrypted ? (
-                  <Lock size={10} strokeWidth={1.9} />
-                ) : (
-                  <ShieldOff size={10} strokeWidth={1.9} />
-                )}
-                {encrypted ? 'Attiva' : 'Non attiva'}
-              </span>
-            </div>
-          </div>
-
-          {encrypted && (
-            <button
-              type="button"
-              data-vault-lock-button
-              onClick={handleLock}
-              disabled={lockBusy}
-              title="Blocca ora il caveau"
-              className="m3-pressable ml-auto inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold disabled:opacity-60 sm:min-h-9 sm:px-4 sm:py-1.5"
-              style={{ backgroundColor: 'var(--accent-fill)',
-              color: 'var(--on-accent)' }}
-            >
-              <Lock size={13} strokeWidth={1.7} />
-              {lockBusy ? 'Blocco…' : 'Blocca ora'}
-            </button>
-          )}
-        </div>
-
-        <p className="mt-1.5 text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-          {encrypted
-            ? 'Database e backup cifrati con AES-256-GCM.'
-            : 'Database in chiaro: attiva una password per cifrarlo.'}
-        </p>
-
-        <div
-          className="mt-3 flex items-start gap-2 rounded-xl px-3 py-2 text-[11px] leading-relaxed"
-          style={{ backgroundColor: 'var(--bg-canvas)', color: 'var(--text-secondary)' }}
+              {encrypted ? (
+                <Lock size={10} strokeWidth={1.9} />
+              ) : (
+                <ShieldOff size={10} strokeWidth={1.9} />
+              )}
+              {encrypted ? 'Attiva' : 'Non attiva'}
+            </SettingsBadge>
+          }
         >
-          <AlertTriangle size={13} strokeWidth={1.6} className="mt-0.5 shrink-0" style={{ color: 'var(--semantic-warning)' }} />
-          <span>
-            Password dimenticata = dati <strong style={{ color: 'var(--text-primary)' }}>non recuperabili</strong>. Esporta un backup.
-          </span>
-        </div>
+          <SettingsCard className="space-y-4 p-4 sm:p-5">
+            <p className="text-[13px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+              {encrypted
+                ? 'Database e backup cifrati con AES-256-GCM.'
+                : 'Database in chiaro: attiva una password per cifrarlo.'}
+            </p>
 
-        {encrypted && (
-          <div
-            className="mt-3 flex items-center justify-between gap-3 pt-3"
-            style={{ borderTop: '1px solid var(--border-hairline)' }}
-          >
-            <label htmlFor="vault-auto-lock" className="min-w-0">
-              <span className="block text-xs font-medium" style={{ color: 'var(--text-primary)' }}>
-                Blocco automatico
-              </span>
-              <span className="block text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                Dopo inattività o in background
-              </span>
-            </label>
-            <PickerSelect
-              id="vault-auto-lock"
-              dataAttrs={{ 'data-auto-lock-select': '' }}
-              ariaLabel="Blocco automatico"
-              title="Blocco automatico"
-              className="w-[152px] shrink-0"
-              value={String(normalizeAutoLockMinutes(autoLockMinutes))}
-              onChange={(v) => onChangeAutoLockMinutes(normalizeAutoLockMinutes(v))}
-              options={AUTO_LOCK_OPTIONS.map((opt) => ({
-                value: String(opt.value),
-                label: opt.label,
-              }))}
-              triggerClassName="min-h-11 w-full px-3 py-2 text-xs font-medium sm:min-h-9 sm:px-2.5 sm:py-1.5"
-              triggerStyle={{
-                backgroundColor: 'var(--bg-input)',
-                border: '1px solid var(--border-hairline)',
-                borderRadius: 'var(--radius-sm)',
-                color: 'var(--text-primary)',
-              }}
-            />
-          </div>
-        )}
-      </div>
-
-      {/* ADR-065: opzione Android anteprime multitasking (default OFF = FLAG_SECURE attivo) */}
-      {taskSwitcherPreviewsSupported && (
-        <div
-          data-task-switcher-preview-section
-          className="rounded-2xl p-4 sm:p-5"
-          style={{
-            backgroundColor: 'var(--bg-surface)',
-            border: '1px solid var(--border-hairline)',
-          }}
-        >
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h3 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-                Anteprime multitasking
-              </h3>
-              <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                Consente screenshot e anteprime nell’elenco app recenti.
-              </p>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={allowTaskSwitcherPreviews}
-              aria-label="Consenti anteprime multitasking"
-              data-task-switcher-previews-toggle
-              onClick={onToggleTaskSwitcherPreviews}
-              className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl"
-            >
-              <span
-                aria-hidden="true"
-                className="relative inline-flex h-5 w-9 items-center rounded-full border transition-colors"
-                style={{
-                  backgroundColor: allowTaskSwitcherPreviews ? 'var(--accent-primary)' : 'var(--bg-elevated)',
-                  borderColor: allowTaskSwitcherPreviews ? 'var(--accent-primary)' : 'var(--border-strong)',
-                }}
-              >
-                <span
-                  className="inline-block h-3.5 w-3.5 rounded-full transition-transform"
-                  style={{
-                    backgroundColor: allowTaskSwitcherPreviews ? '#F8FAFC' : 'var(--text-secondary)',
-                    transform: allowTaskSwitcherPreviews ? 'translateX(17px)' : 'translateX(2px)',
-                  }}
+            <SettingsNotice
+              tone="warning"
+              icon={
+                <AlertTriangle
+                  size={15}
+                  strokeWidth={1.8}
+                  style={{ color: 'var(--semantic-warning)' }}
                 />
-              </span>
-            </button>
-          </div>
-          <div
-            className="mt-3 flex items-start gap-2 rounded-xl px-3 py-2 text-[11px] leading-relaxed"
-            style={{
-              backgroundColor: allowTaskSwitcherPreviews
-                ? 'var(--semantic-warning-soft)'
-                : 'var(--bg-canvas)',
-              color: 'var(--text-secondary)',
-            }}
+              }
+            >
+              Password dimenticata = dati{' '}
+              <strong style={{ color: 'var(--text-primary)' }}>non recuperabili</strong>. Esporta
+              un backup.
+            </SettingsNotice>
+
+            {encrypted && (
+              <div
+                className="flex items-center justify-between gap-3 border-t pt-4"
+                style={{ borderColor: 'var(--border-hairline)' }}
+              >
+                <label htmlFor="vault-auto-lock" className="min-w-0">
+                  <span
+                    className="block text-[14px] font-semibold"
+                    style={{ color: 'var(--text-primary)' }}
+                  >
+                    Blocco automatico
+                  </span>
+                  <span className="mt-0.5 block text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                    Dopo inattività o in background
+                  </span>
+                </label>
+                <PickerSelect
+                  id="vault-auto-lock"
+                  dataAttrs={{ 'data-auto-lock-select': '' }}
+                  ariaLabel="Blocco automatico"
+                  title="Blocco automatico"
+                  className="w-[152px] shrink-0"
+                  value={String(normalizeAutoLockMinutes(autoLockMinutes))}
+                  onChange={(v) => onChangeAutoLockMinutes(normalizeAutoLockMinutes(v))}
+                  options={AUTO_LOCK_OPTIONS.map((opt) => ({
+                    value: String(opt.value),
+                    label: opt.label,
+                  }))}
+                  triggerClassName={settingsTriggerClass}
+                  triggerStyle={settingsTriggerStyle}
+                />
+              </div>
+            )}
+
+            {encrypted && (
+              <div
+                className="flex justify-end border-t pt-4"
+                style={{ borderColor: 'var(--border-hairline)' }}
+              >
+                <SettingsButton
+                  variant="primary"
+                  dataAttrs={{ 'data-vault-lock-button': '' }}
+                  onClick={handleLock}
+                  disabled={lockBusy}
+                  title="Blocca ora il caveau"
+                >
+                  <Lock size={13} strokeWidth={1.7} />
+                  {lockBusy ? 'Blocco…' : 'Blocca ora'}
+                </SettingsButton>
+              </div>
+            )}
+          </SettingsCard>
+        </SettingsSection>
+
+        {/* Anteprime multitasking (ADR-065) */}
+        {taskSwitcherPreviewsSupported && (
+          <SettingsSection
+            icon={<Smartphone size={16} strokeWidth={1.7} />}
+            title="Anteprime multitasking"
+            dataAttrs={{ 'data-task-switcher-preview-section': '' }}
           >
-            <AlertTriangle
-              size={13}
-              strokeWidth={1.6}
-              className="mt-0.5 shrink-0"
-              style={{
-                color: allowTaskSwitcherPreviews ? 'var(--semantic-warning)' : 'var(--text-muted)',
-              }}
-            />
-            <span>
-              {allowTaskSwitcherPreviews
-                ? 'Anteprime e screenshot visibili ad altri.'
-                : 'Protezione attiva: anteprime e screenshot bloccati.'}
-            </span>
-          </div>
-        </div>
-      )}
-
-      {/* Attivazione password */}
-      {!encrypted && (
-        <form onSubmit={handleEnable} className="hairline-t space-y-4 pt-6" noValidate>
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-            <h3 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-              Attiva la protezione
-            </h3>
-            <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-              Minimo 8 caratteri · non viene salvata
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label
-                htmlFor="vault-enable-password"
-                className="mb-1.5 block text-[11px] font-semibold tracking-wider uppercase"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                Nuova password
-              </label>
-              <PasswordField
-                id="vault-enable-password"
-                value={enablePassword}
-                onChange={(v) => {
-                  setEnablePassword(v);
-                  if (enableError) setEnableError(null);
-                }}
-                ariaLabel="Nuova password"
-                placeholder="Almeno 8 caratteri"
-                show={showEnable}
-                onToggleShow={() => setShowEnable((s) => !s)}
-                disabled={enableBusy}
+            <SettingsCard divided>
+              <SettingsRow
+                title="Consenti anteprime e screenshot"
+                description="Consente screenshot e anteprime nell’elenco app recenti."
+                trailing={
+                  <SettingsSwitch
+                    checked={Boolean(allowTaskSwitcherPreviews)}
+                    onChange={() => onToggleTaskSwitcherPreviews?.()}
+                    label="Consenti anteprime multitasking"
+                    dataAttrs={{ 'data-task-switcher-previews-toggle': '' }}
+                  />
+                }
               />
-            </div>
-            <div>
-              <label
-                htmlFor="vault-enable-confirm"
-                className="mb-1.5 block text-[11px] font-semibold tracking-wider uppercase"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                Conferma password
-              </label>
-              <PasswordField
-                id="vault-enable-confirm"
-                value={enableConfirm}
-                onChange={(v) => {
-                  setEnableConfirm(v);
-                  if (enableError) setEnableError(null);
-                }}
-                ariaLabel="Conferma password"
-                placeholder="Ripeti la password"
-                show={showEnable}
-                onToggleShow={() => setShowEnable((s) => !s)}
-                disabled={enableBusy}
-              />
-            </div>
+              <div className="p-3.5">
+                <SettingsNotice
+                  tone={allowTaskSwitcherPreviews ? 'warning' : 'neutral'}
+                  icon={
+                    <AlertTriangle
+                      size={14}
+                      strokeWidth={1.8}
+                      style={{
+                        color: allowTaskSwitcherPreviews
+                          ? 'var(--semantic-warning)'
+                          : 'var(--text-muted)',
+                      }}
+                    />
+                  }
+                >
+                  {allowTaskSwitcherPreviews
+                    ? 'Anteprime e screenshot visibili ad altri.'
+                    : 'Protezione attiva: anteprime e screenshot bloccati.'}
+                </SettingsNotice>
+              </div>
+            </SettingsCard>
+          </SettingsSection>
+        )}
+
+        {/* Attivazione password */}
+        {!encrypted && (
+          <SettingsSection
+            icon={<KeyRound size={16} strokeWidth={1.7} />}
+            title="Attiva la protezione"
+            description="Minimo 8 caratteri · non viene salvata"
+          >
+            <SettingsCard className="p-4 sm:p-5">
+              <form onSubmit={handleEnable} className="space-y-4" noValidate>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="vault-enable-password"
+                      className="mb-1.5 block text-[11px] font-semibold tracking-wider uppercase"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      Nuova password
+                    </label>
+                    <PasswordField
+                      id="vault-enable-password"
+                      value={enablePassword}
+                      onChange={(v) => {
+                        setEnablePassword(v);
+                        if (enableError) setEnableError(null);
+                      }}
+                      ariaLabel="Nuova password"
+                      placeholder="Almeno 8 caratteri"
+                      show={showEnable}
+                      onToggleShow={() => setShowEnable((s) => !s)}
+                      disabled={enableBusy}
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="vault-enable-confirm"
+                      className="mb-1.5 block text-[11px] font-semibold tracking-wider uppercase"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      Conferma password
+                    </label>
+                    <PasswordField
+                      id="vault-enable-confirm"
+                      value={enableConfirm}
+                      onChange={(v) => {
+                        setEnableConfirm(v);
+                        if (enableError) setEnableError(null);
+                      }}
+                      ariaLabel="Conferma password"
+                      placeholder="Ripeti la password"
+                      show={showEnable}
+                      onToggleShow={() => setShowEnable((s) => !s)}
+                      disabled={enableBusy}
+                    />
+                  </div>
+                </div>
+
+                <StrengthMeter password={enablePassword} />
+                <ErrorLine error={enableError} kind="enable" />
+
+                <div className="flex justify-end">
+                  <SettingsButton
+                    type="submit"
+                    variant="primary"
+                    dataAttrs={{ 'data-vault-enable-button': '' }}
+                    disabled={enableBusy}
+                  >
+                    <KeyRound size={14} strokeWidth={1.7} />
+                    {enableBusy ? 'Cifratura in corso…' : 'Attiva password'}
+                  </SettingsButton>
+                </div>
+              </form>
+            </SettingsCard>
+          </SettingsSection>
+        )}
+
+        {/* Cambio password */}
+        {encrypted && (
+          <SettingsSection
+            icon={<KeyRound size={16} strokeWidth={1.7} />}
+            title="Cambia password"
+            description="Sostituisce subito la password attuale"
+          >
+            <SettingsCard className="p-4 sm:p-5">
+              <form onSubmit={handleChange} className="space-y-4" noValidate>
+                <div>
+                  <label
+                    htmlFor="vault-change-current"
+                    className="mb-1.5 block text-[11px] font-semibold tracking-wider uppercase"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    Password attuale
+                  </label>
+                  <PasswordField
+                    id="vault-change-current"
+                    value={changeCurrent}
+                    onChange={(v) => {
+                      setChangeCurrent(v);
+                      if (changeError) setChangeError(null);
+                    }}
+                    ariaLabel="Password attuale"
+                    placeholder="Password attuale"
+                    autoComplete="current-password"
+                    show={showChangeCurrent}
+                    onToggleShow={() => setShowChangeCurrent((s) => !s)}
+                    disabled={changeBusy}
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="vault-change-new"
+                      className="mb-1.5 block text-[11px] font-semibold tracking-wider uppercase"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      Nuova password
+                    </label>
+                    <PasswordField
+                      id="vault-change-new"
+                      value={changeNew}
+                      onChange={(v) => {
+                        setChangeNew(v);
+                        if (changeError) setChangeError(null);
+                      }}
+                      ariaLabel="Nuova password"
+                      placeholder="Almeno 8 caratteri"
+                      show={showChangeNew}
+                      onToggleShow={() => setShowChangeNew((s) => !s)}
+                      disabled={changeBusy}
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="vault-change-confirm"
+                      className="mb-1.5 block text-[11px] font-semibold tracking-wider uppercase"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      Conferma nuova password
+                    </label>
+                    <PasswordField
+                      id="vault-change-confirm"
+                      value={changeConfirm}
+                      onChange={(v) => {
+                        setChangeConfirm(v);
+                        if (changeError) setChangeError(null);
+                      }}
+                      ariaLabel="Conferma nuova password"
+                      placeholder="Ripeti la nuova password"
+                      show={showChangeNew}
+                      onToggleShow={() => setShowChangeNew((s) => !s)}
+                      disabled={changeBusy}
+                    />
+                  </div>
+                </div>
+
+                <StrengthMeter password={changeNew} />
+                <ErrorLine error={changeError} kind="change" />
+
+                <div className="flex justify-end">
+                  <SettingsButton
+                    type="submit"
+                    variant="primary"
+                    dataAttrs={{ 'data-vault-change-button': '' }}
+                    disabled={changeBusy}
+                  >
+                    <KeyRound size={14} strokeWidth={1.7} />
+                    {changeBusy ? 'Aggiornamento…' : 'Cambia password'}
+                  </SettingsButton>
+                </div>
+              </form>
+            </SettingsCard>
+          </SettingsSection>
+        )}
+
+        {/* Disattivazione password */}
+        {encrypted && (
+          <SettingsSection
+            icon={<ShieldOff size={16} strokeWidth={1.7} />}
+            title="Disattiva password"
+            description="Il database tornerà in chiaro"
+          >
+            <SettingsCard className="p-4 sm:p-5">
+              <div className="space-y-4">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+                  <div className="min-w-0 flex-1">
+                    <label
+                      htmlFor="vault-disable-current"
+                      className="mb-1.5 block text-[11px] font-semibold tracking-wider uppercase"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      Password attuale
+                    </label>
+                    <PasswordField
+                      id="vault-disable-current"
+                      value={disableCurrent}
+                      onChange={(v) => {
+                        setDisableCurrent(v);
+                        if (disableError) setDisableError(null);
+                      }}
+                      ariaLabel="Password attuale (disattiva)"
+                      placeholder="Inserisci la password attuale"
+                      autoComplete="current-password"
+                      show={showDisable}
+                      onToggleShow={() => setShowDisable((s) => !s)}
+                      disabled={disableBusy}
+                    />
+                  </div>
+                  <SettingsButton
+                    variant="danger"
+                    dataAttrs={{ 'data-vault-disable-button': '' }}
+                    onClick={requestDisable}
+                    disabled={disableBusy}
+                  >
+                    <ShieldOff size={14} strokeWidth={1.7} />
+                    {disableBusy ? 'Disattivazione…' : 'Disattiva password'}
+                  </SettingsButton>
+                </div>
+
+                <ErrorLine error={disableError} kind="disable" />
+              </div>
+            </SettingsCard>
+          </SettingsSection>
+        )}
+
+        {/* Nota tecnica */}
+        <SettingsNotice tone="neutral" dataAttrs={{ 'data-vault-tech-details': '' }}>
+          <div className="space-y-0.5 text-[11px] leading-relaxed">
+            <p>AES-256-GCM · PBKDF2-SHA256 600.000 iterazioni.</p>
+            <p>Chiave solo in memoria; IV nuovo a ogni salvataggio.</p>
           </div>
-
-          <StrengthMeter password={enablePassword} />
-          <ErrorLine error={enableError} kind="enable" />
-
-          <div className="flex justify-end">
-            <button
-              type="submit"
-              data-vault-enable-button
-              disabled={enableBusy}
-              className="m3-pressable inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold disabled:opacity-60 sm:min-h-9 sm:py-1.5"
-              style={{ backgroundColor: 'var(--accent-fill)',
-              color: 'var(--on-accent)' }}
-            >
-              <KeyRound size={14} strokeWidth={1.7} />
-              {enableBusy ? 'Cifratura in corso…' : 'Attiva password'}
-            </button>
-          </div>
-        </form>
-      )}
-
-      {/* Cambio password */}
-      {encrypted && (
-        <form onSubmit={handleChange} className="hairline-t space-y-4 pt-6" noValidate>
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-            <h3 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-              Cambia password
-            </h3>
-            <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-              Sostituisce subito la password attuale
-            </span>
-          </div>
-
-          <div>
-            <label
-              htmlFor="vault-change-current"
-              className="mb-1.5 block text-[11px] font-semibold tracking-wider uppercase"
-              style={{ color: 'var(--text-muted)' }}
-            >
-              Password attuale
-            </label>
-            <PasswordField
-              id="vault-change-current"
-              value={changeCurrent}
-              onChange={(v) => {
-                setChangeCurrent(v);
-                if (changeError) setChangeError(null);
-              }}
-              ariaLabel="Password attuale"
-              placeholder="Password attuale"
-              autoComplete="current-password"
-              show={showChangeCurrent}
-              onToggleShow={() => setShowChangeCurrent((s) => !s)}
-              disabled={changeBusy}
-            />
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label
-                htmlFor="vault-change-new"
-                className="mb-1.5 block text-[11px] font-semibold tracking-wider uppercase"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                Nuova password
-              </label>
-              <PasswordField
-                id="vault-change-new"
-                value={changeNew}
-                onChange={(v) => {
-                  setChangeNew(v);
-                  if (changeError) setChangeError(null);
-                }}
-                ariaLabel="Nuova password"
-                placeholder="Almeno 8 caratteri"
-                show={showChangeNew}
-                onToggleShow={() => setShowChangeNew((s) => !s)}
-                disabled={changeBusy}
-              />
-            </div>
-            <div>
-              <label
-                htmlFor="vault-change-confirm"
-                className="mb-1.5 block text-[11px] font-semibold tracking-wider uppercase"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                Conferma nuova password
-              </label>
-              <PasswordField
-                id="vault-change-confirm"
-                value={changeConfirm}
-                onChange={(v) => {
-                  setChangeConfirm(v);
-                  if (changeError) setChangeError(null);
-                }}
-                ariaLabel="Conferma nuova password"
-                placeholder="Ripeti la nuova password"
-                show={showChangeNew}
-                onToggleShow={() => setShowChangeNew((s) => !s)}
-                disabled={changeBusy}
-              />
-            </div>
-          </div>
-
-          <StrengthMeter password={changeNew} />
-          <ErrorLine error={changeError} kind="change" />
-
-          <div className="flex justify-end">
-            <button
-              type="submit"
-              data-vault-change-button
-              disabled={changeBusy}
-              className="m3-pressable inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold disabled:opacity-60 sm:min-h-9 sm:py-1.5"
-              style={{ backgroundColor: 'var(--accent-fill)',
-              color: 'var(--on-accent)' }}
-            >
-              <KeyRound size={14} strokeWidth={1.7} />
-              {changeBusy ? 'Aggiornamento…' : 'Cambia password'}
-            </button>
-          </div>
-        </form>
-      )}
-
-      {/* Disattivazione password */}
-      {encrypted && (
-        <div className="hairline-t space-y-4 pt-6">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-            <h3 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-              Disattiva password
-            </h3>
-            <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-              Il database tornerà in chiaro
-            </span>
-          </div>
-
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-            <div className="min-w-0 flex-1">
-              <label
-                htmlFor="vault-disable-current"
-                className="mb-1.5 block text-[11px] font-semibold tracking-wider uppercase"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                Password attuale
-              </label>
-              <PasswordField
-                id="vault-disable-current"
-                value={disableCurrent}
-                onChange={(v) => {
-                  setDisableCurrent(v);
-                  if (disableError) setDisableError(null);
-                }}
-                ariaLabel="Password attuale (disattiva)"
-                placeholder="Inserisci la password attuale"
-                autoComplete="current-password"
-                show={showDisable}
-                onToggleShow={() => setShowDisable((s) => !s)}
-                disabled={disableBusy}
-              />
-            </div>
-            <button
-              type="button"
-              data-vault-disable-button
-              onClick={requestDisable}
-              disabled={disableBusy}
-              className="m3-pressable inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-2 self-end rounded-xl px-4 py-2 text-xs font-semibold disabled:opacity-60 sm:min-h-9 sm:py-1.5"
-              style={{
-                backgroundColor: 'var(--bg-elevated)',
-                color: 'var(--semantic-negative)',
-                border: '1px solid var(--border-hairline)',
-              }}
-            >
-              <ShieldOff size={14} strokeWidth={1.7} />
-              {disableBusy ? 'Disattivazione…' : 'Disattiva password'}
-            </button>
-          </div>
-
-          <ErrorLine error={disableError} kind="disable" />
-        </div>
-      )}
-
-      <div data-vault-tech-details className="flex items-stretch gap-2.5">
-        <span
-          aria-hidden="true"
-          className="w-[3px] shrink-0 rounded-full"
-          style={{ backgroundColor: 'var(--semantic-warning)' }}
-        />
-        <div className="space-y-0.5 text-[11px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-          <p>AES-256-GCM · PBKDF2-SHA256 600.000 iterazioni.</p>
-          <p>Chiave solo in memoria; IV nuovo a ogni salvataggio.</p>
-        </div>
+        </SettingsNotice>
       </div>
 
       <VaultBackupReminderModal
@@ -776,6 +731,6 @@ export const VaultSecuritySection: React.FC<VaultSecuritySectionProps> = ({
           if (!disableBusy) setConfirmDisableOpen(false);
         }}
       />
-    </section>
+    </>
   );
 };

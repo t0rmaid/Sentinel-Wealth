@@ -18,6 +18,16 @@ import { getAccountSubtitle } from '../utils/accounts';
 import { computeAccountBundleBalanceCents, TRASH_RETENTION_DAYS, trashDaysRemaining } from '../utils/trash';
 import { AccountIcon } from './AccountIcon';
 import { ConfirmDialog } from './ConfirmDialog';
+import {
+  SettingsBadge,
+  SettingsButton,
+  SettingsCard,
+  SettingsEmptyState,
+  SettingsIconTile,
+  SettingsRow,
+  SettingsSection,
+  type SettingsTone,
+} from './settings/SettingsUI';
 
 interface TrashSectionProps {
   trash: TrashEntry[];
@@ -123,58 +133,31 @@ function entryMeta(entry: TrashEntry, title: string): string {
 
 function entryIconMeta(entry: TrashEntry): {
   node: React.ReactNode;
-  bg: string;
-  color: string;
+  tone: SettingsTone | 'transfer';
 } {
   if (entry.kind === 'account') {
     return {
       node: <AccountIcon account={entry.account} size={17} showBroker />,
-      bg: 'var(--bg-elevated)',
-      color: 'var(--text-secondary)',
+      tone: 'neutral',
     };
   }
   if (entry.kind === 'transaction') {
-    const kind = entry.transaction.kind;
-    if (kind === 'income') {
-      return {
-        node: <ArrowDownLeft size={16} strokeWidth={2} />,
-        bg: 'var(--semantic-positive-soft)',
-        color: 'var(--semantic-positive)',
-      };
+    if (entry.transaction.kind === 'income') {
+      return { node: <ArrowDownLeft size={16} strokeWidth={2} />, tone: 'positive' };
     }
-    if (kind === 'transfer') {
-      return {
-        node: <ArrowLeftRight size={16} strokeWidth={2} />,
-        bg: 'var(--semantic-transfer-soft)',
-        color: 'var(--semantic-transfer)',
-      };
+    if (entry.transaction.kind === 'transfer') {
+      return { node: <ArrowLeftRight size={16} strokeWidth={2} />, tone: 'transfer' };
     }
-    return {
-      node: <ArrowUpRight size={16} strokeWidth={2} />,
-      bg: 'var(--semantic-negative-soft)',
-      color: 'var(--semantic-negative)',
-    };
+    return { node: <ArrowUpRight size={16} strokeWidth={2} />, tone: 'negative' };
   }
   if (entry.kind === 'recurring') {
-    return {
-      node: <Repeat size={16} strokeWidth={1.7} />,
-      bg: 'var(--bg-elevated)',
-      color: 'var(--text-secondary)',
-    };
+    return { node: <Repeat size={16} strokeWidth={1.7} />, tone: 'neutral' };
   }
   if (entry.kind === 'debt_credit') {
-    return {
-      node: <Users size={16} strokeWidth={1.7} />,
-      bg: 'var(--bg-elevated)',
-      color: 'var(--text-secondary)',
-    };
+    return { node: <Users size={16} strokeWidth={1.7} />, tone: 'neutral' };
   }
   if (entry.kind === 'broker') {
-    return {
-      node: <Briefcase size={16} strokeWidth={1.7} />,
-      bg: 'var(--bg-elevated)',
-      color: 'var(--text-secondary)',
-    };
+    return { node: <Briefcase size={16} strokeWidth={1.7} />, tone: 'neutral' };
   }
   if (entry.kind === 'asset') {
     return {
@@ -184,15 +167,10 @@ function entryIconMeta(entry: TrashEntry): {
         ) : (
           <Landmark size={16} strokeWidth={1.7} />
         ),
-      bg: 'var(--accent-soft)',
-      color: 'var(--accent-primary)',
+      tone: 'accent',
     };
   }
-  return {
-    node: <UserRound size={16} strokeWidth={1.7} />,
-    bg: 'var(--bg-elevated)',
-    color: 'var(--text-secondary)',
-  };
+  return { node: <UserRound size={16} strokeWidth={1.7} />, tone: 'neutral' };
 }
 
 export const TrashSection: React.FC<TrashSectionProps> = ({
@@ -205,104 +183,55 @@ export const TrashSection: React.FC<TrashSectionProps> = ({
   const [confirmEmpty, setConfirmEmpty] = useState(false);
 
   return (
-    <section className="hairline-b space-y-2.5 pb-4" aria-label="Cestino">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <Trash2 size={16} strokeWidth={1.7} style={{ color: 'var(--accent-primary)' }} />
-          <h2 className="text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-            Cestino
-          </h2>
-          <span
-            className="rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              color: 'var(--text-muted)',
-              border: '1px solid var(--border-hairline)',
-            }}
+    <>
+      <SettingsSection
+        icon={<Trash2 size={16} strokeWidth={1.7} />}
+        title="Cestino"
+        description={`Elementi eliminati conservati per ${TRASH_RETENTION_DAYS} giorni.`}
+        meta={<SettingsBadge>{trash.length}</SettingsBadge>}
+        action={
+          <SettingsButton
+            variant="danger"
+            size="sm"
+            onClick={() => setConfirmEmpty(true)}
+            disabled={trash.length === 0}
           >
-            {trash.length}
-          </span>
-        </div>
-        <button
-          type="button"
-          onClick={() => setConfirmEmpty(true)}
-          disabled={trash.length === 0}
-          className="inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-[12px] font-semibold hover:bg-[var(--bg-elevated)] disabled:cursor-not-allowed disabled:opacity-40"
-          style={{
-            border: '1px solid var(--border-hairline)',
-            color: 'var(--semantic-negative)',
-          }}
-        >
-          <Trash2 size={13} strokeWidth={1.7} />
-          Svuota
-        </button>
-      </div>
+            <Trash2 size={13} strokeWidth={1.7} />
+            Svuota
+          </SettingsButton>
+        }
+        dataAttrs={{ 'data-trash-section': '' }}
+      >
+        {trash.length === 0 ? (
+          <SettingsEmptyState>Gli elementi eliminati compariranno qui.</SettingsEmptyState>
+        ) : (
+          <SettingsCard divided>
+            {trash.map((entry) => {
+              const title = entryTitle(entry);
+              const meta = entryMeta(entry, title);
+              const amount = entryAmount(entry);
+              const iconMeta = entryIconMeta(entry);
+              const days = trashDaysRemaining(entry.deletedAt);
+              const expiringSoon = days <= 3;
 
-      <p className="text-[13px]" style={{ color: 'var(--text-muted)' }}>
-        Elementi eliminati conservati per {TRASH_RETENTION_DAYS} giorni.
-      </p>
-
-      {trash.length === 0 ? (
-        <div
-          className="rounded-2xl px-4 py-4 text-center text-[13px]"
-          style={{
-            backgroundColor: 'var(--bg-surface)',
-            border: '1px dashed var(--border-hairline)',
-            color: 'var(--text-muted)',
-          }}
-        >
-          Gli elementi eliminati compariranno qui.
-        </div>
-      ) : (
-        <div
-          className="divide-y divide-[var(--border-hairline)] overflow-hidden rounded-2xl"
-          style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-hairline)' }}
-        >
-          {trash.map((entry) => {
-            const title = entryTitle(entry);
-            const meta = entryMeta(entry, title);
-            const amount = entryAmount(entry);
-            const iconMeta = entryIconMeta(entry);
-            const days = trashDaysRemaining(entry.deletedAt);
-            const expiringSoon = days <= 3;
-
-            return (
-              <div
-                key={entry.id}
-                data-trash-entry={entry.kind}
-                className="flex items-center justify-between gap-2.5 px-3.5 py-3"
-              >
-                <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                  <span
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
-                    style={{ backgroundColor: iconMeta.bg, color: iconMeta.color }}
-                  >
-                    {iconMeta.node}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex min-w-0 items-center gap-1.5">
-                      <span
-                        className="truncate text-[15px] font-semibold"
-                        style={{ color: 'var(--text-primary)' }}
-                      >
-                        {title}
-                      </span>
+              return (
+                <SettingsRow
+                  key={entry.id}
+                  dataAttrs={{ 'data-trash-entry': entry.kind }}
+                  leading={<SettingsIconTile tone={iconMeta.tone}>{iconMeta.node}</SettingsIconTile>}
+                  title={
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <span className="truncate">{title}</span>
                       {expiringSoon && (
-                        <span
-                          className="shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-semibold"
-                          style={{
-                            backgroundColor: 'var(--semantic-warning-soft)',
-                            color: 'var(--semantic-warning)',
-                          }}
-                        >
+                        <SettingsBadge tone="warning">
                           {days === 0 ? 'Oggi' : `${days} gg`}
-                        </span>
+                        </SettingsBadge>
                       )}
-                    </div>
-                    <div className="flex min-w-0 items-center gap-2 text-[13px]">
-                      <span className="truncate" style={{ color: 'var(--text-secondary)' }}>
-                        {meta}
-                      </span>
+                    </span>
+                  }
+                  description={
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="truncate">{meta}</span>
                       {amount && (
                         <span
                           className="shrink-0 font-semibold whitespace-nowrap tabular-nums"
@@ -311,44 +240,38 @@ export const TrashSection: React.FC<TrashSectionProps> = ({
                           {amount.text}
                         </span>
                       )}
+                    </span>
+                  }
+                  trailing={
+                    <div className="flex items-center gap-1.5">
+                      <SettingsButton
+                        variant="soft"
+                        size="icon"
+                        shape="circle"
+                        onClick={() => onRestore(entry.id)}
+                        aria-label={`Ripristina ${title}`}
+                        title="Ripristina"
+                      >
+                        <ArchiveRestore size={15} strokeWidth={1.9} />
+                      </SettingsButton>
+                      <SettingsButton
+                        variant="danger"
+                        size="icon"
+                        shape="circle"
+                        onClick={() => setPurgeTarget(entry)}
+                        aria-label={`Elimina definitivamente ${title}`}
+                        title="Elimina definitivamente"
+                      >
+                        <Trash2 size={15} strokeWidth={1.9} />
+                      </SettingsButton>
                     </div>
-                  </div>
-                </div>
-
-                <div className="flex shrink-0 items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => onRestore(entry.id)}
-                    aria-label={`Ripristina ${title}`}
-                    title="Ripristina"
-                    className="m3-pressable inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full"
-                    style={{
-                      backgroundColor: 'var(--accent-soft)',
-                      border: '1px solid var(--accent-primary)',
-                      color: 'var(--accent-primary)',
-                    }}
-                  >
-                    <ArchiveRestore size={15} strokeWidth={1.9} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPurgeTarget(entry)}
-                    aria-label={`Elimina definitivamente ${title}`}
-                    title="Elimina definitivamente"
-                    className="m3-pressable inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full hover:bg-[var(--bg-elevated)]"
-                    style={{
-                      border: '1px solid var(--border-strong)',
-                      color: 'var(--semantic-negative)',
-                    }}
-                  >
-                    <Trash2 size={15} strokeWidth={1.9} />
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
+                  }
+                />
+              );
+            })}
+          </SettingsCard>
+        )}
+      </SettingsSection>
 
       <ConfirmDialog
         open={Boolean(purgeTarget)}
@@ -379,6 +302,6 @@ export const TrashSection: React.FC<TrashSectionProps> = ({
           setConfirmEmpty(false);
         }}
       />
-    </section>
+    </>
   );
 };

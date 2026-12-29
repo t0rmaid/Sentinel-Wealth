@@ -29,6 +29,13 @@ import {
 import { getDesktopAppVersion } from '../utils/nativeVault';
 import { formatFileSize } from '../utils/format';
 import { useModalA11y } from '../hooks/useModalA11y';
+import {
+  SettingsBadge,
+  SettingsCard,
+  SettingsNotice,
+  SettingsRow,
+  SettingsSection,
+} from './settings/SettingsUI';
 
 function parseReleaseNotesBullets(notes: string): string[] {
   const trimmed = notes.trim();
@@ -297,163 +304,174 @@ export const UpdateSection: React.FC = () => {
   const visibleNotes = hasMoreNotes ? notesBullets.slice(0, MAX_INLINE_NOTES) : notesBullets;
 
   return (
-    <div className="space-y-3" data-updates-section data-updater-kind={updaterKind}>
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <div className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
-            Aggiornamenti
-          </div>
-          <div className="mt-0.5 text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-            {subtitle}
-          </div>
-        </div>
-
-        {supported ? (
-          <button
-            type="button"
-            data-check-update
-            data-update-state={primaryState}
-            data-update-progress={inProgress ? progress : undefined}
-            aria-busy={busy || checking || undefined}
-            aria-disabled={checking || busy || undefined}
-            aria-live="off"
-            onClick={handlePrimaryAction}
-            className={`m3-pressable relative inline-flex h-11 w-[144px] shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-xl px-3 text-sm font-semibold whitespace-nowrap sm:h-9 sm:w-[128px] sm:text-xs ${
-              busy || checking ? 'cursor-progress' : ''
-            }`}
-            style={buttonStyle}
-          >
-            {inProgress && (
-              <span
-                aria-hidden="true"
-                data-update-fill
-                className="pointer-events-none absolute inset-y-0 left-0 transition-[width] duration-200 ease-linear motion-reduce:transition-none"
-                style={{
-                  width: `${fillWidth}%`,
-                  backgroundColor: 'var(--accent-soft)',
-                  boxShadow:
-                    fillWidth > 0 && fillWidth < 100
-                      ? 'inset -2px 0 0 var(--accent-primary)'
-                      : undefined,
-                }}
-              />
-            )}
-            <span className="relative z-10 inline-flex items-center justify-center gap-2 whitespace-nowrap">
-              {installing || isVerifying || checking ? (
-                <LoaderCircle size={14} strokeWidth={1.8} className="shrink-0 animate-spin motion-reduce:animate-none" />
-              ) : isReady || hasUpdate ? (
-                <Download size={14} strokeWidth={1.9} className="shrink-0" />
-              ) : (
-                <RefreshCw size={14} strokeWidth={1.7} className="shrink-0" />
+    <>
+      <SettingsSection
+        icon={<RefreshCw size={16} strokeWidth={1.7} />}
+        title="Aggiornamenti"
+        description={subtitle}
+        dataAttrs={{ 'data-updates-section': '', 'data-updater-kind': updaterKind }}
+        action={
+          supported ? (
+            <button
+              type="button"
+              data-check-update
+              data-update-state={primaryState}
+              data-update-progress={inProgress ? progress : undefined}
+              aria-busy={busy || checking || undefined}
+              aria-disabled={checking || busy || undefined}
+              aria-live="off"
+              onClick={handlePrimaryAction}
+              className={`m3-pressable relative inline-flex h-11 w-[144px] shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-xl px-3 text-sm font-semibold whitespace-nowrap sm:h-9 sm:w-[128px] sm:text-xs ${
+                busy || checking ? 'cursor-progress' : ''
+              }`}
+              style={buttonStyle}
+            >
+              {inProgress && (
+                <span
+                  aria-hidden="true"
+                  data-update-fill
+                  className="pointer-events-none absolute inset-y-0 left-0 transition-[width] duration-200 ease-linear motion-reduce:transition-none"
+                  style={{
+                    width: `${fillWidth}%`,
+                    backgroundColor: 'var(--accent-soft)',
+                    boxShadow:
+                      fillWidth > 0 && fillWidth < 100
+                        ? 'inset -2px 0 0 var(--accent-primary)'
+                        : undefined,
+                  }}
+                />
               )}
-              <span>{primaryLabel}</span>
-            </span>
-            {inProgress && (
-              <span
-                role="progressbar"
-                aria-label={isVerifying ? 'Verifica aggiornamento' : 'Download aggiornamento'}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={progress}
-                className="sr-only"
-              />
-            )}
-          </button>
-        ) : (
-          <a
-            href={UPDATE_RELEASES_PAGE_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="m3-pressable inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium hover:bg-[var(--bg-elevated)]"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              border: '1px solid var(--border-strong)',
-              color: 'var(--accent-primary)',
-            }}
-          >
-            <ExternalLink size={13} strokeWidth={1.7} />
-            GitHub
-          </a>
-        )}
-      </div>
-
-      <span role="status" aria-live="polite" data-update-live className="sr-only">
-        {liveMessage}
-      </span>
-
-      {checkResult?.status === 'up_to_date' && (
-        <div
-          data-update-status="up_to_date"
-          className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium"
-          style={{
-            backgroundColor: 'var(--semantic-positive-soft)',
-            color: 'var(--semantic-positive)',
-          }}
-        >
-          <CheckCircle2 size={15} strokeWidth={1.8} className="shrink-0" />
-          <span>L’app è già aggiornata.</span>
-        </div>
-      )}
-
-      {hasUpdate && availableVersion && (
-        <div
-          data-update-status="available"
-          className="space-y-2.5 rounded-xl p-3"
-          style={{
-            backgroundColor: 'var(--bg-surface)',
-            border: '1px solid var(--border-strong)',
-          }}
-        >
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <div className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-              Disponibile: {availableVersion}
-            </div>
-            {availableSize ? (
-              <span className="text-xs tabular-nums" style={{ color: 'var(--text-muted)' }}>
-                {formatFileSize(availableSize)}
+              <span className="relative z-10 inline-flex items-center justify-center gap-2 whitespace-nowrap">
+                {installing || isVerifying || checking ? (
+                  <LoaderCircle
+                    size={14}
+                    strokeWidth={1.8}
+                    className="shrink-0 animate-spin motion-reduce:animate-none"
+                  />
+                ) : isReady || hasUpdate ? (
+                  <Download size={14} strokeWidth={1.9} className="shrink-0" />
+                ) : (
+                  <RefreshCw size={14} strokeWidth={1.7} className="shrink-0" />
+                )}
+                <span>{primaryLabel}</span>
               </span>
-            ) : null}
-          </div>
-
-          {notesBullets.length > 0 && (
-            <div className="space-y-1.5">
-              <ul className="list-disc space-y-1 pl-4 text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                {visibleNotes.map((item, idx) => (
-                  <li key={idx}>{item}</li>
-                ))}
-              </ul>
-              {hasMoreNotes && (
-                <button
-                  type="button"
-                  data-expand-release-notes
-                  onClick={() => setNotesModalOpen(true)}
-                  className="cursor-pointer text-xs font-medium hover:underline"
-                  style={{ color: 'var(--accent-primary)' }}
-                >
-                  Vedi tutte le modifiche ({notesBullets.length})
-                </button>
+              {inProgress && (
+                <span
+                  role="progressbar"
+                  aria-label={isVerifying ? 'Verifica aggiornamento' : 'Download aggiornamento'}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={progress}
+                  className="sr-only"
+                />
               )}
-            </div>
+            </button>
+          ) : (
+            <a
+              href={UPDATE_RELEASES_PAGE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="m3-pressable inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-[12px] font-semibold hover:bg-[var(--bg-elevated)] sm:min-h-9"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                border: '1px solid var(--border-strong)',
+                color: 'var(--accent-primary)',
+              }}
+            >
+              <ExternalLink size={13} strokeWidth={1.7} />
+              GitHub
+            </a>
+          )
+        }
+      >
+        <span role="status" aria-live="polite" data-update-live className="sr-only">
+          {liveMessage}
+        </span>
+
+        <SettingsCard divided>
+          {!checkResult && !actionError && (
+            <SettingsRow
+              title="Controllo aggiornamenti"
+              description="Nessun controllo automatico all’avvio: verifica solo su richiesta."
+              trailing={<SettingsBadge>Manuale</SettingsBadge>}
+            />
           )}
-        </div>
-      )}
 
-      {actionError && (
-        <div
-          role="alert"
-          data-update-error
-          className="flex items-start gap-2 rounded-xl px-3 py-2.5 text-xs font-medium"
-          style={{
-            backgroundColor: 'var(--semantic-negative-soft)',
-            color: 'var(--semantic-negative)',
-          }}
-        >
-          <ShieldAlert size={15} strokeWidth={1.7} className="mt-0.5 shrink-0" />
-          <span>{actionError}</span>
-        </div>
-      )}
+          {checkResult?.status === 'up_to_date' && (
+              <div className="p-4">
+                <SettingsNotice
+                  tone="positive"
+                  icon={<CheckCircle2 size={15} strokeWidth={1.8} />}
+                  dataAttrs={{ 'data-update-status': 'up_to_date' }}
+                >
+                  <span className="font-medium">L’app è già aggiornata.</span>
+                </SettingsNotice>
+              </div>
+            )}
 
-      {notesModalOpen && availableVersion &&
+            {hasUpdate && availableVersion && (
+              <div className="space-y-3 p-4" data-update-status="available">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <div
+                    className="text-[14px] font-semibold"
+                    style={{ color: 'var(--text-primary)' }}
+                  >
+                    Disponibile: {availableVersion}
+                  </div>
+                  {availableSize ? (
+                    <span
+                      className="text-[12px] tabular-nums"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      {formatFileSize(availableSize)}
+                    </span>
+                  ) : null}
+                </div>
+
+                {notesBullets.length > 0 && (
+                  <div className="space-y-1.5">
+                    <ul
+                      className="list-disc space-y-1 pl-4 text-[12px] leading-relaxed"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
+                      {visibleNotes.map((item, idx) => (
+                        <li key={idx}>{item}</li>
+                      ))}
+                    </ul>
+                    {hasMoreNotes && (
+                      <button
+                        type="button"
+                        data-expand-release-notes
+                        onClick={() => setNotesModalOpen(true)}
+                        className="inline-flex min-h-11 cursor-pointer items-center text-[12px] font-medium hover:underline sm:min-h-0"
+                        style={{ color: 'var(--accent-primary)' }}
+                      >
+                        Vedi tutte le modifiche ({notesBullets.length})
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {actionError && (
+              <div className="p-4">
+                <SettingsNotice
+                  tone="negative"
+                  icon={<ShieldAlert size={15} strokeWidth={1.7} />}
+                  dataAttrs={{ 'data-update-error': '' }}
+                >
+                  <span role="alert" className="font-medium">
+                    {actionError}
+                  </span>
+                </SettingsNotice>
+              </div>
+            )}
+        </SettingsCard>
+      </SettingsSection>
+
+      {notesModalOpen &&
+        availableVersion &&
         createPortal(
           <div
             data-picker-open="true"
@@ -486,7 +504,7 @@ export const UpdateSection: React.FC = () => {
                   type="button"
                   onClick={() => setNotesModalOpen(false)}
                   aria-label="Chiudi novità"
-                  className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-[var(--bg-elevated)]"
+                  className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-[var(--bg-elevated)] sm:h-10 sm:w-10"
                   style={{ color: 'var(--text-muted)' }}
                 >
                   <X size={18} strokeWidth={1.6} />
@@ -504,6 +522,6 @@ export const UpdateSection: React.FC = () => {
           </div>,
           document.body
         )}
-    </div>
+    </>
   );
 };
