@@ -61,12 +61,12 @@ function formatMaturityCountdown(maturityIso: string): { dateLabel: string; days
 }
 
 /**
- * ADR-069/072: InvestmentsView in stile Conti.
+ * ADR-069/072/075: InvestmentsView in stile Conti.
  * - Badge freschezza e tasto refresh entrambi alti 34px.
  * - Logo emittente inline sulla riga del Ticker; nome e quote/PMC allineati a sinistra.
- * - Obbligazioni/BOT mostrati come "promemoria di possesso": Nominale a sinistra,
- *   guadagno netto atteso a scadenza e scadenza (-N gg) a destra (nel totale portafoglio
- *   conta la spesa reale effettiva: opzione A).
+ * - Obbligazioni/BOT mostrati come "promemoria di possesso": scadenza (-N gg) a sinistra,
+ *   guadagno netto atteso a scadenza a destra (nel totale portafoglio conta la spesa
+ *   reale effettiva: opzione A).
  */
 export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
   brokers,
@@ -99,9 +99,9 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
 
   const canShowReorder = Boolean(
     onMoveAsset &&
-      activeTab === 'portfolio' &&
       brokers.some((b) => assets.filter((a) => a.brokerId === b.id).length >= 2)
   );
+  const reorderDisabled = activeTab !== 'portfolio';
 
   const totalCurrent = assets.reduce((s, a) => s + a.currentValueCents, 0);
   const totalCost = assets.reduce((s, a) => s + getCostBasisCents(a), 0);
@@ -185,22 +185,49 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
               <button
                 type="button"
                 data-toggle-reorder-assets
-                onClick={() => setReorderMode((r) => !r)}
-                aria-pressed={reorderMode}
-                aria-label={reorderMode ? 'Conferma ordine' : 'Riordina strumenti'}
-                title={reorderMode ? 'Conferma ordine' : 'Riordina strumenti'}
-                className="m3-pressable inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full"
+                onClick={() => {
+                  if (!reorderDisabled) setReorderMode((r) => !r);
+                }}
+                disabled={reorderDisabled}
+                aria-disabled={reorderDisabled}
+                aria-pressed={reorderDisabled ? false : reorderMode}
+                aria-label={
+                  reorderDisabled
+                    ? 'Riordino disponibile solo nel Portafoglio'
+                    : reorderMode
+                    ? 'Conferma ordine'
+                    : 'Riordina strumenti'
+                }
+                title={
+                  reorderDisabled
+                    ? 'Riordino disponibile solo nel Portafoglio'
+                    : reorderMode
+                    ? 'Conferma ordine'
+                    : 'Riordina strumenti'
+                }
+                className="m3-pressable inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full disabled:cursor-not-allowed"
                 style={{
-                  backgroundColor: reorderMode
-                    ? 'var(--semantic-positive-soft)'
-                    : 'var(--bg-surface)',
+                  backgroundColor:
+                    reorderMode && !reorderDisabled
+                      ? 'var(--semantic-positive-soft)'
+                      : 'var(--bg-surface)',
                   border: `1px solid ${
-                    reorderMode ? 'var(--semantic-positive)' : 'var(--border-strong)'
+                    reorderMode && !reorderDisabled
+                      ? 'var(--semantic-positive)'
+                      : reorderDisabled
+                      ? 'var(--border-hairline)'
+                      : 'var(--border-strong)'
                   }`,
-                  color: reorderMode ? 'var(--semantic-positive)' : 'var(--text-primary)',
+                  color:
+                    reorderMode && !reorderDisabled
+                      ? 'var(--semantic-positive)'
+                      : reorderDisabled
+                      ? 'var(--text-muted)'
+                      : 'var(--text-primary)',
+                  opacity: reorderDisabled ? 0.45 : 1,
                 }}
               >
-                {reorderMode ? (
+                {reorderMode && !reorderDisabled ? (
                   <Check size={16} strokeWidth={2.3} />
                 ) : (
                   <ArrowUpDown size={15} strokeWidth={1.85} />
@@ -435,11 +462,18 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
                         </span>
                       ))}
                     <div className="min-w-0">
-                      <div
-                        className="truncate text-[16px] font-semibold"
-                        style={{ color: 'var(--text-primary)' }}
-                      >
-                        {broker.name}
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span
+                          className="inline-block h-3.5 w-[3px] shrink-0 rounded-full"
+                          style={{ backgroundColor: 'var(--accent-primary)' }}
+                          aria-hidden="true"
+                        />
+                        <span
+                          className="truncate text-[16px] font-semibold"
+                          style={{ color: 'var(--text-primary)' }}
+                        >
+                          {broker.name}
+                        </span>
                       </div>
                       {(brokerLiquidityCents !== null || broker.note) && (
                         <div
@@ -555,11 +589,18 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
 
                           <div
                             className="truncate text-[13px] tabular-nums"
-                            style={{ color: 'var(--text-muted)' }}
+                            style={{
+                              color:
+                                !isEtf && maturity?.expired
+                                  ? 'var(--semantic-warning)'
+                                  : 'var(--text-muted)',
+                            }}
                           >
                             {isEtf
                               ? `${formatQuantity(asset.quantity ?? 0)} quote · PMC ${formatEur(asset.avgUnitPriceCents ?? 0)}`
-                              : `Nominale ${formatEur(nominalCents)}`}
+                              : maturity
+                              ? `Scad. ${maturity.dateLabel} (${maturity.daysLabel})`
+                              : 'Scad. n/d'}
                           </div>
                         </div>
                       );
@@ -623,7 +664,7 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
                         >
                           {leftBlock}
 
-                          {/* Destra: ETF (Valore + Delta) | Obbligazione (Guadagno atteso + Scadenza -N gg) */}
+                          {/* Destra: ETF (Valore + Delta) | Obbligazione (Guadagno atteso a scadenza) */}
                           {isEtf ? (
                             <div className="flex shrink-0 flex-col items-end gap-0.5 text-right">
                               <span
@@ -658,18 +699,6 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
                               >
                                 {expectedGainCents >= 0 ? '+' : ''}
                                 {formatEur(expectedGainCents)} ({formatPct(expectedGainPct)})
-                              </span>
-                              <span
-                                className="text-[13px] tabular-nums"
-                                style={{
-                                  color: maturity?.expired
-                                    ? 'var(--semantic-warning)'
-                                    : 'var(--text-muted)',
-                                }}
-                              >
-                                {maturity
-                                  ? `${maturity.dateLabel} (${maturity.daysLabel})`
-                                  : 'Scadenza n/d'}
                               </span>
                             </div>
                           )}

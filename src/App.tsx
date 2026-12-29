@@ -3879,10 +3879,11 @@ export function App() {
                         <input
                           ref={searchInputRef}
                           type="text"
+                          aria-label="Cerca transazioni"
                           placeholder="Cerca beneficiario, nota (/)"
                           value={txSearch}
                           onChange={(e) => setTxSearch(e.target.value)}
-                          className="min-h-11 w-full py-2 pr-3 pl-9 text-sm sm:min-h-9 sm:py-1.5 sm:pl-8 sm:text-xs"
+                          className="min-h-11 w-full py-2 pr-12 pl-9 text-sm sm:min-h-9 sm:py-1.5 sm:pr-9 sm:pl-8 sm:text-xs"
                           style={{
                             backgroundColor: 'var(--bg-surface)',
                             border: '1px solid var(--border-hairline)',
@@ -3890,6 +3891,22 @@ export function App() {
                             color: 'var(--text-primary)',
                           }}
                         />
+                        {txSearch.length > 0 && (
+                          <button
+                            type="button"
+                            data-clear-tx-search
+                            onClick={() => {
+                              setTxSearch('');
+                              searchInputRef.current?.focus();
+                            }}
+                            aria-label="Cancella ricerca"
+                            title="Cancella ricerca"
+                            className="m3-pressable absolute top-1/2 right-0 inline-flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full hover:bg-[var(--bg-elevated)] sm:right-0.5 sm:h-8 sm:w-8"
+                            style={{ color: 'var(--text-muted)' }}
+                          >
+                            <X size={15} strokeWidth={2} />
+                          </button>
+                        )}
                       </div>
 
                       <button
