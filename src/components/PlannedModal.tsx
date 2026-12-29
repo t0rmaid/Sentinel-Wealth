@@ -53,6 +53,7 @@ export const PlannedModal: React.FC<PlannedModalProps> = ({
   const [totalOccurrencesText, setTotalOccurrencesText] = useState('0');
   const [autoConfirm, setAutoConfirm] = useState(true);
   const [isSubscription, setIsSubscription] = useState(false);
+  const [isActive, setIsActive] = useState(true);
   const [nextRunDate, setNextRunDate] = useState(() => getLocalIsoDate());
   const [dateOpen, setDateOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -87,6 +88,7 @@ export const PlannedModal: React.FC<PlannedModalProps> = ({
       setTotalOccurrencesText(String(r.totalOccurrences));
       setAutoConfirm(r.autoConfirm);
       setIsSubscription(Boolean(r.isSubscription));
+      setIsActive(r.isActive);
       setNextRunDate(r.nextRunDate);
     } else {
       setTitle('');
@@ -108,6 +110,7 @@ export const PlannedModal: React.FC<PlannedModalProps> = ({
       setTotalOccurrencesText('0');
       setAutoConfirm(true);
       setIsSubscription(false);
+      setIsActive(true);
       setNextRunDate(getLocalIsoDate());
     }
   }, [open, editingRule, accounts, categories]);
@@ -177,7 +180,7 @@ export const PlannedModal: React.FC<PlannedModalProps> = ({
       dayOfMonth: Number(nextRunDate.slice(8)) || 1,
       nextRunDate,
       lastGeneratedDate: editingRule?.lastGeneratedDate,
-      isActive: editingRule?.isActive ?? true,
+      isActive: editingRule ? isActive : true,
     });
     onSave(rule);
     onClose();
@@ -450,6 +453,26 @@ export const PlannedModal: React.FC<PlannedModalProps> = ({
                 </label>
               )}
             </div>
+
+            {editingRule && (
+              <label
+                className={toggleClass(isActive)}
+                style={{
+                  backgroundColor: isActive ? 'var(--semantic-positive-soft)' : 'var(--bg-canvas)',
+                  border: `1px solid ${isActive ? 'var(--semantic-positive)' : 'var(--border-hairline)'}`,
+                  color: isActive ? 'var(--semantic-positive)' : 'var(--text-secondary)',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={isActive}
+                  data-planned-active-toggle
+                  onChange={(e) => setIsActive(e.target.checked)}
+                  className="h-3.5 w-3.5 accent-[var(--semantic-positive)]"
+                />
+                <span>{isActive ? 'Attiva (in esecuzione automatica)' : 'In pausa'}</span>
+              </label>
+            )}
 
             {!autoConfirm && (
               <p className="text-[11px] leading-snug" style={{ color: 'var(--text-muted)' }}>
