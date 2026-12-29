@@ -68,9 +68,10 @@ const BackupSwitch: React.FC<{
 );
 
 /**
- * ADR-060: pannello «Backup automatici» in Impostazioni → Database e Cestino.
- * Switch giornaliero, conservazione 1–365 con stepper, export investimenti JSON opt-in
- * (in chiaro, con avviso), stato ultimo backup e pulsante «Backup ora»/«Riprova».
+ * Pannello «Backup automatici» ridisegnato:
+ * - Tipografia leggibile (14-15px titoli, 12-13px descrizioni).
+ * - Stepper copie da conservare allineato a destra sulla stessa riga.
+ * - Riquadro dedicato per lo stato dell'ultimo backup, ben distinto dal resto.
  */
 export const BackupAutomaticiSection: React.FC<BackupAutomaticiSectionProps> = ({
   available,
@@ -142,21 +143,21 @@ export const BackupAutomaticiSection: React.FC<BackupAutomaticiSectionProps> = (
   };
 
   return (
-    <section className="hairline-b space-y-4 pb-8" data-auto-backup-section>
-      <div className="flex items-start justify-between gap-2">
+    <section className="hairline-b space-y-2.5 pb-4" data-auto-backup-section>
+      <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
-          <Clock size={16} strokeWidth={1.5} style={{ color: 'var(--accent-primary)' }} />
+          <Clock size={16} strokeWidth={1.7} style={{ color: 'var(--accent-primary)' }} />
           <h2 className="text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>
             Backup automatici
           </h2>
         </div>
         <span
           data-auto-backup-badge
-          className="shrink-0 rounded px-2 py-0.5 text-[10px] font-medium"
+          className="shrink-0 rounded-md px-2 py-0.5 text-[11px] font-semibold"
           style={{
             backgroundColor: badgeActive ? 'var(--accent-soft)' : 'var(--bg-surface)',
             color: badgeActive ? 'var(--accent-primary)' : 'var(--text-muted)',
-            border: '1px solid var(--border-hairline)',
+            border: `1px solid ${badgeActive ? 'var(--accent-primary)' : 'var(--border-hairline)'}`,
           }}
         >
           {badgeLabel}
@@ -164,21 +165,20 @@ export const BackupAutomaticiSection: React.FC<BackupAutomaticiSectionProps> = (
       </div>
 
       <div
-        className="space-y-4 rounded-xl p-4"
+        className="space-y-3 rounded-2xl p-3.5"
         style={{
           backgroundColor: 'var(--bg-surface)',
           border: '1px solid var(--border-hairline)',
-          borderRadius: 'var(--radius-md)',
         }}
       >
-        <div className="flex items-start justify-between gap-3">
+        {/* Riga 1: switch giornaliero */}
+        <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <div className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+            <div className="text-[14px] font-semibold" style={{ color: 'var(--text-primary)' }}>
               Backup giornaliero
             </div>
-            <p className="mt-1 text-[11px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              Una copia al giorno in{' '}
-              <span className="break-all">Documents/SentinelWealth</span>.
+            <p className="mt-0.5 truncate text-[12px]" style={{ color: 'var(--text-muted)' }}>
+              Documents/SentinelWealth
             </p>
           </div>
           <BackupSwitch
@@ -189,34 +189,35 @@ export const BackupAutomaticiSection: React.FC<BackupAutomaticiSectionProps> = (
           />
         </div>
 
+        {/* Riga 2: Copie da conservare con stepper a destra sulla stessa riga */}
         <div
-          className="space-y-2 pt-3"
+          className="space-y-1.5 pt-3"
           style={{ borderTop: '1px solid var(--border-hairline)' }}
         >
-          <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
-            <div className="min-w-0 flex-1 basis-40">
+          <div className="flex flex-nowrap items-center justify-between gap-2">
+            <div className="min-w-0">
               <label
                 htmlFor="auto-backup-retention"
-                className="text-xs font-semibold"
+                className="block truncate text-[14px] font-semibold"
                 style={{ color: 'var(--text-primary)' }}
               >
                 Copie da conservare
               </label>
-              <p className="mt-1 text-[11px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                {MIN_AUTO_BACKUP_RETENTION}–{MAX_AUTO_BACKUP_RETENTION} copie per tipo.
-              </p>
+              <span className="block text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                {MIN_AUTO_BACKUP_RETENTION}–{MAX_AUTO_BACKUP_RETENTION} per tipo
+              </span>
             </div>
-            <div className="flex shrink-0 items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-1">
               <button
                 type="button"
                 data-auto-backup-retention-dec
                 aria-label="Riduci copie da conservare"
                 onClick={() => stepRetention(-1)}
                 disabled={!available || settings.retention <= MIN_AUTO_BACKUP_RETENTION}
-                className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-lg hover:bg-[var(--bg-elevated)] disabled:cursor-not-allowed disabled:opacity-40"
-                style={{ border: '1px solid var(--border-hairline)', color: 'var(--text-secondary)' }}
+                className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg hover:bg-[var(--bg-elevated)] disabled:cursor-not-allowed disabled:opacity-40"
+                style={{ border: '1px solid var(--border-strong)', color: 'var(--text-primary)' }}
               >
-                <Minus size={15} strokeWidth={1.8} />
+                <Minus size={15} strokeWidth={2} />
               </button>
               <input
                 id="auto-backup-retention"
@@ -231,7 +232,7 @@ export const BackupAutomaticiSection: React.FC<BackupAutomaticiSectionProps> = (
                 disabled={!available}
                 aria-invalid={Boolean(retentionError)}
                 aria-describedby={retentionError ? 'auto-backup-retention-error' : undefined}
-                className="h-11 w-14 rounded-lg px-1 text-center text-sm font-semibold tabular-nums disabled:opacity-50"
+                className="h-9 w-12 rounded-lg px-1 text-center text-[14px] font-semibold tabular-nums disabled:opacity-50"
                 style={fieldStyle}
               />
               <button
@@ -240,10 +241,10 @@ export const BackupAutomaticiSection: React.FC<BackupAutomaticiSectionProps> = (
                 aria-label="Aumenta copie da conservare"
                 onClick={() => stepRetention(1)}
                 disabled={!available || settings.retention >= MAX_AUTO_BACKUP_RETENTION}
-                className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-lg hover:bg-[var(--bg-elevated)] disabled:cursor-not-allowed disabled:opacity-40"
-                style={{ border: '1px solid var(--border-hairline)', color: 'var(--text-secondary)' }}
+                className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg hover:bg-[var(--bg-elevated)] disabled:cursor-not-allowed disabled:opacity-40"
+                style={{ border: '1px solid var(--border-strong)', color: 'var(--text-primary)' }}
               >
-                <Plus size={15} strokeWidth={1.8} />
+                <Plus size={15} strokeWidth={2} />
               </button>
             </div>
           </div>
@@ -252,7 +253,7 @@ export const BackupAutomaticiSection: React.FC<BackupAutomaticiSectionProps> = (
               id="auto-backup-retention-error"
               role="alert"
               data-auto-backup-retention-error
-              className="text-[11px] font-medium"
+              className="text-[12px] font-medium"
               style={{ color: 'var(--semantic-negative)' }}
             >
               {retentionError}
@@ -260,68 +261,64 @@ export const BackupAutomaticiSection: React.FC<BackupAutomaticiSectionProps> = (
           )}
         </div>
 
+        {/* Riga 3: Investimenti JSON (nota singola chiara) */}
         {investmentsEnabled && (
           <div
-            className="space-y-2 pt-3"
+            className="pt-3"
             style={{ borderTop: '1px solid var(--border-hairline)' }}
           >
-            <label className="flex min-h-11 cursor-pointer items-start gap-2.5 sm:min-h-0">
+            <label className="flex cursor-pointer items-start gap-2.5">
               <input
                 type="checkbox"
                 data-auto-backup-investments
                 checked={settings.includeInvestmentsJson}
                 onChange={(e) => onChangeSettings({ includeInvestmentsJson: e.target.checked })}
                 disabled={!available}
-                className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent-primary)] disabled:opacity-40"
+                className="mt-0.5 h-[18px] w-[18px] shrink-0 accent-[var(--accent-primary)] disabled:opacity-40"
               />
               <span className="min-w-0">
                 <span
-                  className="block text-xs font-semibold"
+                  className="block text-[14px] font-semibold"
                   style={{ color: 'var(--text-primary)' }}
                 >
-                  Includi anche gli investimenti (.json)
+                  Includi investimenti (.json)
                 </span>
                 <span
-                  className="mt-0.5 block text-[11px] leading-relaxed"
-                  style={{ color: 'var(--text-secondary)' }}
+                  data-auto-backup-plaintext-warning
+                  className="mt-0.5 block text-[12px]"
+                  style={{ color: 'var(--semantic-warning)' }}
                 >
-                  Aggiunge un JSON con broker e strumenti.
+                  Salvato in chiaro (solo broker e strumenti).
                 </span>
               </span>
             </label>
-            <div className="flex items-stretch gap-2" data-auto-backup-plaintext-warning>
-              <span
-                aria-hidden="true"
-                className="w-[3px] shrink-0 rounded-full"
-                style={{ backgroundColor: 'var(--semantic-warning)' }}
-              />
-              <p className="text-[11px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                JSON in chiaro: solo broker e strumenti, non conti o movimenti.
-              </p>
-            </div>
           </div>
         )}
 
+        {/* Riquadro stato dedicato, ben separato */}
         <div
-          className="space-y-1.5 pt-3 text-[11px] leading-relaxed"
-          style={{ borderTop: '1px solid var(--border-hairline)' }}
+          className="rounded-xl px-3 py-2.5 text-[13px] leading-snug"
+          style={{
+            backgroundColor: 'var(--bg-canvas)',
+            border: '1px solid var(--border-hairline)',
+          }}
           data-auto-backup-status
           aria-live="polite"
         >
           {!available && (
             <div className="flex items-start gap-2" data-auto-backup-unavailable>
               <AlertTriangle
-                size={14}
-                strokeWidth={1.7}
+                size={15}
+                strokeWidth={1.8}
                 className="mt-0.5 shrink-0"
                 style={{ color: 'var(--text-muted)' }}
               />
               <div className="min-w-0">
                 <div className="font-semibold" style={{ color: 'var(--text-primary)' }}>
-                  Disponibile nell'app
+                  Disponibile nell'app Android
                 </div>
-                <div style={{ color: 'var(--text-secondary)' }}>
-                  Solo app Android; sul web usa Esporta DB.
+                <div className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                  Sul web usa «Esporta DB».
                 </div>
               </div>
             </div>
@@ -334,7 +331,7 @@ export const BackupAutomaticiSection: React.FC<BackupAutomaticiSectionProps> = (
               className="flex items-center gap-2"
               style={{ color: 'var(--text-secondary)' }}
             >
-              <LoaderCircle size={13} strokeWidth={1.8} className="animate-spin" />
+              <LoaderCircle size={15} strokeWidth={1.8} className="animate-spin" />
               <span>Backup in corso…</span>
             </div>
           )}
@@ -343,107 +340,122 @@ export const BackupAutomaticiSection: React.FC<BackupAutomaticiSectionProps> = (
             <div
               data-auto-backup-success
               role="status"
-              className="flex items-center gap-2 font-medium"
+              className="flex items-center gap-2 font-semibold"
               style={{ color: 'var(--semantic-positive)' }}
             >
-              <Check size={14} strokeWidth={2} />
+              <Check size={15} strokeWidth={2.2} />
               <span>Backup completato.</span>
             </div>
           )}
 
           {available && !showBusy && !showSuccess && isDemoMode && (
-            <div style={{ color: 'var(--text-secondary)' }}>
+            <div className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
               I backup automatici partono solo con dati reali.
             </div>
           )}
 
           {available && !showBusy && !showSuccess && !isDemoMode && (
-            <>
+            <div className="space-y-1">
               {meta.lastError && (
                 <div
                   data-auto-backup-error
-                  className="flex items-start gap-2 font-medium"
+                  className="flex items-start gap-2 text-[12px] font-medium"
                   style={{ color: 'var(--semantic-negative)' }}
                 >
-                  <AlertTriangle size={14} strokeWidth={1.7} className="mt-0.5 shrink-0" />
+                  <AlertTriangle size={14} strokeWidth={1.8} className="mt-0.5 shrink-0" />
                   <span className="min-w-0 break-words">
-                    Ultimo tentativo non riuscito: {meta.lastError}
+                    Ultimo errore: {meta.lastError}
                   </span>
                 </div>
               )}
+
               {lastSuccessLabel ? (
-                <div data-auto-backup-last-success style={{ color: 'var(--text-secondary)' }}>
-                  <span style={{ color: 'var(--text-primary)' }}>Ultimo backup riuscito:</span>{' '}
-                  {lastSuccessLabel}
+                <div data-auto-backup-last-success>
+                  <div
+                    className="text-[11px] font-semibold tracking-wider uppercase"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    Ultimo backup riuscito
+                  </div>
+                  <div className="mt-0.5 text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>
+                    {lastSuccessLabel}
+                  </div>
                   {meta.lastVaultFilename && (
-                    <span
-                      className="mt-0.5 block text-[10px] break-all"
+                    <div
+                      className="mt-0.5 truncate text-[12px]"
                       style={{ color: 'var(--text-muted)' }}
                     >
                       {meta.lastVaultFilename}
-                    </span>
+                    </div>
                   )}
                 </div>
               ) : (
                 !meta.lastError && (
-                  <div style={{ color: 'var(--text-muted)' }}>
+                  <div className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
                     Nessun backup automatico ancora eseguito.
                   </div>
                 )
               )}
+
               {meta.lastInvestmentsWarning && (
                 <div
                   data-auto-backup-investments-warning
-                  className="flex items-start gap-2"
+                  className="flex items-start gap-1.5 text-[12px]"
                   style={{ color: 'var(--semantic-warning)' }}
                 >
-                  <AlertTriangle size={14} strokeWidth={1.7} className="mt-0.5 shrink-0" />
+                  <AlertTriangle size={13} strokeWidth={1.8} className="mt-0.5 shrink-0" />
                   <span className="min-w-0 break-words">{meta.lastInvestmentsWarning}</span>
                 </div>
               )}
+
               {meta.lastPruneWarning && (
                 <div
                   data-auto-backup-prune-warning
-                  className="flex items-start gap-2"
+                  className="flex items-start gap-1.5 text-[12px]"
                   style={{ color: 'var(--semantic-warning)' }}
                 >
-                  <AlertTriangle size={14} strokeWidth={1.7} className="mt-0.5 shrink-0" />
+                  <AlertTriangle size={13} strokeWidth={1.8} className="mt-0.5 shrink-0" />
                   <span className="min-w-0 break-words">{meta.lastPruneWarning}</span>
                 </div>
               )}
+
               {!settings.enabled && (
-                <div style={{ color: 'var(--text-muted)' }}>
+                <div className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
                   Backup automatici disattivati.
                 </div>
               )}
-            </>
+            </div>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-          <p className="min-w-0 flex-1 basis-44 text-[10px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-            I backup manuali non vengono mai eliminati.
-          </p>
+        {/* Riga azione finale */}
+        <div className="flex items-center justify-between gap-2">
+          <span className="min-w-0 truncate text-[12px]" style={{ color: 'var(--text-muted)' }}>
+            Manuali mai eliminati
+          </span>
           <button
             type="button"
             data-auto-backup-now
             onClick={onRunNow}
             disabled={!available || showBusy || isDemoMode}
             aria-busy={showBusy || undefined}
-            className="inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-medium hover:bg-[var(--bg-elevated)] disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-9"
+            className="m3-pressable inline-flex min-h-[38px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3.5 text-[13px] font-semibold disabled:cursor-not-allowed disabled:opacity-50"
             style={{
-              border: `1px solid ${showSuccess ? 'var(--semantic-positive)' : 'var(--border-hairline)'}`,
-              color: showSuccess ? 'var(--semantic-positive)' : 'var(--text-primary)',
+              backgroundColor: showSuccess
+                ? 'var(--semantic-positive-soft)'
+                : 'var(--accent-soft)',
+              border: `1px solid ${showSuccess ? 'var(--semantic-positive)' : 'var(--accent-primary)'}`,
+              color: showSuccess ? 'var(--semantic-positive)' : 'var(--accent-primary)',
             }}
           >
             {showBusy ? (
-              <LoaderCircle size={13} strokeWidth={1.7} className="animate-spin" />
+              <LoaderCircle size={14} strokeWidth={1.9} className="animate-spin" />
             ) : showSuccess ? (
-              <Check size={13} strokeWidth={2.2} />
+              <Check size={14} strokeWidth={2.2} />
             ) : (
-              <Download size={13} strokeWidth={1.5} />
+              <Download size={14} strokeWidth={1.9} />
             )}
-            {showBusy ? 'Backup…' : showSuccess ? 'Fatto ✓' : meta.lastError ? 'Riprova' : 'Backup ora'}
+            {showBusy ? 'Backup…' : showSuccess ? 'Fatto' : meta.lastError ? 'Riprova' : 'Backup ora'}
           </button>
         </div>
       </div>

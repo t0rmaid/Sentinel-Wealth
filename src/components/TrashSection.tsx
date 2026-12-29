@@ -39,40 +39,76 @@ function entryTitle(entry: TrashEntry): string {
     case 'broker':
       return entry.broker.name;
     case 'asset':
-      return `${entry.asset.ticker} · ${entry.asset.name}`;
+      return entry.asset.ticker?.trim() || entry.asset.name;
   }
 }
 
-function entrySubtitle(entry: TrashEntry): string {
+function entryAmount(entry: TrashEntry): { text: string; color: string } | null {
   switch (entry.kind) {
     case 'account': {
       const balance = computeAccountBundleBalanceCents(entry.account, entry.transactions);
-      const baseType = entry.account.type === 'card' ? 'Carta' : entry.account.isBroker ? 'Broker' : 'Conto';
-      const subtitle = getAccountSubtitle(entry.account, baseType) || baseType;
-      const pocketsCount = entry.accounts?.length ?? 0;
-      const pocketsLabel = pocketsCount > 0 ? ` · ${pocketsCount} Pocket inclus${pocketsCount === 1 ? 'o' : 'i'}` : '';
-      return `${subtitle}${pocketsLabel} · Saldo ${formatEur(balance, { signed: true })} · ${entry.transactions.length} movimenti`;
+      return {
+        text: formatEur(balance, { signed: true }),
+        color:
+          balance > 0
+            ? 'var(--semantic-positive)'
+            : balance < 0
+            ? 'var(--semantic-negative)'
+            : 'var(--text-primary)',
+      };
     }
     case 'transaction': {
       const tx = entry.transaction;
-      const kindLabel = tx.kind === 'income' ? 'Entrata' : tx.kind === 'expense' ? 'Spesa' : 'Trasferimento';
-      const sign = tx.kind === 'income' ? '+' : tx.kind === 'expense' ? '-' : '';
-      const cat = tx.category && tx.category !== 'Trasferimento' ? ` · ${tx.category}` : '';
-      return `${kindLabel}${cat} · ${sign}${formatEur(tx.amountCents)} · ${formatDateFull(tx.date)}`;
+      if (tx.kind === 'income') {
+        return { text: `+${formatEur(tx.amountCents)}`, color: 'var(--semantic-positive)' };
+      }
+      if (tx.kind === 'transfer') {
+        return { text: formatEur(tx.amountCents), color: 'var(--semantic-transfer)' };
+      }
+      return { text: `−${formatEur(tx.amountCents)}`, color: 'var(--text-primary)' };
     }
     case 'recurring':
-      return `Pianificata · ${formatEur(entry.recurringRule.amountCents)}`;
+      return { text: formatEur(entry.recurringRule.amountCents), color: 'var(--text-primary)' };
     case 'debt_credit': {
       const dc = entry.debtCredit;
       const remaining = Math.max(0, dc.principalCents - dc.settledCents);
-      return `${dc.direction === 'credit' ? 'Credito' : 'Debito'} · ${formatEur(remaining)} · ${formatDateFull(dc.date)}`;
+      return {
+        text: formatEur(remaining),
+        color: dc.direction === 'credit' ? 'var(--semantic-positive)' : 'var(--semantic-negative)',
+      };
     }
-    case 'payee':
-      return `Beneficiario · ${entry.payee.usageCount} usi`;
-    case 'broker':
-      return `Broker${entry.broker.note ? ` · ${entry.broker.note}` : ''} · gli strumenti collegati non sono inclusi`;
     case 'asset':
-      return `${entry.asset.assetClass === 'etf' ? 'ETF' : 'Obbligazione/BOT'} · ${entry.asset.isin} · Valore ${formatEur(entry.asset.currentValueCents)}`;
+      return { text: formatEur(entry.asset.currentValueCents), color: 'var(--text-primary)' };
+    default:
+      return null;
+  }
+}
+
+function entryMeta(entry: TrashEntry): string {
+  switch (entry.kind) {
+    case 'account': {
+      const baseType = entry.account.type === 'card' ? 'Carta' : entry.account.isBroker ? 'Broker' : 'Conto';
+      const subtitle = getAccountSubtitle(entry.account, baseType) || baseType;
+      const txCount = entry.transactions.length;
+      return txCount > 0 ? `${subtitle} · ${txCount} mov.` : subtitle;
+    }
+    case 'transaction': {
+      const tx = entry.transaction;
+      const parts: string[] = [];
+      if (tx.category && tx.category !== 'Trasferimento') parts.push(tx.category);
+      parts.push(formatDateFull(tx.date));
+      return parts.join(' · ');
+    }
+    case 'recurring':
+      return `Prossima ${formatDateFull(entry.recurringRule.nextRunDate)}`;
+    case 'debt_credit':
+      return formatDateFull(entry.debtCredit.date);
+    case 'payee':
+      return `${entry.payee.usageCount} utilizz${entry.payee.usageCount === 1 ? 'o' : 'i'}`;
+    case 'broker':
+      return entry.broker.note?.trim() || 'Strumenti non inclusi';
+    case 'asset':
+      return entry.asset.name;
   }
 }
 
@@ -81,17 +117,21 @@ function entryTypeLabel(entry: TrashEntry): string {
     case 'account':
       return entry.account.type === 'card' ? 'Carta' : 'Conto';
     case 'transaction':
-      return 'Movimento';
+      return entry.transaction.kind === 'income'
+        ? 'Entrata'
+        : entry.transaction.kind === 'transfer'
+        ? 'Trasf.'
+        : 'Spesa';
     case 'recurring':
       return 'Pianificata';
     case 'debt_credit':
-      return 'Credito / Debito';
+      return entry.debtCredit.direction === 'credit' ? 'Credito' : 'Debito';
     case 'payee':
       return 'Beneficiario';
     case 'broker':
       return 'Broker';
     case 'asset':
-      return 'Strumento';
+      return entry.asset.assetClass === 'etf' ? 'ETF' : 'Obbl.';
   }
 }
 
@@ -99,18 +139,18 @@ function entryIcon(entry: TrashEntry): React.ReactNode {
   if (entry.kind === 'account') {
     return <AccountIcon account={entry.account} size={17} showBroker />;
   }
-  if (entry.kind === 'transaction') return <ArrowLeftRight size={16} strokeWidth={1.5} />;
-  if (entry.kind === 'recurring') return <Repeat size={16} strokeWidth={1.5} />;
-  if (entry.kind === 'debt_credit') return <Users size={16} strokeWidth={1.5} />;
-  if (entry.kind === 'broker') return <Briefcase size={16} strokeWidth={1.5} />;
+  if (entry.kind === 'transaction') return <ArrowLeftRight size={16} strokeWidth={1.7} />;
+  if (entry.kind === 'recurring') return <Repeat size={16} strokeWidth={1.7} />;
+  if (entry.kind === 'debt_credit') return <Users size={16} strokeWidth={1.7} />;
+  if (entry.kind === 'broker') return <Briefcase size={16} strokeWidth={1.7} />;
   if (entry.kind === 'asset') {
     return entry.asset.assetClass === 'etf' ? (
-      <TrendingUp size={16} strokeWidth={1.5} />
+      <TrendingUp size={16} strokeWidth={1.7} />
     ) : (
-      <Landmark size={16} strokeWidth={1.5} />
+      <Landmark size={16} strokeWidth={1.7} />
     );
   }
-  return <UserRound size={16} strokeWidth={1.5} />;
+  return <UserRound size={16} strokeWidth={1.7} />;
 }
 
 export const TrashSection: React.FC<TrashSectionProps> = ({
@@ -123,15 +163,15 @@ export const TrashSection: React.FC<TrashSectionProps> = ({
   const [confirmEmpty, setConfirmEmpty] = useState(false);
 
   return (
-    <section className="hairline-b space-y-3 pb-8" aria-label="Cestino">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Trash2 size={16} strokeWidth={1.5} style={{ color: 'var(--accent-primary)' }} />
+    <section className="hairline-b space-y-2.5 pb-4" aria-label="Cestino">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <Trash2 size={16} strokeWidth={1.7} style={{ color: 'var(--accent-primary)' }} />
           <h2 className="text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>
             Cestino
           </h2>
           <span
-            className="rounded-full px-2 py-0.5 text-[10px] font-medium tabular-nums"
+            className="rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums"
             style={{
               backgroundColor: 'var(--bg-surface)',
               color: 'var(--text-muted)',
@@ -145,22 +185,24 @@ export const TrashSection: React.FC<TrashSectionProps> = ({
           type="button"
           onClick={() => setConfirmEmpty(true)}
           disabled={trash.length === 0}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium hover:bg-[var(--bg-elevated)] disabled:cursor-not-allowed disabled:opacity-40"
-          style={{ border: '1px solid var(--border-hairline)', color: 'var(--semantic-negative)' }}
+          className="inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-[12px] font-semibold hover:bg-[var(--bg-elevated)] disabled:cursor-not-allowed disabled:opacity-40"
+          style={{
+            border: '1px solid var(--border-hairline)',
+            color: 'var(--semantic-negative)',
+          }}
         >
-          <Trash2 size={13} strokeWidth={1.5} />
-          Svuota cestino
+          <Trash2 size={13} strokeWidth={1.7} />
+          Svuota
         </button>
       </div>
 
-      <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-        Conti, movimenti, pianificate, crediti/debiti, beneficiari, broker e strumenti eliminati restano qui per{' '}
-        {TRASH_RETENTION_DAYS} giorni, poi vengono rimossi definitivamente. Puoi ripristinarli in qualsiasi momento.
+      <p className="text-[13px]" style={{ color: 'var(--text-muted)' }}>
+        Elementi eliminati conservati per {TRASH_RETENTION_DAYS} giorni.
       </p>
 
       {trash.length === 0 ? (
         <div
-          className="rounded-xl px-4 py-5 text-center text-xs"
+          className="rounded-2xl px-4 py-4 text-center text-[13px]"
           style={{
             backgroundColor: 'var(--bg-surface)',
             border: '1px dashed var(--border-hairline)',
@@ -171,84 +213,87 @@ export const TrashSection: React.FC<TrashSectionProps> = ({
         </div>
       ) : (
         <div
-          className="overflow-hidden rounded-xl"
+          className="divide-y divide-[var(--border-hairline)] overflow-hidden rounded-2xl"
           style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-hairline)' }}
         >
           {trash.map((entry) => {
             const title = entryTitle(entry);
+            const amount = entryAmount(entry);
             const days = trashDaysRemaining(entry.deletedAt);
             return (
               <div
                 key={entry.id}
                 data-trash-entry={entry.kind}
-                className="hairline-b flex flex-col gap-2 p-3 last:border-b-0 sm:flex-row sm:items-center sm:justify-between"
+                className="space-y-2 p-3.5"
               >
-                <div className="flex min-w-0 items-start gap-2.5">
-                  <span
-                    className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl"
-                    style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
-                  >
-                    {entryIcon(entry)}
-                  </span>
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="truncate text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
-                        {title}
-                      </span>
-                      <span
-                        className="rounded px-1.5 py-0.5 text-[10px] font-medium"
-                        style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-muted)' }}
-                      >
-                        {entryTypeLabel(entry)}
-                      </span>
-                      {entry.kind === 'account' && entry.account.parentAccountId && (
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                    <span
+                      className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
+                      style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
+                    >
+                      {entryIcon(entry)}
+                    </span>
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex min-w-0 items-center gap-1.5">
                         <span
-                          data-pocket-badge
-                          className="rounded px-1.5 py-0.5 text-[10px] font-medium"
-                          style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-primary)' }}
+                          className="truncate text-[15px] font-semibold"
+                          style={{ color: 'var(--text-primary)' }}
                         >
-                          Pocket
+                          {title}
                         </span>
-                      )}
-                      {entry.kind === 'account' && (entry.accounts?.length ?? 0) > 0 && (
                         <span
-                          data-pocket-badge
-                          className="rounded px-1.5 py-0.5 text-[10px] font-medium"
-                          style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-primary)' }}
+                          className="shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-medium"
+                          style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
                         >
-                          {entry.accounts!.length} Pocket
+                          {entryTypeLabel(entry)}
                         </span>
-                      )}
-                    </div>
-                    <div className="truncate text-xs" style={{ color: 'var(--text-secondary)' }}>
-                      {entrySubtitle(entry)}
-                    </div>
-                    <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                      Eliminato il {formatDateFull(entry.deletedAt.slice(0, 10))} ·{' '}
-                      {days === 0 ? 'scade oggi' : `tra ${days} giorn${days === 1 ? 'o' : 'i'}`}
+                      </div>
+                      <div className="truncate text-[13px]" style={{ color: 'var(--text-secondary)' }}>
+                        {entryMeta(entry)}
+                      </div>
+                      <div className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                        {days === 0 ? 'Scade oggi' : `Scade tra ${days} giorn${days === 1 ? 'o' : 'i'}`}
+                      </div>
                     </div>
                   </div>
+
+                  {amount && (
+                    <span
+                      className="shrink-0 text-[15px] font-semibold whitespace-nowrap tabular-nums"
+                      style={{ color: amount.color }}
+                    >
+                      {amount.text}
+                    </span>
+                  )}
                 </div>
 
-                <div className="flex shrink-0 items-center gap-1.5 self-end sm:self-center">
+                <div className="flex items-center justify-end gap-2">
                   <button
                     type="button"
                     onClick={() => onRestore(entry.id)}
                     aria-label={`Ripristina ${title}`}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-medium hover:bg-[var(--bg-elevated)]"
-                    style={{ border: '1px solid var(--border-hairline)', color: 'var(--accent-primary)' }}
+                    className="m3-pressable inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-xl px-3 text-[13px] font-semibold"
+                    style={{
+                      backgroundColor: 'var(--accent-soft)',
+                      border: '1px solid var(--accent-primary)',
+                      color: 'var(--accent-primary)',
+                    }}
                   >
-                    <ArchiveRestore size={13} strokeWidth={1.5} />
+                    <ArchiveRestore size={14} strokeWidth={1.8} />
                     Ripristina
                   </button>
                   <button
                     type="button"
                     onClick={() => setPurgeTarget(entry)}
                     aria-label={`Elimina definitivamente ${title}`}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-medium hover:bg-[var(--bg-elevated)]"
-                    style={{ border: '1px solid var(--border-hairline)', color: 'var(--semantic-negative)' }}
+                    className="m3-pressable inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-xl px-3 text-[13px] font-medium hover:bg-[var(--bg-elevated)]"
+                    style={{
+                      border: '1px solid var(--border-strong)',
+                      color: 'var(--semantic-negative)',
+                    }}
                   >
-                    <Trash2 size={13} strokeWidth={1.5} />
+                    <Trash2 size={14} strokeWidth={1.8} />
                     Elimina
                   </button>
                 </div>

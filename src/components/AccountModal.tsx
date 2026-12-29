@@ -733,16 +733,11 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                 color: 'var(--text-primary)',
               }}
             >
-              <span className="flex min-w-0 items-center gap-2.5">
-                <Scale size={16} strokeWidth={1.6} style={{ color: 'var(--accent-primary)' }} />
-                <span className="min-w-0">
-                  <span className="block text-sm font-medium">Riallinea saldo reale</span>
-                  <span className="block text-sm" style={{ color: 'var(--text-muted)' }}>
-                    Registra una rettifica senza cambiare il saldo iniziale
-                  </span>
-                </span>
+              <span className="flex min-w-0 items-center gap-3">
+                <Scale size={20} strokeWidth={1.8} className="shrink-0" style={{ color: 'var(--accent-primary)' }} />
+                <span className="truncate text-[15px] font-medium">Riallinea saldo reale</span>
               </span>
-              <span className="shrink-0 text-sm font-medium" style={{ color: 'var(--accent-primary)' }}>
+              <span className="shrink-0 text-sm font-semibold" style={{ color: 'var(--accent-primary)' }}>
                 Apri
               </span>
             </button>
