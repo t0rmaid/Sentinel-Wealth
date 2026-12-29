@@ -537,71 +537,102 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
                         : null;
                       const displayTicker = asset.ticker?.trim() || 'BOT';
 
-                      const leftBlock = (
-                        <div className="min-w-0 flex-1 space-y-0.5">
-                          <div className="flex items-center gap-1.5">
-                            {showAsLogos && <AssetIssuerLogo asset={asset} size={22} />}
-                            <span
-                              className="truncate text-[16px] font-semibold tracking-tight"
-                              style={{ color: 'var(--text-primary)' }}
-                            >
-                              {displayTicker}
-                            </span>
-                            <span
-                              className="shrink-0 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-semibold uppercase"
-                              style={{
-                                backgroundColor: 'var(--bg-elevated)',
-                                color: 'var(--text-secondary)',
-                              }}
-                            >
-                              {isEtf ? 'ETF' : 'Obbl.'}
-                            </span>
-                            {priceBadge.kind === 'manual' && isEtf && (
-                              <span
-                                className="shrink-0 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-medium"
-                                style={{
-                                  backgroundColor: 'var(--semantic-warning-soft)',
-                                  color: 'var(--semantic-warning)',
-                                }}
-                              >
-                                Manuale
-                              </span>
-                            )}
-                            {asset.lastPriceError && isEtf && (
-                              <span
-                                title={asset.lastPriceError}
-                                className="shrink-0"
-                                style={{ color: 'var(--semantic-warning)' }}
-                              >
-                                <AlertTriangle size={14} strokeWidth={1.8} />
-                              </span>
-                            )}
-                          </div>
-
-                          {showAsNames && (
-                            <div
-                              className="truncate text-[14px]"
-                              style={{ color: 'var(--text-secondary)' }}
-                            >
-                              {asset.name}
-                            </div>
-                          )}
-
-                          <div
-                            className="truncate text-[13px] tabular-nums"
+                      const tickerRow = (
+                        <>
+                          {showAsLogos && <AssetIssuerLogo asset={asset} size={22} />}
+                          <span
+                            className="truncate text-[16px] font-semibold tracking-tight"
+                            style={{ color: 'var(--text-primary)' }}
+                          >
+                            {displayTicker}
+                          </span>
+                          <span
+                            className="shrink-0 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-semibold uppercase"
                             style={{
-                              color:
-                                !isEtf && maturity?.expired
-                                  ? 'var(--semantic-warning)'
-                                  : 'var(--text-muted)',
+                              backgroundColor: 'var(--bg-elevated)',
+                              color: 'var(--text-secondary)',
                             }}
                           >
-                            {isEtf
-                              ? `${formatQuantity(asset.quantity ?? 0)} quote · PMC ${formatEur(asset.avgUnitPriceCents ?? 0)}`
-                              : maturity
-                              ? `Scad. ${maturity.dateLabel} (${maturity.daysLabel})`
-                              : 'Scad. n/d'}
-                          </div>
+                            {isEtf ? 'ETF' : 'Obbl.'}
+                          </span>
+                          {priceBadge.kind === 'manual' && isEtf && (
+                            <span
+                              className="shrink-0 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-medium"
+                              style={{
+                                backgroundColor: 'var(--semantic-warning-soft)',
+                                color: 'var(--semantic-warning)',
+                              }}
+                            >
+                              Manuale
+                            </span>
+                          )}
+                          {asset.lastPriceError && isEtf && (
+                            <span
+                              title={asset.lastPriceError}
+                              className="shrink-0"
+                              style={{ color: 'var(--semantic-warning)' }}
+                            >
+                              <AlertTriangle size={14} strokeWidth={1.8} />
+                            </span>
+                          )}
+                        </>
+                      );
+
+                      const nameRow = showAsNames ? (
+                        <div
+                          className="truncate text-[14px]"
+                          style={{ color: 'var(--text-secondary)' }}
+                        >
+                          {asset.name}
+                        </div>
+                      ) : null;
+
+                      const etfMetaRow = (
+                        <div
+                          className="truncate text-[13px] tabular-nums"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          {`${formatQuantity(asset.quantity ?? 0)} quote · PMC ${formatEur(asset.avgUnitPriceCents ?? 0)}`}
+                        </div>
+                      );
+
+                      const bondMetaRow = (extraClass = '') => (
+                        <div
+                          className={`${extraClass} truncate text-[13px] tabular-nums`.trim()}
+                          style={{
+                            color: maturity?.expired
+                              ? 'var(--semantic-warning)'
+                              : 'var(--text-muted)',
+                          }}
+                        >
+                          {maturity
+                            ? `Scad. ${maturity.dateLabel} (${maturity.daysLabel})`
+                            : 'Scad. n/d'}
+                        </div>
+                      );
+
+                      const leftBlock = (
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="flex items-center gap-1.5">{tickerRow}</div>
+                          {nameRow}
+                          {isEtf ? etfMetaRow : bondMetaRow()}
+                        </div>
+                      );
+
+                      const bondGainBlock = (
+                        <div className="flex shrink-0 flex-col items-end gap-0.5 text-right">
+                          <span
+                            className="text-[15px] font-semibold tabular-nums"
+                            style={{
+                              color:
+                                expectedGainCents >= 0
+                                  ? 'var(--semantic-positive)'
+                                  : 'var(--semantic-negative)',
+                            }}
+                          >
+                            {expectedGainCents >= 0 ? '+' : ''}
+                            {formatEur(expectedGainCents)} ({formatPct(expectedGainPct)})
+                          </span>
                         </div>
                       );
 
@@ -654,18 +685,18 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
                         );
                       }
 
-                      return (
-                        <button
-                          key={asset.id}
-                          type="button"
-                          data-asset-row={asset.id}
-                          onClick={() => onEditAsset(asset)}
-                          className="m3-pressable flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3.5 text-left hover:bg-[var(--bg-elevated)]"
-                        >
-                          {leftBlock}
+                      if (isEtf) {
+                        return (
+                          <button
+                            key={asset.id}
+                            type="button"
+                            data-asset-row={asset.id}
+                            onClick={() => onEditAsset(asset)}
+                            className="m3-pressable flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3.5 text-left hover:bg-[var(--bg-elevated)]"
+                          >
+                            {leftBlock}
 
-                          {/* Destra: ETF (Valore + Delta) | Obbligazione (Guadagno atteso a scadenza) */}
-                          {isEtf ? (
+                            {/* Destra: ETF (Valore + Delta) */}
                             <div className="flex shrink-0 flex-col items-end gap-0.5 text-right">
                               <span
                                 className="text-[16px] font-semibold tabular-nums"
@@ -686,22 +717,35 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
                                 {formatEur(etfDelta)} ({formatPct(etfPct)})
                               </span>
                             </div>
-                          ) : (
-                            <div className="flex shrink-0 flex-col items-end gap-0.5 text-right">
-                              <span
-                                className="text-[15px] font-semibold tabular-nums"
-                                style={{
-                                  color:
-                                    expectedGainCents >= 0
-                                      ? 'var(--semantic-positive)'
-                                      : 'var(--semantic-negative)',
-                                }}
-                              >
-                                {expectedGainCents >= 0 ? '+' : ''}
-                                {formatEur(expectedGainCents)} ({formatPct(expectedGainPct)})
-                              </span>
+                          </button>
+                        );
+                      }
+
+                      return (
+                        <button
+                          key={asset.id}
+                          type="button"
+                          data-asset-row={asset.id}
+                          onClick={() => onEditAsset(asset)}
+                          className="m3-pressable grid w-full cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-4 py-3.5 text-left hover:bg-[var(--bg-elevated)]"
+                        >
+                          {/* Obbligazione: ticker/nome a sinistra, guadagno atteso a destra,
+                              scadenza su una riga a piena larghezza per non troncarla */}
+                          <div className="col-start-1 row-start-1 flex min-w-0 items-center gap-1.5">
+                            {tickerRow}
+                          </div>
+                          {showAsNames && (
+                            <div
+                              className="col-start-1 row-start-2 truncate text-[14px]"
+                              style={{ color: 'var(--text-secondary)' }}
+                            >
+                              {asset.name}
                             </div>
                           )}
+                          <div className="col-start-2 row-span-2 row-start-1 self-center">
+                            {bondGainBlock}
+                          </div>
+                          {bondMetaRow('col-span-2 row-start-3')}
                         </button>
                       );
                     })}
