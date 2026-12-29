@@ -5,7 +5,6 @@ import {
   ArrowUpRight,
   Calculator,
   Calendar,
-  Check,
   FileText,
   Landmark,
   Percent,
@@ -427,7 +426,16 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
 
   const selectPayee = (p: Payee) => {
     setPayeeText(p.name);
-    // Se il beneficiario ha storico, la tendina si aggiorna subito con i suggerimenti categoria.
+    if (tab === 'expense' && enablePayeeSuggestions && !isEditing && !categoryTouched) {
+      const sug = suggestCategoriesForPayee(payeeCategoryIndex, p.name);
+      if (sug.highConfidenceCategoryId) {
+        setCategoryId(sug.highConfidenceCategoryId);
+        setAutoCategoryId(sug.highConfidenceCategoryId);
+        setShowPayeeMenu(false);
+        return;
+      }
+    }
+    // Se il beneficiario non raggiunge l'alta confidenza, lascia aperta la tendina con i suggerimenti.
     setShowPayeeMenu(true);
   };
 
@@ -831,28 +839,14 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
                                     )}
                                   </span>
                                 </span>
-                                {isSelected && autoCategoryId === s.categoryId ? (
-                                  <span
-                                    data-auto-selected-badge
-                                    className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold"
-                                    style={{
-                                      backgroundColor: 'var(--semantic-positive-soft)',
-                                      color: 'var(--semantic-positive)',
-                                    }}
-                                  >
-                                    <Check size={11} strokeWidth={2.5} />
-                                    Selezionata
-                                  </span>
-                                ) : (
-                                  <Sparkles
-                                    size={12}
-                                    strokeWidth={1.75}
-                                    className="shrink-0"
-                                    data-confidence-tier={tier}
-                                    style={{ color: SUGGESTION_TIER_COLOR[tier] }}
-                                    aria-hidden="true"
-                                  />
-                                )}
+                                <Sparkles
+                                  size={12}
+                                  strokeWidth={1.75}
+                                  className="shrink-0"
+                                  data-confidence-tier={tier}
+                                  style={{ color: SUGGESTION_TIER_COLOR[tier] }}
+                                  aria-hidden="true"
+                                />
                               </button>
                             );
                           })}

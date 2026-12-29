@@ -214,6 +214,15 @@ export const TrashSection: React.FC<TrashSectionProps> = ({
               const days = trashDaysRemaining(entry.deletedAt);
               const expiringSoon = days <= 3;
 
+              const isTx = entry.kind === 'transaction';
+              const txPayee = isTx ? entry.transaction.payee?.trim() : '';
+              const txCategory = isTx
+                ? entry.transaction.category && entry.transaction.category !== 'Trasferimento'
+                  ? entry.transaction.category
+                  : 'Trasferimento'
+                : '';
+              const txDateLabel = isTx ? formatDateFull(entry.transaction.date) : '';
+
               return (
                 <SettingsRow
                   key={entry.id}
@@ -221,7 +230,7 @@ export const TrashSection: React.FC<TrashSectionProps> = ({
                   leading={<SettingsIconTile tone={iconMeta.tone}>{iconMeta.node}</SettingsIconTile>}
                   title={
                     <span className="flex min-w-0 items-center gap-1.5">
-                      <span className="truncate">{title}</span>
+                      <span className="truncate">{isTx ? txPayee || txCategory : title}</span>
                       {expiringSoon && (
                         <SettingsBadge tone="warning">
                           {days === 0 ? 'Oggi' : `${days} gg`}
@@ -230,40 +239,61 @@ export const TrashSection: React.FC<TrashSectionProps> = ({
                     </span>
                   }
                   description={
-                    <span className="flex min-w-0 items-center gap-2">
-                      <span className="truncate">{meta}</span>
+                    isTx ? (
+                      txPayee ? (
+                        <span className="block min-w-0">
+                          <span className="block truncate">{txCategory}</span>
+                          <span
+                            className="block truncate tabular-nums"
+                            style={{ color: 'var(--text-muted)' }}
+                          >
+                            {txDateLabel}
+                          </span>
+                        </span>
+                      ) : (
+                        <span
+                          className="block truncate tabular-nums"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          {txDateLabel}
+                        </span>
+                      )
+                    ) : (
+                      <span className="block truncate">{meta}</span>
+                    )
+                  }
+                  trailing={
+                    <div className="flex shrink-0 items-center gap-2">
                       {amount && (
                         <span
-                          className="shrink-0 font-semibold whitespace-nowrap tabular-nums"
+                          className="shrink-0 text-[14px] font-semibold whitespace-nowrap tabular-nums"
                           style={{ color: amount.color }}
                         >
                           {amount.text}
                         </span>
                       )}
-                    </span>
-                  }
-                  trailing={
-                    <div className="flex items-center gap-1.5">
-                      <SettingsButton
-                        variant="soft"
-                        size="icon"
-                        shape="circle"
-                        onClick={() => onRestore(entry.id)}
-                        aria-label={`Ripristina ${title}`}
-                        title="Ripristina"
-                      >
-                        <ArchiveRestore size={15} strokeWidth={1.9} />
-                      </SettingsButton>
-                      <SettingsButton
-                        variant="danger"
-                        size="icon"
-                        shape="circle"
-                        onClick={() => setPurgeTarget(entry)}
-                        aria-label={`Elimina definitivamente ${title}`}
-                        title="Elimina definitivamente"
-                      >
-                        <Trash2 size={15} strokeWidth={1.9} />
-                      </SettingsButton>
+                      <div className="flex items-center gap-1.5">
+                        <SettingsButton
+                          variant="soft"
+                          size="icon"
+                          shape="circle"
+                          onClick={() => onRestore(entry.id)}
+                          aria-label={`Ripristina ${title}`}
+                          title="Ripristina"
+                        >
+                          <ArchiveRestore size={15} strokeWidth={1.9} />
+                        </SettingsButton>
+                        <SettingsButton
+                          variant="danger"
+                          size="icon"
+                          shape="circle"
+                          onClick={() => setPurgeTarget(entry)}
+                          aria-label={`Elimina definitivamente ${title}`}
+                          title="Elimina definitivamente"
+                        >
+                          <Trash2 size={15} strokeWidth={1.9} />
+                        </SettingsButton>
+                      </div>
                     </div>
                   }
                 />

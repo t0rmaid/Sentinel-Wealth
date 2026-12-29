@@ -1271,7 +1271,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       {/* TAB 4: DATABASE & CESTINO */}
       {activeTab === 'database' && (
-        <div className="space-y-5 sm:space-y-6">
+        <div className="space-y-7 sm:space-y-8">
           {/* Cestino (ADR-033) */}
           <TrashSection
             trash={trash}
