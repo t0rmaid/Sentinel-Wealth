@@ -318,57 +318,38 @@ interface SettingsNoticeProps {
   dataAttrs?: DataAttrs;
 }
 
-const noticeTones: Record<
-  NonNullable<SettingsNoticeProps['tone']>,
-  { backgroundColor: string; color: string; borderColor: string }
-> = {
-  neutral: {
-    backgroundColor: 'var(--bg-canvas)',
-    color: 'var(--text-secondary)',
-    borderColor: 'var(--border-hairline)',
-  },
-  accent: {
-    backgroundColor: 'var(--accent-soft)',
-    color: 'var(--text-primary)',
-    borderColor: 'var(--accent-primary)',
-  },
-  positive: {
-    backgroundColor: 'var(--semantic-positive-soft)',
-    color: 'var(--semantic-positive)',
-    borderColor: 'var(--semantic-positive)',
-  },
-  warning: {
-    backgroundColor: 'var(--semantic-warning-soft)',
-    color: 'var(--text-secondary)',
-    borderColor: 'var(--semantic-warning)',
-  },
-  negative: {
-    backgroundColor: 'var(--semantic-negative-soft)',
-    color: 'var(--semantic-negative)',
-    borderColor: 'var(--semantic-negative)',
-  },
+const noticeBarColors: Record<NonNullable<SettingsNoticeProps['tone']>, string> = {
+  neutral: 'var(--border-strong)',
+  accent: 'var(--accent-primary)',
+  positive: 'var(--semantic-positive)',
+  warning: 'var(--semantic-warning)',
+  negative: 'var(--semantic-negative)',
 };
 
 export const SettingsNotice: React.FC<SettingsNoticeProps> = ({
   children,
-  icon,
   tone = 'neutral',
   className = '',
   dataAttrs,
 }) => {
-  const palette = noticeTones[tone];
+  const barColor = noticeBarColors[tone];
   return (
     <div
       {...dataAttrs}
-      className={`flex items-start gap-2 rounded-xl px-3 py-2.5 text-[12px] leading-relaxed ${className}`.trim()}
+      className={`flex items-stretch gap-2.5 text-[12px] leading-relaxed ${className}`.trim()}
       style={{
-        backgroundColor: palette.backgroundColor,
-        color: palette.color,
-        border: `1px solid ${palette.borderColor}`,
+        color:
+          tone === 'negative'
+            ? 'var(--semantic-negative)'
+            : 'var(--text-primary)',
       }}
     >
-      {icon ? <span className="mt-0.5 shrink-0">{icon}</span> : null}
-      <div className="min-w-0 flex-1">{children}</div>
+      <span
+        aria-hidden="true"
+        className="w-[3px] shrink-0 rounded-full"
+        style={{ backgroundColor: barColor }}
+      />
+      <div className="min-w-0 flex-1 py-0.5">{children}</div>
     </div>
   );
 };

@@ -3249,7 +3249,7 @@ export function App() {
           type="button"
           data-sidebar-profile
           onClick={() => navigateTo('settings')}
-          className="m3-pressable flex w-full cursor-pointer items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors hover:bg-[var(--bg-elevated)]"
+          className="m3-pressable flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors hover:bg-[var(--bg-elevated)] lg:px-2.5"
         >
           <span
             className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full"
@@ -4307,11 +4307,13 @@ export function App() {
           onClick={() => setFabOpen((o) => !o)}
           aria-label={fabOpen ? 'Chiudi menu rapido' : 'Apri menu rapido'}
           aria-expanded={fabOpen}
-          className="fab-morph m3-pressable pointer-events-auto flex h-16 w-16 cursor-pointer items-center justify-center shadow-lg lg:h-14 lg:w-14"
+          className="fab-morph m3-pressable pointer-events-auto flex h-16 w-16 cursor-pointer items-center justify-center shadow-lg backdrop-blur-md lg:h-14 lg:w-14"
           style={{
-            backgroundColor: 'var(--fab-bg)',
+            backgroundColor: fabOpen
+              ? 'var(--fab-bg)'
+              : 'color-mix(in srgb, var(--fab-bg) 82%, transparent)',
             color: 'var(--fab-fg)',
-            border: '1px solid rgba(255,255,255,0.14)',
+            border: '1px solid rgba(255,255,255,0.18)',
             borderRadius: fabOpen ? '9999px' : '20px',
           }}
         >

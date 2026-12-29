@@ -1371,11 +1371,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
               </div>
 
-              {/* Azioni database */}
-              <div
-                data-database-actions
-                className="grid grid-cols-2 gap-2 p-4 sm:flex sm:flex-wrap sm:justify-end"
-              >
+              {/* Azioni database ordinate: backup, import/demo, reset separato */}
+              <div data-database-actions className="space-y-3 p-4">
                 <input
                   ref={fbInputRef}
                   type="file"
@@ -1383,34 +1380,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   className="hidden"
                   onChange={handlePickFastBudgetFile}
                 />
-                <SettingsButton
-                  variant="primary"
-                  className="col-span-2 sm:col-span-1"
-                  onClick={() => fbInputRef.current?.click()}
-                  disabled={fbLoading}
-                >
-                  <Upload size={14} strokeWidth={1.75} />
-                  {fbLoading ? 'Analisi...' : 'Importa .bak'}
-                </SettingsButton>
-
-                <SettingsButton
-                  variant={exportBackupSuccess ? 'positive' : 'outline'}
-                  dataAttrs={{ 'data-export-db': '' }}
-                  onClick={() => setExportNameKind('vault')}
-                  disabled={exportBackupBusy}
-                  aria-busy={exportBackupBusy || undefined}
-                  title="Esporta backup cifrato .vault"
-                >
-                  {exportBackupBusy ? (
-                    <LoaderCircle size={13} strokeWidth={1.7} className="animate-spin" />
-                  ) : exportBackupSuccess ? (
-                    <Check size={13} strokeWidth={2.1} />
-                  ) : (
-                    <Download size={13} strokeWidth={1.6} />
-                  )}
-                  {exportBackupBusy ? 'Esportazione…' : exportBackupSuccess ? 'Fatto ✓' : 'Esporta DB'}
-                </SettingsButton>
-
                 <input
                   ref={backupInputRef}
                   type="file"
@@ -1418,48 +1387,86 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   className="hidden"
                   onChange={handlePickSentinelBackup}
                 />
-                <SettingsButton
-                  variant={restoreSuccess ? 'positive' : 'outline'}
-                  dataAttrs={{ 'data-restore-db': '' }}
-                  onClick={() => backupInputRef.current?.click()}
-                  disabled={restoreBusy}
-                  aria-busy={restoreBusy || undefined}
-                  title="Ripristina da file .vault"
-                >
-                  {restoreBusy ? (
-                    <LoaderCircle size={13} strokeWidth={1.7} className="animate-spin" />
-                  ) : restoreSuccess ? (
-                    <Check size={13} strokeWidth={2.1} />
-                  ) : null}
-                  {restoreBusy ? 'Ripristino…' : restoreSuccess ? 'Fatto ✓' : 'Ripristina DB'}
-                </SettingsButton>
 
-                <SettingsButton
-                  variant={demoSuccess ? 'positive' : 'outline'}
-                  dataAttrs={{ 'data-load-demo': '' }}
-                  onClick={() => void handleResetDemoDataClick()}
-                  disabled={demoBusy}
-                  aria-busy={demoBusy || undefined}
-                >
-                  {demoBusy ? (
-                    <LoaderCircle size={13} strokeWidth={1.7} className="animate-spin" />
-                  ) : demoSuccess ? (
-                    <Check size={13} strokeWidth={2.1} />
-                  ) : (
-                    <RotateCcw size={13} strokeWidth={1.6} />
-                  )}
-                  {demoBusy ? 'Caricamento…' : demoSuccess ? 'Demo caricata ✓' : 'Carica dati demo'}
-                </SettingsButton>
+                <div className="grid grid-cols-2 gap-2">
+                  <SettingsButton
+                    variant={exportBackupSuccess ? 'positive' : 'outline'}
+                    className="w-full justify-center"
+                    dataAttrs={{ 'data-export-db': '' }}
+                    onClick={() => setExportNameKind('vault')}
+                    disabled={exportBackupBusy}
+                    aria-busy={exportBackupBusy || undefined}
+                    title="Esporta backup cifrato .vault"
+                  >
+                    {exportBackupBusy ? (
+                      <LoaderCircle size={13} strokeWidth={1.7} className="animate-spin" />
+                    ) : exportBackupSuccess ? (
+                      <Check size={13} strokeWidth={2.1} />
+                    ) : (
+                      <Download size={13} strokeWidth={1.6} />
+                    )}
+                    {exportBackupBusy ? 'Esportazione…' : exportBackupSuccess ? 'Fatto' : 'Esporta DB'}
+                  </SettingsButton>
 
-                <SettingsButton
-                  variant="danger"
-                  className="col-span-2 sm:col-span-1"
-                  dataAttrs={{ 'data-reset-app-button': '' }}
-                  onClick={() => setResetModalOpen(true)}
+                  <SettingsButton
+                    variant={restoreSuccess ? 'positive' : 'outline'}
+                    className="w-full justify-center"
+                    dataAttrs={{ 'data-restore-db': '' }}
+                    onClick={() => backupInputRef.current?.click()}
+                    disabled={restoreBusy}
+                    aria-busy={restoreBusy || undefined}
+                    title="Ripristina da file .vault"
+                  >
+                    {restoreBusy ? (
+                      <LoaderCircle size={13} strokeWidth={1.7} className="animate-spin" />
+                    ) : restoreSuccess ? (
+                      <Check size={13} strokeWidth={2.1} />
+                    ) : null}
+                    {restoreBusy ? 'Ripristino…' : restoreSuccess ? 'Fatto' : 'Ripristina DB'}
+                  </SettingsButton>
+
+                  <SettingsButton
+                    variant="primary"
+                    className="w-full justify-center"
+                    onClick={() => fbInputRef.current?.click()}
+                    disabled={fbLoading}
+                  >
+                    <Upload size={14} strokeWidth={1.75} />
+                    {fbLoading ? 'Analisi…' : 'Importa .bak'}
+                  </SettingsButton>
+
+                  <SettingsButton
+                    variant={demoSuccess ? 'positive' : 'outline'}
+                    className="w-full justify-center"
+                    dataAttrs={{ 'data-load-demo': '' }}
+                    onClick={() => void handleResetDemoDataClick()}
+                    disabled={demoBusy}
+                    aria-busy={demoBusy || undefined}
+                  >
+                    {demoBusy ? (
+                      <LoaderCircle size={13} strokeWidth={1.7} className="animate-spin" />
+                    ) : demoSuccess ? (
+                      <Check size={13} strokeWidth={2.1} />
+                    ) : (
+                      <RotateCcw size={13} strokeWidth={1.6} />
+                    )}
+                    {demoBusy ? 'Caricamento…' : demoSuccess ? 'Caricata' : 'Dati demo'}
+                  </SettingsButton>
+                </div>
+
+                <div
+                  className="flex justify-end border-t pt-3"
+                  style={{ borderColor: 'var(--border-hairline)' }}
                 >
-                  <Trash2 size={14} strokeWidth={1.7} />
-                  Reset totale app
-                </SettingsButton>
+                  <SettingsButton
+                    variant="danger"
+                    dataAttrs={{ 'data-reset-app-button': '' }}
+                    onClick={() => setResetModalOpen(true)}
+                  >
+                    <Trash2 size={14} strokeWidth={1.7} />
+                    Reset app
+                  </SettingsButton>
+                </div>
               </div>
 
               {fbError && (
@@ -1597,39 +1604,57 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </div>
 
                 {/* Chiave API Eulerpool (salvata solo in locale) */}
-                <div data-eulerpool-key-section className="space-y-3 p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
+                <div data-eulerpool-key-section className="space-y-2.5 p-4">
+                  <div className="flex items-center justify-between gap-2">
                     <div
-                      className="text-[14px] font-semibold"
+                      className="min-w-0 truncate text-[14px] font-semibold"
                       style={{ color: 'var(--text-primary)' }}
                     >
-                      Prezzi automatici ETF{' '}
-                      <span style={{ color: 'var(--text-muted)' }}>· Eulerpool</span>
+                      Chiave API Eulerpool
                     </div>
-                    <SettingsBadge
-                      tone={eulerpoolApiKey ? 'positive' : 'neutral'}
-                      dataAttrs={{ 'data-eulerpool-key-status': '' }}
-                    >
-                      {eulerpoolApiKey ? 'Chiave salvata localmente' : 'Nessuna chiave'}
-                    </SettingsBadge>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <SettingsBadge
+                        tone={eulerpoolApiKey ? 'positive' : 'neutral'}
+                        dataAttrs={{ 'data-eulerpool-key-status': '' }}
+                      >
+                        {eulerpoolApiKey ? 'Attiva' : 'Assente'}
+                      </SettingsBadge>
+                      {eulerpoolApiKey && (
+                        <button
+                          type="button"
+                          data-remove-eulerpool-key
+                          aria-label="Rimuovi chiave API Eulerpool"
+                          title="Rimuovi chiave API"
+                          onClick={() => onSaveEulerpoolApiKey('')}
+                          className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full hover:bg-[var(--bg-elevated)]"
+                          style={{
+                            border: '1px solid var(--border-hairline)',
+                            color: 'var(--semantic-negative)',
+                          }}
+                        >
+                          <Trash2 size={14} strokeWidth={1.8} />
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  <div className="flex flex-wrap items-center justify-end gap-2">
+                  <div className="flex items-center gap-2">
                     <input
                       type="password"
                       autoComplete="off"
                       aria-label="Chiave API Eulerpool"
                       placeholder={
                         eulerpoolApiKey
-                          ? 'Inserisci una nuova chiave per sostituirla'
-                          : 'Incolla qui la chiave API Eulerpool'
+                          ? 'Nuova chiave per sostituire'
+                          : 'Incolla la chiave API'
                       }
                       value={eulerpoolKeyInput}
                       onChange={(e) => setEulerpoolKeyInput(e.target.value)}
-                      className={`${settingsInputClass} min-w-[180px] flex-1`}
+                      className={`${settingsInputClass} min-w-0 flex-1`}
                       style={settingsInputStyle}
                     />
                     <SettingsButton
                       variant="primary"
+                      className="shrink-0"
                       dataAttrs={{ 'data-save-eulerpool-key': '' }}
                       disabled={!eulerpoolKeyInput.trim()}
                       onClick={() => {
@@ -1639,52 +1664,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         setEulerpoolKeyInput('');
                       }}
                     >
-                      <Check size={14} strokeWidth={1.8} />
-                      Salva chiave
+                      <Check size={14} strokeWidth={2} />
+                      Salva
                     </SettingsButton>
-                    {eulerpoolApiKey && (
-                      <SettingsButton
-                        variant="danger"
-                        dataAttrs={{ 'data-remove-eulerpool-key': '' }}
-                        onClick={() => onSaveEulerpoolApiKey('')}
-                      >
-                        Rimuovi
-                      </SettingsButton>
-                    )}
                   </div>
-                  <div className="text-[11px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                  <div className="text-[12px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
                     {lastPriceSyncAt
-                      ? `Ultimo aggiornamento riuscito: ${lastPriceSyncAt.slice(0, 16).replace('T', ' ')}`
-                      : 'Nessun aggiornamento automatico ancora eseguito.'}
+                      ? `Ultimo sync: ${lastPriceSyncAt.slice(0, 16).replace('T', ' ')}`
+                      : 'Nessun aggiornamento automatico eseguito.'}
                   </div>
                   {lastPriceSyncError && (
                     <div className="text-[12px] font-medium" style={{ color: 'var(--semantic-warning)' }}>
                       Ultimo errore: {lastPriceSyncError}
                     </div>
                   )}
-                  <SettingsNotice
-                    tone="warning"
-                    dataAttrs={{ 'data-eulerpool-note': '' }}
-                  >
-                    <p className="text-[12px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                      Prezzi EOD ETF via API Eulerpool (ISIN). Chiave gratuita su{' '}
-                      <a
-                        href="https://eulerpool.com/developers/register"
-                        target="_blank"
-                        rel="noreferrer"
-                        className="underline"
-                        style={{ color: 'var(--accent-primary)' }}
-                      >
-                        eulerpool.com/developers/register
-                      </a>
-                      , salvata solo qui. Senza chiave o ISIN non coperto resta il valore manuale.
-                    </p>
-                  </SettingsNotice>
                 </div>
 
-                <div className="flex flex-wrap justify-end gap-2 p-4">
+                <div className="grid grid-cols-2 gap-2 p-4">
                   <SettingsButton
                     variant={exportInvestmentsSuccess ? 'positive' : 'outline'}
+                    className="w-full justify-center"
                     dataAttrs={{ 'data-export-investments': '' }}
                     onClick={() => setExportNameKind('investments')}
                     disabled={exportInvestmentsBusy}
@@ -1700,10 +1699,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     {exportInvestmentsBusy
                       ? 'Esportazione…'
                       : exportInvestmentsSuccess
-                        ? 'Fatto ✓'
-                        : 'Esporta investimenti'}
+                        ? 'Fatto'
+                        : 'Esporta'}
                   </SettingsButton>
-                  <SettingsButton variant="danger" onClick={onResetInvestments}>
+                  <SettingsButton
+                    variant="danger"
+                    className="w-full justify-center"
+                    onClick={onResetInvestments}
+                  >
                     <Trash2 size={14} strokeWidth={1.7} />
                     Reset investimenti
                   </SettingsButton>

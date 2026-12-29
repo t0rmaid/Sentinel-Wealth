@@ -361,24 +361,15 @@ export const VaultSecuritySection: React.FC<VaultSecuritySectionProps> = ({
           }
         >
           <SettingsCard className="space-y-4 p-4 sm:p-5">
-            <p className="text-[13px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              {encrypted
-                ? 'Database e backup cifrati con AES-256-GCM.'
-                : 'Database in chiaro: attiva una password per cifrarlo.'}
-            </p>
+            {encrypted && (
+              <p className="text-[13px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                Database e backup cifrati con AES-256-GCM.
+              </p>
+            )}
 
-            <SettingsNotice
-              tone="warning"
-              icon={
-                <AlertTriangle
-                  size={15}
-                  strokeWidth={1.8}
-                  style={{ color: 'var(--semantic-warning)' }}
-                />
-              }
-            >
+            <SettingsNotice tone="warning">
               Password dimenticata = dati{' '}
-              <strong style={{ color: 'var(--text-primary)' }}>non recuperabili</strong>. Esporta
+              <strong style={{ color: 'var(--semantic-warning)' }}>non recuperabili</strong>. Esporta
               un backup.
             </SettingsNotice>
 
@@ -457,20 +448,7 @@ export const VaultSecuritySection: React.FC<VaultSecuritySectionProps> = ({
                 }
               />
               <div className="p-3.5">
-                <SettingsNotice
-                  tone={allowTaskSwitcherPreviews ? 'warning' : 'neutral'}
-                  icon={
-                    <AlertTriangle
-                      size={14}
-                      strokeWidth={1.8}
-                      style={{
-                        color: allowTaskSwitcherPreviews
-                          ? 'var(--semantic-warning)'
-                          : 'var(--text-muted)',
-                      }}
-                    />
-                  }
-                >
+                <SettingsNotice tone={allowTaskSwitcherPreviews ? 'warning' : 'neutral'}>
                   {allowTaskSwitcherPreviews
                     ? 'Anteprime e screenshot visibili ad altri.'
                     : 'Protezione attiva: anteprime e screenshot bloccati.'}
@@ -485,7 +463,7 @@ export const VaultSecuritySection: React.FC<VaultSecuritySectionProps> = ({
           <SettingsSection
             icon={<KeyRound size={16} strokeWidth={1.7} />}
             title="Attiva la protezione"
-            description="Minimo 8 caratteri · non viene salvata"
+            description="Database in chiaro · cifra con password (min. 8 caratteri, non viene salvata)."
           >
             <SettingsCard className="p-4 sm:p-5">
               <form onSubmit={handleEnable} className="space-y-4" noValidate>
