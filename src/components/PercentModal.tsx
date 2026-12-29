@@ -2,9 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { useModalA11y } from '../hooks/useModalA11y';
-import { formatEur, parseItalianAmountToCents } from '../utils/format';
-
-type PercentMode = 'discount' | 'markup' | 'part';
+import { formatEur } from '../utils/format';
+import {
+  computePercent,
+  formatPercentLabel,
+  parseItalianPercent,
+  type PercentMode,
+} from '../utils/calculator';
 
 interface PercentModalProps {
   open: boolean;
@@ -44,29 +48,15 @@ export const PercentModal: React.FC<PercentModalProps> = ({
   const dialogRef = useModalA11y<HTMLDivElement>(open, onClose);
   if (!open) return null;
 
-  const baseCents = parseItalianAmountToCents(baseText);
-  const pctNum = Number(pctText.replace(',', '.'));
-  const valid =
-    baseCents !== null &&
-    baseCents > 0 &&
-    pctText.trim() !== '' &&
-    Number.isFinite(pctNum) &&
-    pctNum >= 0;
-
-  let deltaCents = 0;
-  let resultCents = 0;
-  if (valid && baseCents !== null) {
-    deltaCents = Math.round((baseCents * pctNum) / 100);
-    if (mode === 'discount') {
-      resultCents = Math.max(0, baseCents - deltaCents);
-    } else if (mode === 'markup') {
-      resultCents = baseCents + deltaCents;
-    } else {
-      resultCents = deltaCents;
-    }
-  }
-
-  const canApply = valid && resultCents > 0;
+  const computation = computePercent(mode, baseText, pctText);
+  const valid = computation.valid;
+  const deltaCents = computation.valid ? computation.deltaCents : 0;
+  const resultCents = computation.valid ? computation.resultCents : 0;
+  const validationError = computation.valid ? null : computation.error;
+  const canApply = computation.valid;
+  const pctNum = parseItalianPercent(pctText);
+  const pctDisplay =
+    pctNum !== null ? formatPercentLabel(pctNum) : pctText.trim() ? pctText.trim() : '0%';
 
   return createPortal(
     <div
@@ -101,7 +91,7 @@ export const PercentModal: React.FC<PercentModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Chiudi calcolo percentuale"
-            className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl hover:bg-[var(--bg-elevated)]"
+            className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl hover:bg-[var(--bg-elevated)]"
             style={{ color: 'var(--text-muted)' }}
           >
             <X size={18} strokeWidth={1.6} />
@@ -129,7 +119,7 @@ export const PercentModal: React.FC<PercentModalProps> = ({
                 key={opt.id}
                 type="button"
                 onClick={() => setMode(opt.id)}
-                className="min-h-[40px] cursor-pointer rounded-lg px-2 text-[13px] font-semibold transition-colors"
+                className="min-h-11 cursor-pointer rounded-lg px-2 text-[13px] font-semibold transition-colors"
                 style={{
                   backgroundColor: active ? 'var(--bg-elevated)' : 'transparent',
                   color: active ? 'var(--text-primary)' : 'var(--text-muted)',
@@ -157,6 +147,8 @@ export const PercentModal: React.FC<PercentModalProps> = ({
               placeholder="120,00"
               value={baseText}
               onChange={(e) => setBaseText(e.target.value)}
+              aria-invalid={Boolean(validationError && baseText.trim() !== '')}
+              aria-describedby={validationError ? 'percent-validation' : undefined}
               className="min-h-[48px] w-full px-3.5 py-2 text-[18px] font-semibold tabular-nums"
               style={fieldStyle}
             />
@@ -176,11 +168,25 @@ export const PercentModal: React.FC<PercentModalProps> = ({
               placeholder="20"
               value={pctText}
               onChange={(e) => setPctText(e.target.value)}
+              aria-invalid={Boolean(validationError && pctText.trim() !== '')}
+              aria-describedby={validationError ? 'percent-validation' : undefined}
               className="min-h-[48px] w-full px-3 py-2 text-[18px] font-semibold tabular-nums"
               style={fieldStyle}
             />
           </div>
         </div>
+
+        {validationError && (
+          <div
+            id="percent-validation"
+            role="alert"
+            data-percent-error
+            className="mt-2 text-[12px] font-medium"
+            style={{ color: 'var(--semantic-negative)' }}
+          >
+            {validationError}
+          </div>
+        )}
 
         {/* Risultato live */}
         <div
@@ -192,7 +198,7 @@ export const PercentModal: React.FC<PercentModalProps> = ({
         >
           {mode !== 'part' && (
             <div className="flex items-center justify-between" style={{ color: 'var(--text-muted)' }}>
-              <span>{mode === 'discount' ? `Sconto (${pctText || '0'}%)` : `Quota (${pctText || '0'}%)`}</span>
+              <span>{mode === 'discount' ? `Sconto (${pctDisplay})` : `Quota (${pctDisplay})`}</span>
               <span>
                 {valid ? `${mode === 'discount' ? '−' : '+'}${formatEur(deltaCents)}` : '—'}
               </span>

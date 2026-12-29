@@ -8,11 +8,10 @@ import {
   RefreshCw,
   TrendingUp,
 } from 'lucide-react';
-import type { Account, Broker, InvestmentAsset, TableDensity, Transaction } from '../types';
+import type { Account, Broker, InvestmentAsset, Transaction } from '../types';
 import { resolveBankLogoId } from '../utils/bankLogos';
 import { BankLogo } from './BankLogo';
 import { AssetIssuerLogo } from './AssetIssuerLogo';
-import { ConfirmDialog } from './ConfirmDialog';
 import { InvestmentsFreshnessBadge } from './InvestmentsFreshnessBadge';
 import { formatDateFull, formatEur, formatPct, getCostBasisCents, getLocalIsoDate } from '../utils/format';
 import {
@@ -27,15 +26,12 @@ interface InvestmentsViewProps {
   assets: InvestmentAsset[];
   accounts?: Account[];
   transactions?: Transaction[];
-  density: TableDensity;
-  showBankLogos?: boolean;
   freshness: InvestmentsFreshness;
   priceSyncing?: boolean;
   onRefreshPrices: () => void;
   onUpdateAssetValue: (assetId: string, newValueCents: number) => void;
   onAddBroker: () => void;
   onEditBroker: (broker: Broker) => void;
-  onDeleteBroker: (broker: Broker) => void;
   onAddAsset: (brokerId?: string) => void;
   onEditAsset: (asset: InvestmentAsset) => void;
   onDeleteAsset: (asset: InvestmentAsset) => void;
@@ -73,14 +69,11 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
   onRefreshPrices,
   onAddBroker,
   onEditBroker,
-  onDeleteBroker,
   onAddAsset,
   onEditAsset,
   onEditTransaction,
 }) => {
   const [activeTab, setActiveTab] = useState<'portfolio' | 'history'>('portfolio');
-  const [deleteBrokerTarget, setDeleteBrokerTarget] = useState<Broker | null>(null);
-  const [blockedBroker, setBlockedBroker] = useState<{ broker: Broker; count: number } | null>(null);
 
   const ledgerEntries = React.useMemo(
     () => buildInvestmentLedgerEntries(brokers, assets, accounts, transactions),
@@ -91,15 +84,6 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
   const totalCost = assets.reduce((s, a) => s + getCostBasisCents(a), 0);
   const totalDelta = totalCurrent - totalCost;
   const totalPct = totalCost > 0 ? totalDelta / totalCost : 0;
-
-  const requestDeleteBroker = (broker: Broker) => {
-    const activeCount = assets.filter((a) => a.brokerId === broker.id).length;
-    if (activeCount > 0) {
-      setBlockedBroker({ broker, count: activeCount });
-      return;
-    }
-    setDeleteBrokerTarget(broker);
-  };
 
   return (
     <div className="fade-in space-y-6 pb-8">
@@ -138,7 +122,7 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
           {assets.length === 1 ? '1 strumento' : `${assets.length} strumenti`}
         </div>
 
-        {/* Riga azioni proporzionata: badge 34px + refresh 34x34 + Broker */}
+        {/* Riga azioni: badge 34px, refresh con area tap 44x44 e cerchio visivo 34px, Broker */}
         <div className="mt-4 flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
             <InvestmentsFreshnessBadge freshness={freshness} />
@@ -149,18 +133,22 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
               disabled={priceSyncing}
               aria-label="Aggiorna prezzi"
               title="Aggiorna prezzi"
-              className="m3-pressable inline-flex h-[34px] w-[34px] shrink-0 cursor-pointer items-center justify-center rounded-full disabled:cursor-wait disabled:opacity-60"
-              style={{
-                backgroundColor: 'var(--bg-surface)',
-                border: '1px solid var(--border-strong)',
-                color: 'var(--text-primary)',
-              }}
+              className="m3-pressable -my-[5px] inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full disabled:cursor-wait disabled:opacity-60"
             >
-              <RefreshCw
-                size={15}
-                strokeWidth={1.85}
-                className={priceSyncing ? 'animate-spin' : ''}
-              />
+              <span
+                className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-full"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  border: '1px solid var(--border-strong)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                <RefreshCw
+                  size={15}
+                  strokeWidth={1.85}
+                  className={priceSyncing ? 'animate-spin' : ''}
+                />
+              </span>
             </button>
           </div>
 
@@ -168,7 +156,7 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
             type="button"
             data-add-broker
             onClick={onAddBroker}
-            className="m3-pressable inline-flex min-h-[38px] shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-[14px] font-semibold hover:bg-[var(--bg-elevated)]"
+            className="m3-pressable inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-[14px] font-semibold hover:bg-[var(--bg-elevated)]"
             style={{
               backgroundColor: 'var(--bg-surface)',
               border: '1px solid var(--border-strong)',
@@ -202,7 +190,7 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
               type="button"
               data-investments-tab={tabOpt.id}
               onClick={() => setActiveTab(tabOpt.id)}
-              className="min-h-[40px] cursor-pointer rounded-lg px-3 text-[14px] font-semibold transition-colors"
+              className="min-h-11 cursor-pointer rounded-lg px-3 text-[14px] font-semibold transition-colors"
               style={{
                 backgroundColor: active ? 'var(--bg-elevated)' : 'transparent',
                 color: active ? 'var(--text-primary)' : 'var(--text-muted)',
@@ -583,43 +571,6 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
           })}
         </div>
       )}
-
-      {/* Dialog eliminazione broker vuoti */}
-      <ConfirmDialog
-        open={Boolean(deleteBrokerTarget)}
-        title="Eliminare il broker?"
-        description={
-          deleteBrokerTarget
-            ? `Il broker «${deleteBrokerTarget.name}» verrà spostato nel Cestino (recuperabile per 30 giorni).`
-            : ''
-        }
-        confirmLabel="Sposta nel Cestino"
-        tone="danger"
-        onCancel={() => setDeleteBrokerTarget(null)}
-        onConfirm={() => {
-          if (deleteBrokerTarget) onDeleteBroker(deleteBrokerTarget);
-          setDeleteBrokerTarget(null);
-        }}
-      />
-
-      {/* Dialog blocco eliminazione broker con strumenti */}
-      <ConfirmDialog
-        open={Boolean(blockedBroker)}
-        title="Impossibile eliminare il broker"
-        description={
-          blockedBroker
-            ? `«${blockedBroker.broker.name}» contiene ${blockedBroker.count === 1 ? '1 strumento' : `${blockedBroker.count} strumenti`}. Sposta o elimina prima gli strumenti collegati.`
-            : ''
-        }
-        confirmLabel="Ho capito"
-        onCancel={() => setBlockedBroker(null)}
-        onConfirm={() => setBlockedBroker(null)}
-      />
-
-      {(() => {
-        void requestDeleteBroker;
-        return null;
-      })()}
     </div>
   );
 };

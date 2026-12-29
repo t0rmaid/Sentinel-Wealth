@@ -442,6 +442,10 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (editingTransaction?.isInvestmentMove) {
+      setError("Movimento generato automaticamente: modificalo dallo strumento in Investimenti.");
+      return;
+    }
     const cents = parseItalianAmountToCents(amountText);
     if (!cents) {
       setError('Inserisci un importo valido maggiore di zero.');
@@ -562,7 +566,7 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-[var(--bg-elevated)] sm:h-9 sm:w-9"
+              className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-[var(--bg-elevated)] sm:h-9 sm:w-9"
               style={{ color: 'var(--text-muted)' }}
               aria-label="Chiudi"
             >
@@ -649,7 +653,7 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
                     onClick={() => setCalcOpen(true)}
                     title="Calcolatrice"
                     aria-label="Apri calcolatrice"
-                    className="m3-pressable flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl hover:bg-[var(--bg-elevated)]"
+                    className="m3-pressable flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl hover:bg-[var(--bg-elevated)] sm:h-10 sm:w-10"
                     style={{
                       backgroundColor: 'var(--bg-surface)',
                       border: '1px solid var(--border-strong)',
@@ -664,7 +668,7 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
                     onClick={() => setPercentOpen(true)}
                     title="Calcolo percentuale"
                     aria-label="Apri calcolo percentuale"
-                    className="m3-pressable flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl hover:bg-[var(--bg-elevated)]"
+                    className="m3-pressable flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl hover:bg-[var(--bg-elevated)] sm:h-10 sm:w-10"
                     style={{
                       backgroundColor: 'var(--bg-surface)',
                       border: '1px solid var(--border-strong)',
@@ -1027,7 +1031,7 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
 
           {/* Footer actions — ADR-071: sempre visibili sopra la tastiera */}
           <div className="hairline-t mt-2.5 flex shrink-0 items-center justify-between gap-2 pt-2.5">
-            {isEditing && editingTransaction && onDeleteTransaction ? (
+            {isEditing && editingTransaction && !editingTransaction.isInvestmentMove && onDeleteTransaction ? (
               <button
                 type="button"
                 onClick={() => setConfirmDeleteOpen(true)}
@@ -1083,7 +1087,7 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
       onApply={applyNumericResult}
     />
 
-    {isEditing && editingTransaction && onDeleteTransaction && (
+    {isEditing && editingTransaction && !editingTransaction.isInvestmentMove && onDeleteTransaction && (
       <ConfirmDialog
         open={confirmDeleteOpen}
         title="Spostare il movimento nel Cestino?"

@@ -120,6 +120,8 @@ import {
 } from './utils/investments';
 import {
   buildInvestmentsHistoryWithBackfill,
+  isDerivedInvestmentTransaction,
+  sanitizeBrokerLinkedAccounts,
   syncBrokerInvestmentTransactions,
 } from './utils/investmentSync';
 import { fetchEulerpoolEtfQuote } from './utils/eulerpool';
@@ -940,14 +942,24 @@ export function App() {
     [assets, investmentsEnabled, todayIso, offline, lastPriceSyncAt, lastPriceSyncError]
   );
 
-  // ADR-073: sincronizza automaticamente gli acquisti ETF/BOT sul conto liquidità collegato al broker.
+  // ADR-074: se un conto collegato viene eliminato, archiviato o non è più idoneo,
+  // azzera il collegamento sul broker (il sync dei movimenti deriva da questo stato).
+  useEffect(() => {
+    if (!dbReady || vaultLocked || isDemoMode) return;
+    setBrokers((prev) => {
+      const sanitized = sanitizeBrokerLinkedAccounts(prev, accounts);
+      return sanitized.changed ? sanitized.brokers : prev;
+    });
+  }, [dbReady, vaultLocked, isDemoMode, accounts]);
+
+  // ADR-073/074: sincronizza automaticamente gli acquisti ETF/BOT sul conto liquidità collegato al broker.
   useEffect(() => {
     if (!dbReady || vaultLocked || isDemoMode) return;
     setTransactions((prev) => {
-      const synced = syncBrokerInvestmentTransactions(brokers, assets, prev);
+      const synced = syncBrokerInvestmentTransactions(brokers, assets, prev, accounts);
       return synced.changed ? synced.transactions : prev;
     });
-  }, [dbReady, vaultLocked, isDemoMode, brokers, assets]);
+  }, [dbReady, vaultLocked, isDemoMode, brokers, assets, accounts]);
 
   // Dynamic monthly wealth history + ADR-038/073 real investments series with purchase-date backfill.
   const wealthHistory: WealthPoint[] = useMemo(() => {
@@ -1201,6 +1213,14 @@ export function App() {
   };
 
   const openEditTransaction = (tx: Transaction) => {
+    if (isDerivedInvestmentTransaction(tx)) {
+      showToast(
+        "Movimento generato automaticamente dall'acquisto: modificalo dallo strumento in Investimenti.",
+        undefined,
+        'error'
+      );
+      return;
+    }
     setEditingTransaction(tx);
     setQuickAddTab(tx.kind);
     setQuickAddOpen(true);
@@ -1241,6 +1261,15 @@ export function App() {
   };
 
   const handleUpdateTransaction = (id: string, payload: Omit<Transaction, 'id'>) => {
+    const existing = transactionsRef.current.find((t) => t.id === id);
+    if (existing && isDerivedInvestmentTransaction(existing)) {
+      showToast(
+        "I movimenti generati dagli investimenti si modificano dallo strumento collegato.",
+        undefined,
+        'error'
+      );
+      return;
+    }
     setTransactions((prev) => prev.map((t) => (t.id === id ? { ...t, ...payload } : t)));
     syncPayee(payload.payee, payload.categoryId);
     showToast('Movimento aggiornato');
@@ -1464,6 +1493,14 @@ export function App() {
   const handleDeleteTransaction = (id: string) => {
     const tx = transactionsRef.current.find((t) => t.id === id);
     if (!tx) return;
+    if (isDerivedInvestmentTransaction(tx)) {
+      showToast(
+        "I movimenti generati dagli investimenti si rimuovono modificando lo strumento in Investimenti.",
+        undefined,
+        'error'
+      );
+      return;
+    }
     const entry: TrashEntry = {
       id: makeTrashEntryId(),
       kind: 'transaction',
@@ -3891,8 +3928,6 @@ export function App() {
                   assets={assets}
                   accounts={accounts}
                   transactions={transactions}
-                  density="compact"
-                  showBankLogos={showBankLogos}
                   freshness={investmentsFreshness}
                   priceSyncing={priceSyncing}
                   onRefreshPrices={handleRefreshPrices}
@@ -3905,7 +3940,6 @@ export function App() {
                     setEditingBroker(broker);
                     setBrokerModalOpen(true);
                   }}
-                  onDeleteBroker={handleDeleteBroker}
                   onAddAsset={(brokerId) => {
                     setEditingAsset(null);
                     setAssetModalBrokerId(brokerId);

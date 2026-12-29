@@ -591,10 +591,14 @@ export const AccountSelect: React.FC<AccountSelectProps> = ({
    chiusura con backdrop/Indietro Android e celle da 44px.
    ========================================================================== */
 interface CustomDatePickerProps {
-  value: string; // YYYY-MM-DD
+  value: string; // YYYY-MM-DD (vuoto = nessuna data selezionata)
   onChange: (isoDate: string) => void;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Testo mostrato quando value è vuoto (es. data opzionale). */
+  placeholder?: string;
+  /** Mostra "Rimuovi" nel dialogo per svuotare la data (onChange('')). */
+  clearable?: boolean;
 }
 
 export const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
@@ -602,6 +606,8 @@ export const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
   onChange,
   open,
   onOpenChange,
+  placeholder,
+  clearable = false,
 }) => {
   const [yInit, mInit] = value.split('-').map(Number);
   const [viewYear, setViewYear] = useState(() => yInit || Number(getLocalIsoDate().slice(0, 4)));
@@ -672,7 +678,9 @@ export const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
           color: 'var(--text-primary)',
         }}
       >
-        <span>{formatDateFull(value)}</span>
+        <span style={value ? undefined : { color: 'var(--text-muted)' }}>
+          {value ? formatDateFull(value) : placeholder ?? 'Seleziona data'}
+        </span>
       </button>
 
       {open &&
@@ -792,6 +800,19 @@ export const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
                 >
                   Oggi
                 </button>
+                {clearable && value && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onChange('');
+                      onOpenChange(false);
+                    }}
+                    className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg px-3.5 py-2 text-xs font-medium hover:bg-[var(--semantic-negative-soft)]"
+                    style={{ color: 'var(--semantic-negative)' }}
+                  >
+                    Rimuovi
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => onOpenChange(false)}

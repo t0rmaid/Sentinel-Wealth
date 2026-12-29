@@ -186,7 +186,7 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
                 data-transaction-row={tx.id}
                 disabled={!onSelectTransaction}
                 onClick={() => onSelectTransaction?.(tx)}
-                aria-label={`${categoryLabel}, ${formatDateFull(tx.date)}, ${accountLabel}, ${formatEur(tx.amountCents)}`}
+                aria-label={`${categoryLabel}${tx.isInvestmentMove ? ' automatico' : ''}, ${formatDateFull(tx.date)}, ${accountLabel}, ${formatEur(tx.amountCents)}`}
                 className={`m3-pressable hairline-b flex w-full items-center gap-3 overflow-hidden py-2.5 text-left hover:bg-[var(--bg-surface)] focus-visible:outline-offset-[-2px] disabled:cursor-default disabled:opacity-100 ${
                   onSelectTransaction ? 'cursor-pointer active:bg-[var(--bg-surface)]' : ''
                 }`}
@@ -227,8 +227,23 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
                 </div>
 
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-[15px] font-medium sm:text-sm" style={{ color: 'var(--text-primary)' }}>
-                    {categoryLabel}
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span className="truncate text-[15px] font-medium sm:text-sm" style={{ color: 'var(--text-primary)' }}>
+                      {categoryLabel}
+                    </span>
+                    {tx.isInvestmentMove && (
+                      <span
+                        title="Generato automaticamente dall'acquisto in Investimenti"
+                        className="shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide"
+                        style={{
+                          backgroundColor: 'var(--bg-surface)',
+                          color: 'var(--text-muted)',
+                          border: '1px solid var(--border-hairline)',
+                        }}
+                      >
+                        Auto
+                      </span>
+                    )}
                   </div>
                   <div className="truncate text-[13px] sm:text-xs" style={{ color: 'var(--text-muted)' }}>
                     {accountLabel}

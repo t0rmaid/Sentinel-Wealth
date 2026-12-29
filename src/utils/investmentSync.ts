@@ -1,25 +1,79 @@
 import type { Account, AssetValuation, Broker, InvestmentAsset, Transaction } from '../types';
 import { getCostBasisCents } from './format';
 
+/** ADR-074: un conto può essere collegato a un broker solo se esiste, non è una carta e non è archiviato. */
+export function isEligibleBrokerLinkedAccount(account: Account | undefined | null): boolean {
+  return Boolean(account && !account.isArchived && account.type !== 'card');
+}
+
+export function isDerivedInvestmentTransaction(tx: Pick<Transaction, 'isInvestmentMove'>): boolean {
+  return Boolean(tx.isInvestmentMove);
+}
+
 /**
- * ADR-073: sincronizza in modo idempotente i movimenti di acquisto investimenti
+ * ADR-074: rimuove i collegamenti broker → conto diventati non validi
+ * (conto eliminato, archiviato o non idoneo come una carta).
+ */
+export function sanitizeBrokerLinkedAccounts(
+  brokers: Broker[],
+  accounts: Account[]
+): { brokers: Broker[]; changed: boolean } {
+  const accountById = new Map(accounts.map((a) => [a.id, a]));
+  let changed = false;
+  const next = brokers.map((broker) => {
+    if (!broker.linkedAccountId) return broker;
+    if (isEligibleBrokerLinkedAccount(accountById.get(broker.linkedAccountId))) return broker;
+    changed = true;
+    return { ...broker, linkedAccountId: undefined };
+  });
+  return { brokers: changed ? next : brokers, changed };
+}
+
+function isSameGeneratedTransaction(prev: Transaction, next: Transaction): boolean {
+  return (
+    prev.id === next.id &&
+    prev.date === next.date &&
+    prev.amountCents === next.amountCents &&
+    prev.kind === next.kind &&
+    prev.accountId === next.accountId &&
+    prev.toAccountId === next.toAccountId &&
+    prev.categoryId === next.categoryId &&
+    prev.category === next.category &&
+    prev.payee === next.payee &&
+    prev.isReimbursement === next.isReimbursement &&
+    prev.note === next.note &&
+    prev.recurringRuleId === next.recurringRuleId &&
+    prev.createdAt === next.createdAt &&
+    prev.isInvestmentMove === next.isInvestmentMove &&
+    prev.investmentRefId === next.investmentRefId
+  );
+}
+
+/**
+ * ADR-073/074: sincronizza in modo idempotente i movimenti di acquisto investimenti
  * (ETF lots e BOT/Obbligazioni) sul conto liquidità collegato al broker.
  * - `kind: 'transfer'` con `isInvestmentMove: true` e `toAccountId: undefined`:
  *   scala il saldo del conto liquidità, NON entra mai nel Bilancio mensile (spese/entrate).
  * - Tutti i movimenti normali dell'utente restano intatti.
+ * - I movimenti derivati vengono riallineati su tutti i campi e rimossi se il conto
+ *   collegato non è più valido (assente, archiviato o carta) o se il lotto/asset sparisce.
  */
 export function syncBrokerInvestmentTransactions(
   brokers: Broker[],
   assets: InvestmentAsset[],
-  transactions: Transaction[]
+  transactions: Transaction[],
+  accounts?: Account[]
 ): { transactions: Transaction[]; changed: boolean } {
   const brokerById = new Map(brokers.map((b) => [b.id, b]));
+  const accountById = accounts ? new Map(accounts.map((a) => [a.id, a])) : null;
   const existingInvByRef = new Map<string, Transaction>();
   const nonInvTransactions: Transaction[] = [];
+  let derivedCount = 0;
 
   for (const tx of transactions) {
-    if (tx.isInvestmentMove && tx.investmentRefId) {
-      existingInvByRef.set(tx.investmentRefId, tx);
+    if (tx.isInvestmentMove) {
+      derivedCount += 1;
+      if (tx.investmentRefId) existingInvByRef.set(tx.investmentRefId, tx);
     } else {
       nonInvTransactions.push(tx);
     }
@@ -30,6 +84,7 @@ export function syncBrokerInvestmentTransactions(
     const broker = brokerById.get(asset.brokerId);
     const linkedAccountId = broker?.linkedAccountId;
     if (!linkedAccountId) continue;
+    if (accountById && !isEligibleBrokerLinkedAccount(accountById.get(linkedAccountId))) continue;
 
     if (asset.assetClass === 'etf') {
       const lots = asset.lots ?? [];
@@ -74,18 +129,13 @@ export function syncBrokerInvestmentTransactions(
     }
   }
 
-  // Controlla se è cambiato qualcosa rispetto ai movimenti precedenti
-  let changed = desired.length !== existingInvByRef.size;
+  // Controlla se è cambiato qualcosa rispetto ai movimenti derivati precedenti
+  let changed =
+    derivedCount !== existingInvByRef.size || desired.length !== existingInvByRef.size;
   if (!changed) {
     for (const next of desired) {
       const prev = existingInvByRef.get(next.investmentRefId!);
-      if (
-        !prev ||
-        prev.date !== next.date ||
-        prev.amountCents !== next.amountCents ||
-        prev.accountId !== next.accountId ||
-        prev.note !== next.note
-      ) {
+      if (!prev || !isSameGeneratedTransaction(prev, next)) {
         changed = true;
         break;
       }

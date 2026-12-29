@@ -3,6 +3,13 @@ import { createPortal } from 'react-dom';
 import { Delete, X } from 'lucide-react';
 import { useModalA11y } from '../hooks/useModalA11y';
 import { formatEur } from '../utils/format';
+import {
+  computeCalcOp,
+  formatCalcNumber,
+  parseCalcNumber,
+  toPositiveApplyValue,
+  type CalcOp,
+} from '../utils/calculator';
 
 interface CalculatorModalProps {
   open: boolean;
@@ -11,34 +18,7 @@ interface CalculatorModalProps {
   onApply: (value: number) => void;
 }
 
-type Op = '+' | '-' | '×' | '÷';
-
-function computeOp(a: number, b: number, op: Op): number | null {
-  let r: number;
-  switch (op) {
-    case '+':
-      r = a + b;
-      break;
-    case '-':
-      r = a - b;
-      break;
-    case '×':
-      r = a * b;
-      break;
-    case '÷':
-      if (b === 0) return null;
-      r = a / b;
-      break;
-  }
-  return Number.isFinite(r) ? Math.round(r * 1000000) / 1000000 : null;
-}
-
-function formatCalcNum(val: number): string {
-  const rounded = Math.round(val * 100) / 100;
-  return rounded.toFixed(2).replace('.', ',');
-}
-
-/** ADR-070: calcolatrice classica in modale per operazioni semplici sull'importo. */
+/** ADR-070/074: calcolatrice classica in modale per operazioni semplici sull'importo. */
 export const CalculatorModal: React.FC<CalculatorModalProps> = ({
   open,
   initialValue,
@@ -47,7 +27,7 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
 }) => {
   const [display, setDisplay] = useState('0');
   const [acc, setAcc] = useState<number | null>(null);
-  const [pendingOp, setPendingOp] = useState<Op | null>(null);
+  const [pendingOp, setPendingOp] = useState<CalcOp | null>(null);
   const [overwrite, setOverwrite] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -57,7 +37,7 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
     setPendingOp(null);
     setError(null);
     if (initialValue && initialValue > 0) {
-      setDisplay(formatCalcNum(initialValue).replace(/,00$/, ''));
+      setDisplay(formatCalcNumber(initialValue));
       setOverwrite(true);
     } else {
       setDisplay('0');
@@ -68,10 +48,7 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
   const dialogRef = useModalA11y<HTMLDivElement>(open, onClose);
   if (!open) return null;
 
-  const parseDisplay = (): number => {
-    const n = Number(display.replace(',', '.'));
-    return Number.isFinite(n) ? n : 0;
-  };
+  const parseDisplay = (): number => parseCalcNumber(display) ?? 0;
 
   const pushDigit = (d: string) => {
     setError(null);
@@ -111,17 +88,17 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
     }
   };
 
-  const handleOp = (nextOp: Op) => {
+  const handleOp = (nextOp: CalcOp) => {
     setError(null);
     const current = parseDisplay();
     if (acc !== null && pendingOp && !overwrite) {
-      const res = computeOp(acc, current, pendingOp);
-      if (res === null) {
-        setError('Divisione per zero non valida.');
+      const res = computeCalcOp(acc, current, pendingOp);
+      if (!res.ok) {
+        setError(res.error);
         return;
       }
-      setAcc(res);
-      setDisplay(String(res).replace('.', ','));
+      setAcc(res.value);
+      setDisplay(formatCalcNumber(res.value));
     } else {
       setAcc(current);
     }
@@ -133,12 +110,12 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
     setError(null);
     if (acc === null || !pendingOp) return;
     const current = parseDisplay();
-    const res = computeOp(acc, current, pendingOp);
-    if (res === null) {
-      setError('Divisione per zero non valida.');
+    const res = computeCalcOp(acc, current, pendingOp);
+    if (!res.ok) {
+      setError(res.error);
       return;
     }
-    setDisplay(String(Math.round(res * 100) / 100).replace('.', ','));
+    setDisplay(formatCalcNumber(res.value));
     setAcc(null);
     setPendingOp(null);
     setOverwrite(true);
@@ -147,15 +124,15 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
   const finalValue = (() => {
     const current = parseDisplay();
     if (acc !== null && pendingOp && !overwrite) {
-      const res = computeOp(acc, current, pendingOp);
-      return res !== null && res > 0 ? Math.round(res * 100) / 100 : null;
+      const res = computeCalcOp(acc, current, pendingOp);
+      return res.ok ? toPositiveApplyValue(res.value) : null;
     }
-    return current > 0 ? Math.round(current * 100) / 100 : null;
+    return toPositiveApplyValue(current);
   })();
 
   const exprLine =
     acc !== null && pendingOp
-      ? `${String(acc).replace('.', ',')} ${pendingOp}`
+      ? `${formatCalcNumber(acc)} ${pendingOp}`
       : '';
 
   const btnBase =
@@ -194,7 +171,7 @@ export const CalculatorModal: React.FC<CalculatorModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Chiudi calcolatrice"
-            className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl hover:bg-[var(--bg-elevated)]"
+            className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl hover:bg-[var(--bg-elevated)]"
             style={{ color: 'var(--text-muted)' }}
           >
             <X size={18} strokeWidth={1.6} />

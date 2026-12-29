@@ -265,30 +265,37 @@ export const AssetModal: React.FC<AssetModalProps> = ({
     setLotFormOpen(true);
   };
 
-  const handleSaveLot = () => {
+  const parseLotDraft = (): { ok: true; lot: EtfLot } | { ok: false; message: string } => {
     const qty = parsePositiveQuantity(lotQuantity);
-    if (qty === null || qty <= 0) {
-      setLotError('Inserisci una quantità valida.');
-      return;
-    }
+    if (qty === null || qty <= 0) return { ok: false, message: 'Inserisci una quantità valida.' };
     const unitPriceCents = parseEuroToCentsAllowZero(lotUnitPrice);
     if (unitPriceCents === null || unitPriceCents <= 0) {
-      setLotError('Inserisci un prezzo unitario valido.');
-      return;
+      return { ok: false, message: 'Inserisci un prezzo unitario valido.' };
     }
     const feesCents = parseEuroToCentsAllowZero(lotFees);
     if (feesCents === null || feesCents < 0) {
-      setLotError('Commissioni non valide.');
+      return { ok: false, message: 'Commissioni non valide.' };
+    }
+    return {
+      ok: true,
+      lot: {
+        id: lotEditingId ?? newId('lot'),
+        date: lotDate || todayIso,
+        quantity: qty,
+        unitPriceCents,
+        feesCents,
+        note: lotNote.trim() || undefined,
+      },
+    };
+  };
+
+  const handleSaveLot = () => {
+    const parsed = parseLotDraft();
+    if (!parsed.ok) {
+      setLotError(parsed.message);
       return;
     }
-    const nextLot: EtfLot = {
-      id: lotEditingId ?? newId('lot'),
-      date: lotDate || todayIso,
-      quantity: qty,
-      unitPriceCents,
-      feesCents,
-      note: lotNote.trim() || undefined,
-    };
+    const nextLot = parsed.lot;
     setLots((prev) =>
       lotEditingId
         ? prev.map((l) => (l.id === lotEditingId ? nextLot : l))
@@ -337,25 +344,27 @@ export const AssetModal: React.FC<AssetModalProps> = ({
     }
 
     if (assetClass === 'etf') {
-      // Se l'utente sta creando e ha compilato la quota ma non ha premuto "Aggiungi acquisto", salviamola al volo!
+      // ADR-074: se il form quota è aperto con dati inseriti, la quota viene inclusa
+      // oppure l'errore viene mostrato esplicitamente (mai ignorata in silenzio).
+      const hasLotDraft =
+        Boolean(lotEditingId) ||
+        lotQuantity.trim() !== '' ||
+        lotUnitPrice.trim() !== '' ||
+        lotNote.trim() !== '' ||
+        (lotFees.trim() !== '' && lotFees.trim() !== '0,00' && lotFees.trim() !== '0') ||
+        lotDate !== todayIso;
       let finalLots = lots;
-      if (lotFormOpen && (lotQuantity.trim() || lotUnitPrice.trim())) {
-        const qty = parsePositiveQuantity(lotQuantity);
-        const unitPriceCents = parseEuroToCentsAllowZero(lotUnitPrice);
-        const feesCents = parseEuroToCentsAllowZero(lotFees) ?? 0;
-        if (qty && qty > 0 && unitPriceCents && unitPriceCents > 0 && feesCents >= 0) {
-          const inlineLot: EtfLot = {
-            id: lotEditingId ?? newId('lot'),
-            date: lotDate || todayIso,
-            quantity: qty,
-            unitPriceCents,
-            feesCents,
-            note: lotNote.trim() || undefined,
-          };
-          finalLots = lotEditingId
-            ? lots.map((l) => (l.id === lotEditingId ? inlineLot : l))
-            : [...lots, inlineLot];
+      if (lotFormOpen && hasLotDraft) {
+        const parsed = parseLotDraft();
+        if (!parsed.ok) {
+          setLotError(parsed.message);
+          setError('Completa la quota in inserimento oppure premi Annulla prima di salvare.');
+          return;
         }
+        const inlineLot = parsed.lot;
+        finalLots = lotEditingId
+          ? lots.map((l) => (l.id === lotEditingId ? inlineLot : l))
+          : [...lots, inlineLot].sort((a, b) => b.date.localeCompare(a.date));
       }
 
       if (finalLots.length === 0) {
@@ -575,7 +584,7 @@ export const AssetModal: React.FC<AssetModalProps> = ({
                           key={opt.id}
                           type="button"
                           onClick={() => setAssetClass(opt.id)}
-                          className="min-h-[40px] cursor-pointer rounded-lg px-2 text-[14px] font-semibold transition-colors"
+                          className="min-h-11 cursor-pointer rounded-lg px-2 text-[14px] font-semibold transition-colors"
                           style={{
                             backgroundColor: active ? 'var(--bg-elevated)' : 'transparent',
                             color: active ? 'var(--text-primary)' : 'var(--text-muted)',
@@ -717,7 +726,7 @@ export const AssetModal: React.FC<AssetModalProps> = ({
                       type="button"
                       data-add-lot-btn
                       onClick={openNewLotForm}
-                      className="m3-pressable inline-flex min-h-[38px] cursor-pointer items-center gap-1 rounded-lg px-3 py-1.5 text-[13px] font-semibold"
+                      className="m3-pressable inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-lg px-3 py-1.5 text-[13px] font-semibold"
                       style={{
                         backgroundColor: 'var(--accent-soft)',
                         color: 'var(--accent-primary)',
@@ -804,7 +813,7 @@ export const AssetModal: React.FC<AssetModalProps> = ({
                         placeholder="Nota opzionale (es. PAC mensile)"
                         value={lotNote}
                         onChange={(e) => setLotNote(e.target.value)}
-                        className="min-h-[42px] w-full px-3 py-2 text-[14px]"
+                        className="min-h-11 w-full px-3 py-2 text-[14px]"
                         style={fieldStyle}
                       />
                     </div>
@@ -837,7 +846,7 @@ export const AssetModal: React.FC<AssetModalProps> = ({
                         <button
                           type="button"
                           onClick={() => handleDeleteLot(lotEditingId)}
-                          className="inline-flex min-h-[42px] cursor-pointer items-center gap-1.5 rounded-xl px-3 text-[13px] font-medium hover:bg-[var(--semantic-negative-soft)]"
+                          className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-[13px] font-medium hover:bg-[var(--semantic-negative-soft)]"
                           style={{ color: 'var(--semantic-negative)' }}
                         >
                           <Trash2 size={16} strokeWidth={1.7} />
@@ -854,7 +863,7 @@ export const AssetModal: React.FC<AssetModalProps> = ({
                               resetLotForm();
                               setLotFormOpen(false);
                             }}
-                            className="min-h-[42px] cursor-pointer rounded-xl px-3.5 text-[14px] font-medium hover:bg-[var(--bg-elevated)]"
+                            className="min-h-11 cursor-pointer rounded-xl px-3.5 text-[14px] font-medium hover:bg-[var(--bg-elevated)]"
                             style={{ color: 'var(--text-secondary)' }}
                           >
                             Annulla
@@ -863,7 +872,7 @@ export const AssetModal: React.FC<AssetModalProps> = ({
                         <button
                           type="button"
                           onClick={handleSaveLot}
-                          className="m3-pressable min-h-[42px] cursor-pointer rounded-xl px-4 text-[14px] font-semibold"
+                          className="m3-pressable min-h-11 cursor-pointer rounded-xl px-4 text-[14px] font-semibold"
                           style={{
                             backgroundColor: 'var(--accent-fill)',
                             color: 'var(--on-accent)',
@@ -1019,10 +1028,12 @@ export const AssetModal: React.FC<AssetModalProps> = ({
                       Scadenza
                     </label>
                     <CustomDatePicker
-                      value={maturityDate || todayIso}
+                      value={maturityDate}
                       onChange={setMaturityDate}
                       open={maturityPickerOpen}
                       onOpenChange={setMaturityPickerOpen}
+                      placeholder="Nessuna scadenza"
+                      clearable
                     />
                   </div>
                 </div>
@@ -1037,7 +1048,7 @@ export const AssetModal: React.FC<AssetModalProps> = ({
                     }}
                   >
                     <div className="flex justify-between" style={{ color: 'var(--text-muted)' }}>
-                      <span>Controvalore</span>
+                      <span title="Nominale × prezzo di acquisto / 100">Capitale investito</span>
                       <span>{formatEur(bondCalc.principalCostCents)}</span>
                     </div>
                     <div className="flex justify-between font-medium" style={{ color: 'var(--text-secondary)' }}>
@@ -1110,7 +1121,7 @@ export const AssetModal: React.FC<AssetModalProps> = ({
               <input
                 type="text"
                 inputMode="decimal"
-                aria-label="Valore attuale manuale"
+                aria-label="Valore attuale"
                 placeholder="Opzionale (aggiornato da API o manuale)"
                 value={currentValueText}
                 onChange={(e) => {
