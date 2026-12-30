@@ -23,6 +23,7 @@ import {
   SlidersHorizontal,
   Sun,
   TrendingUp,
+  Undo2,
   Users,
   Wallet,
   X,
@@ -1547,7 +1548,7 @@ export function App() {
     };
     setTransactions((prev) => prev.filter((t) => t.id !== id));
     setTrash((prev) => [entry, ...prev]);
-    showToast('Movimento spostato nel Cestino', { label: 'Annulla', onClick: () => restoreTrashEntry(entry) });
+    showToast('Spostato nel Cestino', { label: 'Annulla', onClick: () => restoreTrashEntry(entry) });
   };
 
   const handleReconcileConfirm = (payload: {
@@ -1631,13 +1632,7 @@ export function App() {
     setDefaultExpenseAccountId((prev) => (removedIds.has(prev) ? fallbackId : prev));
     setDefaultIncomeAccountId((prev) => (removedIds.has(prev) ? fallbackId : prev));
     setTrash((prev) => [entry, ...prev]);
-    const baseToast = acc.type === 'card' ? 'Carta spostata nel Cestino' : 'Conto spostato nel Cestino';
-    const pocketsCount = bundle.accounts.length;
-    const linkedCount = bundle.transactions.length;
-    const details: string[] = [];
-    if (pocketsCount > 0) details.push(`${pocketsCount} Pocket`);
-    if (linkedCount > 0) details.push(`${linkedCount} moviment${linkedCount === 1 ? 'o' : 'i'}`);
-    showToast(details.length > 0 ? `${baseToast} con ${details.join(' e ')}` : baseToast, {
+    showToast('Spostato nel Cestino', {
       label: 'Annulla',
       onClick: () => restoreTrashEntry(entry),
     });
@@ -1693,7 +1688,7 @@ export function App() {
     };
     setRecurringRules((prev) => prev.filter((r) => r.id !== id));
     setTrash((prev) => [entry, ...prev]);
-    showToast('Pianificata spostata nel Cestino', { label: 'Annulla', onClick: () => restoreTrashEntry(entry) });
+    showToast('Spostato nel Cestino', { label: 'Annulla', onClick: () => restoreTrashEntry(entry) });
   };
 
   const handleAddDebtCredit = (payload: {
@@ -1727,7 +1722,7 @@ export function App() {
     };
     setDebtsCredits((prev) => prev.filter((d) => d.id !== id));
     setTrash((prev) => [entry, ...prev]);
-    showToast('Voce spostata nel Cestino', { label: 'Annulla', onClick: () => restoreTrashEntry(entry) });
+    showToast('Spostato nel Cestino', { label: 'Annulla', onClick: () => restoreTrashEntry(entry) });
   };
 
   const handleDeletePayee = (id: string) => {
@@ -1741,7 +1736,7 @@ export function App() {
     };
     setPayees((prev) => prev.filter((p) => p.id !== id));
     setTrash((prev) => [entry, ...prev]);
-    showToast('Beneficiario spostato nel Cestino', { label: 'Annulla', onClick: () => restoreTrashEntry(entry) });
+    showToast('Spostato nel Cestino', { label: 'Annulla', onClick: () => restoreTrashEntry(entry) });
   };
 
   const handleMergePayee = (sourceId: string, targetId: string) => {
@@ -2805,7 +2800,7 @@ export function App() {
     };
     setBrokers((prev) => prev.filter((b) => b.id !== broker.id));
     setTrash((prev) => [entry, ...prev]);
-    showToast('Broker spostato nel Cestino', { label: 'Annulla', onClick: () => restoreTrashEntry(entry) });
+    showToast('Spostato nel Cestino', { label: 'Annulla', onClick: () => restoreTrashEntry(entry) });
     return true;
   };
 
@@ -2841,7 +2836,7 @@ export function App() {
     };
     setAssets((prev) => prev.filter((a) => a.id !== asset.id));
     setTrash((prev) => [entry, ...prev]);
-    showToast('Strumento spostato nel Cestino', { label: 'Annulla', onClick: () => restoreTrashEntry(entry) });
+    showToast('Spostato nel Cestino', { label: 'Annulla', onClick: () => restoreTrashEntry(entry) });
   };
 
   const handleUpdateAssetValue = (assetId: string, newValueCents: number) => {
@@ -4289,8 +4284,8 @@ export function App() {
         </div>
       </div>
 
-      {/* Bottom-right Expandable FAB "+" — morph fluido squircle ↔ tondo e icona a 45° (ADR-066/069: assente in Impostazioni e Investimenti) */}
-      {view !== 'settings' && view !== 'investments' && (
+      {/* Bottom-right Expandable FAB "+" — visibile solo in Dashboard */}
+      {view === 'dashboard' && (
         <>
       <div
         aria-hidden="true"
@@ -4330,7 +4325,7 @@ export function App() {
                 border: '1px solid var(--border-strong)',
                 borderRadius: 'var(--radius-pill)',
                 color: 'var(--text-primary)',
-                ['--fab-index' as string]: fabOpen ? idx : 2 - idx,
+                ['--fab-index' as string]: fabOpen ? 2 - idx : idx,
               } as React.CSSProperties}
             >
               <span>{opt.label}</span>
@@ -4549,9 +4544,12 @@ export function App() {
                   beginToastLeave();
                   action?.onClick();
                 }}
-                className="inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center rounded-full px-3 py-0.5 text-xs font-semibold sm:min-h-7"
+                className="inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full px-3 py-0.5 text-xs font-semibold sm:min-h-7"
                 style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-primary)' }}
               >
+                {toast.action.label === 'Annulla' && (
+                  <Undo2 size={13} strokeWidth={2.1} aria-hidden="true" />
+                )}
                 {toast.action.label}
               </button>
             )}

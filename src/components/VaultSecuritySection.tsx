@@ -429,11 +429,13 @@ export const VaultSecuritySection: React.FC<VaultSecuritySectionProps> = ({
           <SettingsSection
             icon={<KeyRound size={16} strokeWidth={1.7} />}
             title="Attiva la protezione"
+            meta={
+              <SettingsBadge tone="neutral" dataAttrs={{ 'data-vault-db-badge': 'plain' }}>
+                Database in chiaro
+              </SettingsBadge>
+            }
           >
             <SettingsCard className="space-y-4 p-4 sm:p-5">
-              <SettingsNotice tone="neutral">
-                Database in chiaro: attiva una password per cifrarlo (AES-256-GCM).
-              </SettingsNotice>
               <form onSubmit={handleEnable} className="space-y-4" noValidate>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
@@ -497,6 +499,13 @@ export const VaultSecuritySection: React.FC<VaultSecuritySectionProps> = ({
                   </SettingsButton>
                 </div>
               </form>
+
+              <SettingsNotice tone="warning" dataAttrs={{ 'data-vault-tech-details': '' }}>
+                <div className="space-y-0.5 text-[11px] leading-relaxed">
+                  <p>AES-256-GCM · PBKDF2-SHA256 600.000 iterazioni.</p>
+                  <p>Chiave solo in memoria; IV nuovo a ogni salvataggio.</p>
+                </div>
+              </SettingsNotice>
             </SettingsCard>
           </SettingsSection>
         )}
@@ -507,11 +516,13 @@ export const VaultSecuritySection: React.FC<VaultSecuritySectionProps> = ({
             icon={<KeyRound size={16} strokeWidth={1.7} />}
             title="Cambia password"
             description="Sostituisce subito la password attuale"
+            meta={
+              <SettingsBadge tone="positive" dataAttrs={{ 'data-vault-db-badge': 'encrypted' }}>
+                Database cifrato
+              </SettingsBadge>
+            }
           >
             <SettingsCard className="space-y-4 p-4 sm:p-5">
-              <SettingsNotice tone="positive">
-                Database e backup cifrati con AES-256-GCM.
-              </SettingsNotice>
               <form onSubmit={handleChange} className="space-y-4" noValidate>
                 <div>
                   <label
@@ -599,6 +610,13 @@ export const VaultSecuritySection: React.FC<VaultSecuritySectionProps> = ({
                   </SettingsButton>
                 </div>
               </form>
+
+              <SettingsNotice tone="warning" dataAttrs={{ 'data-vault-tech-details': '' }}>
+                <div className="space-y-0.5 text-[11px] leading-relaxed">
+                  <p>AES-256-GCM · PBKDF2-SHA256 600.000 iterazioni.</p>
+                  <p>Chiave solo in memoria; IV nuovo a ogni salvataggio.</p>
+                </div>
+              </SettingsNotice>
             </SettingsCard>
           </SettingsSection>
         )}
@@ -683,14 +701,6 @@ export const VaultSecuritySection: React.FC<VaultSecuritySectionProps> = ({
             </SettingsCard>
           </SettingsSection>
         )}
-
-        {/* Nota tecnica */}
-        <SettingsNotice tone="neutral" dataAttrs={{ 'data-vault-tech-details': '' }}>
-          <div className="space-y-0.5 text-[11px] leading-relaxed">
-            <p>AES-256-GCM · PBKDF2-SHA256 600.000 iterazioni.</p>
-            <p>Chiave solo in memoria; IV nuovo a ogni salvataggio.</p>
-          </div>
-        </SettingsNotice>
       </div>
 
       <VaultBackupReminderModal

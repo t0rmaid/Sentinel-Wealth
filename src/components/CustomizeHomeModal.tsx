@@ -72,39 +72,42 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label="Personalizza Home"
-        className="m3-sheet-enter max-h-[88dvh] w-full max-w-[440px] overflow-y-auto overscroll-contain rounded-t-[26px] p-5 pb-6 outline-none sm:rounded-[20px] sm:p-6"
+        className="m3-sheet-enter flex max-h-[88dvh] w-full max-w-[440px] flex-col overflow-hidden rounded-t-[26px] outline-none sm:rounded-[20px]"
         style={{
           backgroundColor: 'var(--bg-surface)',
           border: '1px solid var(--border-strong)',
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mb-3 flex justify-center sm:hidden">
-          <span
-            className="h-1 w-9 rounded-full"
-            style={{ backgroundColor: 'var(--border-strong)' }}
-          />
-        </div>
-        <div className="mb-4 flex items-center justify-between">
-          <div>
-            <h2 className="text-[17px] font-semibold tracking-tight" style={{ color: 'var(--text-primary)' }}>
-              Personalizza Home
-            </h2>
-            <p className="mt-0.5 text-[13px]" style={{ color: 'var(--text-muted)' }}>
-              Trascina le righe per riordinare sezioni e conti.
-            </p>
+        <div className="shrink-0 px-5 pt-4 pb-3 sm:px-6 sm:pt-6">
+          <div className="mb-3 flex justify-center sm:hidden">
+            <span
+              className="h-1 w-9 rounded-full"
+              style={{ backgroundColor: 'var(--border-strong)' }}
+            />
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl hover:bg-[var(--bg-elevated)] sm:h-9 sm:w-9"
-            style={{ color: 'var(--text-muted)' }}
-            aria-label="Chiudi"
-          >
-            <X size={16} strokeWidth={1.5} />
-          </button>
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-[17px] font-semibold tracking-tight" style={{ color: 'var(--text-primary)' }}>
+                Personalizza Home
+              </h2>
+              <p className="mt-0.5 text-[13px]" style={{ color: 'var(--text-muted)' }}>
+                Trascina le righe per riordinare sezioni e conti.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl hover:bg-[var(--bg-elevated)] sm:h-9 sm:w-9"
+              style={{ color: 'var(--text-muted)' }}
+              aria-label="Chiudi"
+            >
+              <X size={16} strokeWidth={1.5} />
+            </button>
+          </div>
         </div>
 
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-2 sm:px-6">
         {/* Draggable Sections */}
         <div className="space-y-1">
           <div className="mb-1.5 text-xs font-medium uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
@@ -362,7 +365,10 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({
           </div>
         </div>
 
-        <div className="hairline-t mt-5 flex items-center justify-end gap-2 pt-3.5">
+        </div>
+
+        <div className="hairline-t shrink-0 px-5 pt-3.5 pb-5 sm:px-6 sm:pb-6">
+          <div className="flex items-center justify-end gap-2">
           <button
             type="button"
             onClick={onClose}
@@ -385,6 +391,7 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({
           >
             Fatto
           </button>
+          </div>
         </div>
       </div>
     </div>

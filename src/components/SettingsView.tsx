@@ -4,6 +4,7 @@ import {
   Camera,
   Check,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   Database,
   Download,
@@ -259,10 +260,45 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   resetKey = 0,
 }) => {
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
+  const tabsScrollRef = useRef<HTMLDivElement | null>(null);
+  const [canScrollTabsLeft, setCanScrollTabsLeft] = useState(false);
+  const [canScrollTabsRight, setCanScrollTabsRight] = useState(false);
+
+  const updateTabsScrollHints = () => {
+    const el = tabsScrollRef.current;
+    if (!el) return;
+    setCanScrollTabsLeft(el.scrollLeft > 4);
+    setCanScrollTabsRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  };
 
   useEffect(() => {
     setActiveTab('general');
+    if (tabsScrollRef.current) {
+      tabsScrollRef.current.scrollTo({ left: 0, behavior: 'auto' });
+    }
   }, [resetKey]);
+
+  useEffect(() => {
+    const el = tabsScrollRef.current;
+    if (!el) return;
+    updateTabsScrollHints();
+    const ro = new ResizeObserver(updateTabsScrollHints);
+    ro.observe(el);
+    window.addEventListener('resize', updateTabsScrollHints);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', updateTabsScrollHints);
+    };
+  }, [activeTab]);
+
+  useEffect(() => {
+    const el = tabsScrollRef.current;
+    if (!el) return;
+    const activeBtn = el.querySelector<HTMLButtonElement>(`[data-settings-tab="${activeTab}"]`);
+    if (activeBtn && typeof activeBtn.scrollIntoView === 'function') {
+      activeBtn.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
+    }
+  }, [activeTab]);
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const [cropImageSrc, setCropImageSrc] = useState<string | null>(null);
   const [confirmDeleteInvestments, setConfirmDeleteInvestments] = useState(false);
@@ -611,33 +647,87 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   return (
     <div className="fade-in max-w-2xl space-y-5 sm:space-y-6">
-      {/* Tab switcher: singola riga scorrevole, stato attivo con accento palette (ADR-082) */}
-      <div
-        role="tablist"
-        aria-label="Sezioni Impostazioni"
-        className="no-scrollbar hairline-b flex gap-1.5 overflow-x-auto pb-3 sm:gap-1"
-      >
-        {TABS.map((t) => {
-          const active = activeTab === t.id;
-          return (
+      {/* Tab switcher: singola riga scorrevole con dissolvenza e frecce laterali */}
+      <div className="hairline-b relative pb-3">
+        <div
+          ref={tabsScrollRef}
+          role="tablist"
+          aria-label="Sezioni Impostazioni"
+          onScroll={updateTabsScrollHints}
+          className="no-scrollbar flex gap-1.5 overflow-x-auto sm:gap-1"
+        >
+          {TABS.map((t) => {
+            const active = activeTab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                data-settings-tab={t.id}
+                onClick={() => setActiveTab(t.id)}
+                className="min-h-11 shrink-0 cursor-pointer rounded-lg px-3.5 py-2 text-[13px] font-semibold whitespace-nowrap transition-colors sm:min-h-9 sm:px-3 sm:py-1.5 sm:text-xs"
+                style={{
+                  backgroundColor: active ? 'var(--accent-soft)' : 'transparent',
+                  border: `1px solid ${active ? 'var(--accent-primary)' : 'transparent'}`,
+                  color: active ? 'var(--accent-primary)' : 'var(--text-muted)',
+                }}
+              >
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {canScrollTabsLeft && (
+          <div
+            className="pointer-events-none absolute top-0 bottom-3 left-0 flex w-10 items-center justify-start"
+            style={{
+              background: 'linear-gradient(to right, var(--bg-canvas) 45%, transparent)',
+            }}
+          >
             <button
-              key={t.id}
               type="button"
-              role="tab"
-              aria-selected={active}
-              data-settings-tab={t.id}
-              onClick={() => setActiveTab(t.id)}
-              className="min-h-11 shrink-0 cursor-pointer rounded-lg px-3.5 py-2 text-[13px] font-semibold whitespace-nowrap transition-colors sm:min-h-9 sm:px-3 sm:py-1.5 sm:text-xs"
+              aria-label="Scorri sezioni a sinistra"
+              onClick={() =>
+                tabsScrollRef.current?.scrollBy({ left: -140, behavior: 'smooth' })
+              }
+              className="pointer-events-auto flex h-8 w-8 cursor-pointer items-center justify-center rounded-full"
               style={{
-                backgroundColor: active ? 'var(--accent-soft)' : 'transparent',
-                border: `1px solid ${active ? 'var(--accent-primary)' : 'transparent'}`,
-                color: active ? 'var(--accent-primary)' : 'var(--text-muted)',
+                backgroundColor: 'var(--bg-surface)',
+                border: '1px solid var(--border-strong)',
+                color: 'var(--text-secondary)',
               }}
             >
-              {t.label}
+              <ChevronLeft size={15} strokeWidth={2} />
             </button>
-          );
-        })}
+          </div>
+        )}
+
+        {canScrollTabsRight && (
+          <div
+            className="pointer-events-none absolute top-0 right-0 bottom-3 flex w-10 items-center justify-end"
+            style={{
+              background: 'linear-gradient(to left, var(--bg-canvas) 45%, transparent)',
+            }}
+          >
+            <button
+              type="button"
+              aria-label="Scorri sezioni a destra"
+              onClick={() =>
+                tabsScrollRef.current?.scrollBy({ left: 140, behavior: 'smooth' })
+              }
+              className="pointer-events-auto flex h-8 w-8 cursor-pointer items-center justify-center rounded-full"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                border: '1px solid var(--border-strong)',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <ChevronRight size={15} strokeWidth={2} />
+            </button>
+          </div>
+        )}
       </div>
 
       {/* TAB 1: GENERALE */}

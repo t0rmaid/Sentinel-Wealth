@@ -219,8 +219,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({
       isHiddenFromTotals: isHidden,
       isBroker: isCard ? false : isBroker,
       isArchived: overrideArchived ?? isArchived,
-      showBankLogo: hasInstitution ? showBankLogo : false,
-      icon: icon || undefined,
+              showBankLogo: hasInstitution ? showBankLogo : false,
+      icon: bankLogoVisible ? undefined : icon || 'landmark',
       parentAccountId: pocketActive ? parentAccountId || undefined : undefined,
       ...(isCard
         ? {
@@ -284,11 +284,12 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   const previewAccount = {
     institution: institutionTrimmed,
     showBankLogo: bankLogoVisible,
-    icon: icon || undefined,
+    icon: !bankLogoVisible ? icon || 'landmark' : undefined,
     type: isCard ? ('card' as const) : type,
     isBroker,
   };
-  const selectedIconLabel = ACCOUNT_ICON_OPTIONS.find((opt) => opt.key === icon)?.label;
+  const selectedIconLabel =
+    ACCOUNT_ICON_OPTIONS.find((opt) => opt.key === (icon || 'landmark'))?.label ?? 'Banca';
 
   return (
     <>
@@ -547,7 +548,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
               onClick={() => {
                 const next = !bankLogoVisible;
                 setShowBankLogo(next);
-                if (next && icon) setIcon('');
+                if (!next && !icon) setIcon('landmark');
               }}
               className="m3-pressable flex min-h-11 cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2 text-[14px] transition-colors disabled:cursor-not-allowed disabled:opacity-45"
               style={{
@@ -560,58 +561,38 @@ export const AccountModal: React.FC<AccountModalProps> = ({
               <SmallSwitch checked={bankLogoVisible} disabled={!hasInstitution} />
             </button>
 
-            <div
-              className={`m3-pressable flex min-h-11 items-center justify-between gap-1.5 rounded-xl px-3 py-2 transition-colors ${
-                bankLogoVisible ? 'opacity-45' : ''
-              }`}
+            <button
+              type="button"
+              data-account-icon-trigger
+              disabled={bankLogoVisible}
+              onClick={() => {
+                if (!icon) setIcon('landmark');
+                setIconPickerOpen(true);
+              }}
+              aria-label="Scegli icona custom"
+              title={selectedIconLabel}
+              className="m3-pressable flex min-h-11 cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45"
               style={{
-                backgroundColor:
-                  !bankLogoVisible && icon ? 'var(--accent-soft)' : 'var(--bg-canvas)',
+                backgroundColor: !bankLogoVisible ? 'var(--accent-soft)' : 'var(--bg-canvas)',
                 border: `1px solid ${
-                  !bankLogoVisible
-                    ? icon
-                      ? 'var(--accent-primary)'
-                      : 'var(--border-strong)'
-                    : 'var(--border-hairline)'
+                  !bankLogoVisible ? 'var(--accent-primary)' : 'var(--border-hairline)'
                 }`,
-                color: !bankLogoVisible
-                  ? icon
-                    ? 'var(--accent-primary)'
-                    : 'var(--text-primary)'
-                  : 'var(--text-muted)',
+                color: !bankLogoVisible ? 'var(--accent-primary)' : 'var(--text-muted)',
               }}
             >
-              <button
-                type="button"
-                data-account-icon-trigger
-                disabled={bankLogoVisible}
-                onClick={() => setIconPickerOpen(true)}
-                aria-label="Scegli icona custom"
-                title={selectedIconLabel ?? 'Scegli icona custom'}
-                className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-1.5 text-left disabled:cursor-not-allowed"
-              >
-                <span className="truncate text-[13px] font-medium">Icona custom</span>
-                <span className="shrink-0">
-                  <AccountIcon
-                    account={icon ? { ...previewAccount, showBankLogo: false } : previewAccount}
-                    size={17}
-                    showBroker={false}
-                  />
-                </span>
-              </button>
-              {icon && !bankLogoVisible && (
-                <button
-                  type="button"
-                  onClick={() => setIcon('')}
-                  aria-label="Rimuovi icona custom"
-                  title="Rimuovi icona"
-                  className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-[var(--bg-elevated)]"
-                  style={{ color: 'var(--semantic-negative)' }}
-                >
-                  <Trash2 size={13} strokeWidth={1.9} />
-                </button>
-              )}
-            </div>
+              <span className="truncate text-[13px] font-medium">Icona custom</span>
+              <span className="shrink-0">
+                <AccountIcon
+                  account={{
+                    ...previewAccount,
+                    showBankLogo: false,
+                    icon: icon || 'landmark',
+                  }}
+                  size={17}
+                  showBroker={false}
+                />
+              </span>
+            </button>
           </div>
 
           {/* Riga 6: Nascosto | Broker (2 colonne larghe 50%/50%, zero sovrapposizioni) */}
