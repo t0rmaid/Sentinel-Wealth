@@ -178,6 +178,8 @@ interface SettingsViewProps {
   profileAvatarDataUrl?: string;
   onChangeProfileName?: (name: string) => void;
   onChangeProfileAvatar?: (dataUrl: string | undefined) => void;
+  /** Incrementato quando si entra/ritocca Impostazioni per riportare sempre al tab Generale. */
+  resetKey?: number;
 }
 
 const TABS: { id: SettingsTab; label: string }[] = [
@@ -254,8 +256,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   profileAvatarDataUrl,
   onChangeProfileName,
   onChangeProfileAvatar,
+  resetKey = 0,
 }) => {
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
+
+  useEffect(() => {
+    setActiveTab('general');
+  }, [resetKey]);
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const [cropImageSrc, setCropImageSrc] = useState<string | null>(null);
   const [confirmDeleteInvestments, setConfirmDeleteInvestments] = useState(false);
@@ -516,12 +523,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       ) : null}
                     </span>
                     <SettingsIconTile tone="neutral">
-                      <CategoryIcon name={p.icon} size={17} />
+                      <CategoryIcon name={p.icon} size={18} />
                     </SettingsIconTile>
                   </span>
                 }
                 title={
-                  <span className="flex min-w-0 items-center gap-2">
+                  <span className="flex min-w-0 items-center gap-2 text-[16px]">
                     <span className="truncate">{p.name}</span>
                     {isSystem && (
                       <SettingsBadge
@@ -570,10 +577,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             type="button"
                             disabled={subSystem}
                             onClick={() => openCategoryEdit(s)}
-                            className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[13px] transition-colors hover:bg-[var(--bg-elevated)] disabled:cursor-default disabled:opacity-70"
+                            className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-[15px] transition-colors hover:bg-[var(--bg-elevated)] disabled:cursor-default disabled:opacity-70"
                             style={{ color: 'var(--text-secondary)' }}
                           >
-                            <CategoryIcon name={s.icon || p.icon} size={15} />
+                            <CategoryIcon name={s.icon || p.icon} size={17} />
                             <span className="truncate">{s.name}</span>
                           </button>
                           {!subSystem && (

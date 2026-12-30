@@ -235,6 +235,28 @@ export const BackupAutomaticiSection: React.FC<BackupAutomaticiSectionProps> = (
           />
         )}
 
+        <div className="flex items-center justify-between gap-2 px-4 py-3">
+          <span className="min-w-0 truncate text-[12px]" style={{ color: 'var(--text-muted)' }}>
+            Manuali mai eliminati
+          </span>
+          <SettingsButton
+            variant={showSuccess ? 'positive' : 'soft'}
+            dataAttrs={{ 'data-auto-backup-now': '' }}
+            onClick={onRunNow}
+            disabled={!available || showBusy || isDemoMode}
+            aria-busy={showBusy || undefined}
+          >
+            {showBusy ? (
+              <LoaderCircle size={14} strokeWidth={1.9} className="animate-spin" />
+            ) : showSuccess ? (
+              <Check size={14} strokeWidth={2.2} />
+            ) : (
+              <Download size={14} strokeWidth={1.9} />
+            )}
+            {showBusy ? 'Backup…' : showSuccess ? 'Fatto' : meta.lastError ? 'Riprova' : 'Backup ora'}
+          </SettingsButton>
+        </div>
+
         <div className="p-3.5" data-auto-backup-status aria-live="polite">
           <SettingsNotice tone={showSuccess ? 'positive' : 'neutral'} icon={statusIcon}>
             {!available && (
@@ -339,28 +361,6 @@ export const BackupAutomaticiSection: React.FC<BackupAutomaticiSectionProps> = (
               </div>
             )}
           </SettingsNotice>
-        </div>
-
-        <div className="flex items-center justify-between gap-2 px-4 py-3">
-          <span className="min-w-0 truncate text-[12px]" style={{ color: 'var(--text-muted)' }}>
-            Manuali mai eliminati
-          </span>
-          <SettingsButton
-            variant={showSuccess ? 'positive' : 'soft'}
-            dataAttrs={{ 'data-auto-backup-now': '' }}
-            onClick={onRunNow}
-            disabled={!available || showBusy || isDemoMode}
-            aria-busy={showBusy || undefined}
-          >
-            {showBusy ? (
-              <LoaderCircle size={14} strokeWidth={1.9} className="animate-spin" />
-            ) : showSuccess ? (
-              <Check size={14} strokeWidth={2.2} />
-            ) : (
-              <Download size={14} strokeWidth={1.9} />
-            )}
-            {showBusy ? 'Backup…' : showSuccess ? 'Fatto' : meta.lastError ? 'Riprova' : 'Backup ora'}
-          </SettingsButton>
         </div>
       </SettingsCard>
     </SettingsSection>

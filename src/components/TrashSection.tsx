@@ -15,7 +15,7 @@ import {
 import type { TrashEntry } from '../types';
 import { formatDateFull, formatEur } from '../utils/format';
 import { getAccountSubtitle } from '../utils/accounts';
-import { computeAccountBundleBalanceCents, TRASH_RETENTION_DAYS, trashDaysRemaining } from '../utils/trash';
+import { computeAccountBundleBalanceCents, trashDaysRemaining } from '../utils/trash';
 import { AccountIcon } from './AccountIcon';
 import { ConfirmDialog } from './ConfirmDialog';
 import {
@@ -187,8 +187,6 @@ export const TrashSection: React.FC<TrashSectionProps> = ({
       <SettingsSection
         icon={<Trash2 size={16} strokeWidth={1.7} />}
         title="Cestino"
-        description={`Elementi eliminati conservati per ${TRASH_RETENTION_DAYS} giorni.`}
-        meta={<SettingsBadge>{trash.length}</SettingsBadge>}
         action={
           <SettingsButton
             variant="danger"
@@ -196,7 +194,6 @@ export const TrashSection: React.FC<TrashSectionProps> = ({
             onClick={() => setConfirmEmpty(true)}
             disabled={trash.length === 0}
           >
-            <Trash2 size={13} strokeWidth={1.7} />
             Svuota
           </SettingsButton>
         }

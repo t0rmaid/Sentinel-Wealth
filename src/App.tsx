@@ -357,6 +357,7 @@ export function App() {
   const [showBankLogos, setShowBankLogos] = useState<boolean>(true);
   const [profileName, setProfileName] = useState<string>('');
   const [profileAvatarDataUrl, setProfileAvatarDataUrl] = useState<string | undefined>(undefined);
+  const [settingsResetKey, setSettingsResetKey] = useState<number>(0);
   // ADR-039/040: modulo Investimenti, chiave Eulerpool e freschezza prezzi.
   const [investmentsEnabled, setInvestmentsEnabled] = useState<boolean>(true);
   const [eulerpoolApiKey, setEulerpoolApiKey] = useState<string>('');
@@ -1200,6 +1201,9 @@ export function App() {
     if (nextView === 'movements') {
       setTxMonthFilter(null);
       setTxReturnBudgetMonth(null);
+    }
+    if (nextView === 'settings') {
+      setSettingsResetKey((k) => k + 1);
     }
     if (nextView === 'settings' || nextView === 'investments') {
       // ADR-066/069: in Impostazioni e Investimenti il FAB non è montato; evita stato aperto residuo.
@@ -3570,6 +3574,7 @@ export function App() {
             groupBy={periodGrouping}
             showMore={false}
             onSelectTransaction={openEditTransaction}
+            onDeleteTransaction={handleDeleteTransaction}
           />
         </section>
       );
@@ -4170,6 +4175,7 @@ export function App() {
                   profileAvatarDataUrl={profileAvatarDataUrl}
                   onChangeProfileName={setProfileName}
                   onChangeProfileAvatar={setProfileAvatarDataUrl}
+                  resetKey={settingsResetKey}
                   onToggleTransfersInRecent={() => setShowTransfersInRecent((v) => !v)}
                   onTogglePayeeCategorySuggestions={() => {
                     const next = !payeeCategorySuggestionsEnabled;

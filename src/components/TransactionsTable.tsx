@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeftRight, ChevronDown } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeftRight, ChevronDown, Trash2 } from 'lucide-react';
 import type { Account, Category, PeriodGrouping, TableDensity, Transaction } from '../types';
 import { formatDateFull, formatEur, formatMonthLabel } from '../utils/format';
 import { CategoryIcon } from './CategoryIcon';
@@ -16,6 +16,8 @@ interface TransactionsTableProps {
   /** ADR-047: mostra il pulsante "Mostra altri" quando la lista è troncata (default true). */
   showMore?: boolean;
   onSelectTransaction?: (tx: Transaction) => void;
+  /** Abilita lo swipe fluido verso destra per spostare il movimento nel Cestino. */
+  onDeleteTransaction?: (txId: string) => void;
 }
 
 const MONTHS_SHORT = ['GEN', 'FEB', 'MAR', 'APR', 'MAG', 'GIU', 'LUG', 'AGO', 'SET', 'OTT', 'NOV', 'DIC'];
@@ -66,6 +68,294 @@ interface TransactionGroup {
   items: Transaction[];
 }
 
+const SWIPE_THRESHOLD = 104;
+const EXIT_SLIDE_MS = 210;
+const COLLAPSE_MS = 220;
+
+interface SwipeableTxRowProps {
+  tx: Transaction;
+  categoryLabel: string;
+  icon: string | undefined;
+  accountLabel: string;
+  amountColor: string;
+  barColor: string;
+  swipeEnabled: boolean;
+  onSelect?: (tx: Transaction) => void;
+  onDelete?: (txId: string) => void;
+}
+
+const SwipeableTxRow: React.FC<SwipeableTxRowProps> = ({
+  tx,
+  categoryLabel,
+  icon,
+  accountLabel,
+  amountColor,
+  barColor,
+  swipeEnabled,
+  onSelect,
+  onDelete,
+}) => {
+  const { dayMonth, year } = splitDateBadge(tx.date);
+  const [offsetX, setOffsetX] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const [phase, setPhase] = useState<'idle' | 'sliding' | 'collapsing'>('idle');
+  const gestureRef = useRef<{
+    startX: number;
+    startY: number;
+    locked: 'none' | 'horizontal' | 'vertical';
+    didSwipe: boolean;
+  } | null>(null);
+  const timersRef = useRef<number[]>([]);
+
+  useEffect(
+    () => () => {
+      timersRef.current.forEach((id) => window.clearTimeout(id));
+      timersRef.current = [];
+    },
+    []
+  );
+
+  const canSwipe = Boolean(swipeEnabled && onDelete && !tx.isInvestmentMove);
+  const progress = Math.max(0, Math.min(1, offsetX / SWIPE_THRESHOLD));
+  const pastThreshold = offsetX >= SWIPE_THRESHOLD;
+
+  const triggerDelete = () => {
+    const reduceMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduceMotion) {
+      onDelete?.(tx.id);
+      return;
+    }
+    setDragging(false);
+    setPhase('sliding');
+    setOffsetX(Math.max(window.innerWidth, 440));
+    const t1 = window.setTimeout(() => {
+      setPhase('collapsing');
+      const t2 = window.setTimeout(() => {
+        onDelete?.(tx.id);
+      }, COLLAPSE_MS);
+      timersRef.current.push(t2);
+    }, EXIT_SLIDE_MS);
+    timersRef.current.push(t1);
+  };
+
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (!canSwipe || phase !== 'idle') return;
+    const touch = e.touches[0];
+    gestureRef.current = {
+      startX: touch.clientX,
+      startY: touch.clientY,
+      locked: 'none',
+      didSwipe: false,
+    };
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    const g = gestureRef.current;
+    if (!canSwipe || !g || phase !== 'idle') return;
+    const touch = e.touches[0];
+    const dx = touch.clientX - g.startX;
+    const dy = touch.clientY - g.startY;
+
+    if (g.locked === 'none') {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      if (Math.abs(dy) > Math.abs(dx)) {
+        g.locked = 'vertical';
+        return;
+      }
+      if (dx > 0) {
+        g.locked = 'horizontal';
+        g.didSwipe = true;
+        setDragging(true);
+      } else {
+        g.locked = 'vertical';
+        return;
+      }
+    }
+
+    if (g.locked === 'horizontal') {
+      if (dx <= 0) {
+        setOffsetX(0);
+        return;
+      }
+      // Leggera resistenza elastica oltre la soglia di cancellazione.
+      const damped =
+        dx <= SWIPE_THRESHOLD ? dx : SWIPE_THRESHOLD + (dx - SWIPE_THRESHOLD) * 0.35;
+      setOffsetX(damped);
+    }
+  };
+
+  const handleTouchEnd = () => {
+    const g = gestureRef.current;
+    gestureRef.current = null;
+    if (!canSwipe || !g || phase !== 'idle') return;
+    if (g.locked === 'horizontal') {
+      if (offsetX >= SWIPE_THRESHOLD) {
+        triggerDelete();
+      } else {
+        setDragging(false);
+        setOffsetX(0);
+      }
+      // Evita che la fine dello swipe apra la modale di modifica.
+      if (g.didSwipe) {
+        const t = window.setTimeout(() => {
+          setOffsetX((curr) => (phase === 'idle' ? curr : curr));
+        }, 0);
+        timersRef.current.push(t);
+      }
+    }
+  };
+
+  const rowButton = (
+    <button
+      type="button"
+      data-transaction-row={tx.id}
+      disabled={!onSelect}
+      onClick={() => {
+        if (offsetX > 4 || phase !== 'idle') return;
+        onSelect?.(tx);
+      }}
+      aria-label={`${categoryLabel}${tx.isInvestmentMove ? ' automatico' : ''}, ${formatDateFull(tx.date)}, ${accountLabel}, ${formatEur(tx.amountCents)}`}
+      className={`m3-pressable hairline-b relative z-10 flex w-full items-center gap-3 overflow-hidden py-2.5 text-left hover:bg-[var(--bg-surface)] focus-visible:outline-offset-[-2px] disabled:cursor-default disabled:opacity-100 ${
+        onSelect ? 'cursor-pointer active:bg-[var(--bg-surface)]' : ''
+      }`}
+      style={{
+        backgroundColor: 'var(--bg-canvas)',
+        color: 'var(--text-primary)',
+        transform: `translate3d(${offsetX}px, 0, 0)`,
+        transition: dragging
+          ? 'none'
+          : phase === 'sliding'
+          ? `transform ${EXIT_SLIDE_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`
+          : 'transform 240ms cubic-bezier(0.2, 1.2, 0.3, 1)',
+        willChange: offsetX > 0 ? 'transform' : undefined,
+      }}
+    >
+      <div className="flex w-[52px] shrink-0 flex-col items-end leading-tight tabular-nums sm:w-[46px]">
+        <span
+          className="text-[13px] font-semibold whitespace-nowrap sm:text-[11px] sm:font-medium"
+          style={{ color: 'var(--text-secondary)' }}
+        >
+          {dayMonth}
+        </span>
+        <span className="text-[11px] sm:text-[10px]" style={{ color: 'var(--text-muted)' }}>
+          {year}
+        </span>
+      </div>
+
+      <span
+        className="h-9 w-[3px] shrink-0 rounded-full sm:h-8"
+        style={{ backgroundColor: barColor }}
+        aria-hidden="true"
+      />
+
+      <div
+        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl sm:h-9 sm:w-9"
+        style={{
+          backgroundColor: 'var(--bg-surface)',
+          color:
+            tx.kind === 'income'
+              ? 'var(--semantic-positive)'
+              : tx.kind === 'transfer'
+              ? 'var(--semantic-transfer)'
+              : 'var(--text-secondary)',
+        }}
+      >
+        {icon === 'transfer' ? (
+          <ArrowLeftRight size={19} strokeWidth={1.6} />
+        ) : (
+          <CategoryIcon name={icon} size={19} />
+        )}
+      </div>
+
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span
+            className="truncate text-[15px] font-medium sm:text-sm"
+            style={{ color: 'var(--text-primary)' }}
+          >
+            {categoryLabel}
+          </span>
+          {tx.isInvestmentMove && (
+            <span
+              title="Generato automaticamente dall'acquisto in Investimenti"
+              className="shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                color: 'var(--text-muted)',
+                border: '1px solid var(--border-hairline)',
+              }}
+            >
+              Auto
+            </span>
+          )}
+        </div>
+        <div className="truncate text-[13px] sm:text-xs" style={{ color: 'var(--text-muted)' }}>
+          {accountLabel}
+        </div>
+      </div>
+
+      <div
+        className="shrink-0 pl-2 text-right text-[15px] font-semibold tabular-nums whitespace-nowrap sm:text-sm"
+        style={{ color: amountColor }}
+      >
+        {tx.kind === 'income' ? '+' : tx.kind === 'expense' ? '-' : ''}
+        {formatEur(tx.amountCents)}
+      </div>
+    </button>
+  );
+
+  if (!canSwipe) return rowButton;
+
+  return (
+    <div
+      className="grid overflow-hidden"
+      style={{
+        gridTemplateRows: phase === 'collapsing' ? '0fr' : '1fr',
+        opacity: phase === 'collapsing' ? 0 : 1,
+        transition:
+          phase === 'collapsing'
+            ? `grid-template-rows ${COLLAPSE_MS}ms cubic-bezier(0.22, 1, 0.36, 1), opacity ${COLLAPSE_MS}ms ease`
+            : undefined,
+      }}
+    >
+      <div
+        className="relative min-h-0 overflow-hidden"
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+        onTouchCancel={handleTouchEnd}
+      >
+        {/* Sfondo rosso scoperto durante lo swipe verso destra */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 flex items-center pl-5"
+          style={{
+            backgroundColor: pastThreshold
+              ? 'var(--semantic-negative)'
+              : 'color-mix(in srgb, var(--semantic-negative) 80%, transparent)',
+            opacity: offsetX > 0 ? Math.min(1, 0.25 + progress * 0.75) : 0,
+            transition: dragging ? 'none' : 'opacity 200ms ease, background-color 140ms ease',
+          }}
+        >
+          <span
+            className="flex items-center justify-center text-white"
+            style={{
+              transform: `scale(${0.7 + Math.min(1.15, progress * 1.15 - 0.15 * (1 - progress)) * 0.45})`,
+              transition: dragging ? 'none' : 'transform 180ms cubic-bezier(0.2, 1.3, 0.3, 1)',
+            }}
+          >
+            <Trash2 size={20} strokeWidth={2.1} />
+          </span>
+        </div>
+
+        {rowButton}
+      </div>
+    </div>
+  );
+};
+
 export const TransactionsTable: React.FC<TransactionsTableProps> = ({
   transactions,
   accounts,
@@ -74,6 +364,7 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
   groupBy = 'none',
   showMore = true,
   onSelectTransaction,
+  onDeleteTransaction,
 }) => {
   const accountMap = useMemo(() => new Map(accounts.map((a) => [a.id, a.name])), [accounts]);
   const categoryMap = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
@@ -85,7 +376,9 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
     setVisibleCount(baseLimit ?? transactions.length);
   }, [baseLimit]);
 
-  const effectiveLimit = baseLimit ? Math.min(transactions.length, Math.max(baseLimit, visibleCount)) : transactions.length;
+  const effectiveLimit = baseLimit
+    ? Math.min(transactions.length, Math.max(baseLimit, visibleCount))
+    : transactions.length;
   const visibleRows = useMemo(
     () => transactions.slice(0, effectiveLimit),
     [transactions, effectiveLimit]
@@ -160,7 +453,6 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
 
           {group.items.map((tx) => {
             const { label: categoryLabel, icon } = getCategoryDisplay(tx);
-            const { dayMonth, year } = splitDateBadge(tx.date);
             const fromAcc = accountMap.get(tx.accountId) ?? 'Conto';
             const toAcc = tx.toAccountId ? accountMap.get(tx.toAccountId) ?? 'Conto' : null;
             const accountLabel = tx.kind === 'transfer' && toAcc ? `${fromAcc} → ${toAcc}` : fromAcc;
@@ -180,84 +472,18 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
                 : 'var(--semantic-negative)';
 
             return (
-              <button
+              <SwipeableTxRow
                 key={tx.id}
-                type="button"
-                data-transaction-row={tx.id}
-                disabled={!onSelectTransaction}
-                onClick={() => onSelectTransaction?.(tx)}
-                aria-label={`${categoryLabel}${tx.isInvestmentMove ? ' automatico' : ''}, ${formatDateFull(tx.date)}, ${accountLabel}, ${formatEur(tx.amountCents)}`}
-                className={`m3-pressable hairline-b flex w-full items-center gap-3 overflow-hidden py-2.5 text-left hover:bg-[var(--bg-surface)] focus-visible:outline-offset-[-2px] disabled:cursor-default disabled:opacity-100 ${
-                  onSelectTransaction ? 'cursor-pointer active:bg-[var(--bg-surface)]' : ''
-                }`}
-                style={{ backgroundColor: 'transparent', color: 'var(--text-primary)' }}
-              >
-                <div className="flex w-[52px] shrink-0 flex-col items-end leading-tight tabular-nums sm:w-[46px]">
-                  <span className="text-[13px] font-semibold whitespace-nowrap sm:text-[11px] sm:font-medium" style={{ color: 'var(--text-secondary)' }}>
-                    {dayMonth}
-                  </span>
-                  <span className="text-[11px] sm:text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                    {year}
-                  </span>
-                </div>
-
-                <span
-                  className="h-9 w-[3px] shrink-0 rounded-full sm:h-8"
-                  style={{ backgroundColor: barColor }}
-                  aria-hidden="true"
-                />
-
-                <div
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl sm:h-9 sm:w-9"
-                  style={{
-                    backgroundColor: 'var(--bg-surface)',
-                    color:
-                      tx.kind === 'income'
-                        ? 'var(--semantic-positive)'
-                        : tx.kind === 'transfer'
-                        ? 'var(--semantic-transfer)'
-                        : 'var(--text-secondary)',
-                  }}
-                >
-                  {icon === 'transfer' ? (
-                    <ArrowLeftRight size={19} strokeWidth={1.6} />
-                  ) : (
-                    <CategoryIcon name={icon} size={19} />
-                  )}
-                </div>
-
-                <div className="min-w-0 flex-1">
-                  <div className="flex min-w-0 items-center gap-1.5">
-                    <span className="truncate text-[15px] font-medium sm:text-sm" style={{ color: 'var(--text-primary)' }}>
-                      {categoryLabel}
-                    </span>
-                    {tx.isInvestmentMove && (
-                      <span
-                        title="Generato automaticamente dall'acquisto in Investimenti"
-                        className="shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide"
-                        style={{
-                          backgroundColor: 'var(--bg-surface)',
-                          color: 'var(--text-muted)',
-                          border: '1px solid var(--border-hairline)',
-                        }}
-                      >
-                        Auto
-                      </span>
-                    )}
-                  </div>
-                  <div className="truncate text-[13px] sm:text-xs" style={{ color: 'var(--text-muted)' }}>
-                    {accountLabel}
-                  </div>
-                </div>
-
-                <div
-                  className="shrink-0 pl-2 text-right text-[15px] font-semibold tabular-nums whitespace-nowrap sm:text-sm"
-                  style={{ color: amountColor }}
-                >
-                  {tx.kind === 'income' ? '+' : tx.kind === 'expense' ? '-' : ''}
-                  {formatEur(tx.amountCents)}
-                </div>
-              </button>
+                tx={tx}
+                categoryLabel={categoryLabel}
+                icon={icon}
+                accountLabel={accountLabel}
+                amountColor={amountColor}
+                barColor={barColor}
+                swipeEnabled={Boolean(onDeleteTransaction)}
+                onSelect={onSelectTransaction}
+                onDelete={onDeleteTransaction}
+              />
             );
           })}
         </div>
