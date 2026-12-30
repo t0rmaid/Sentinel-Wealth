@@ -64,6 +64,7 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({
     <div
       className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4"
       style={{ backgroundColor: 'rgba(0, 0, 0, 0.55)' }}
+      onClick={onClose}
     >
       <div
         ref={dialogRef}
@@ -71,14 +72,19 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label="Personalizza Home"
-        className="fade-in max-h-[88dvh] w-full max-w-[440px] overflow-y-auto overscroll-contain p-5 outline-none sm:p-6"
+        className="m3-sheet-enter max-h-[88dvh] w-full max-w-[440px] overflow-y-auto overscroll-contain rounded-t-[26px] p-5 pb-6 outline-none sm:rounded-[20px] sm:p-6"
         style={{
           backgroundColor: 'var(--bg-surface)',
           border: '1px solid var(--border-strong)',
-          borderRadius: 'var(--radius-xl)',
         }}
         onClick={(e) => e.stopPropagation()}
       >
+        <div className="mb-3 flex justify-center sm:hidden">
+          <span
+            className="h-1 w-9 rounded-full"
+            style={{ backgroundColor: 'var(--border-strong)' }}
+          />
+        </div>
         <div className="mb-4 flex items-center justify-between">
           <div>
             <h2 className="text-[17px] font-semibold tracking-tight" style={{ color: 'var(--text-primary)' }}>
@@ -144,7 +150,7 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({
                       className="h-4 w-4 accent-[var(--accent-primary)]"
                     />
                     <span style={{ color: sec.enabled ? 'var(--text-primary)' : 'var(--text-muted)' }}>
-                      {sec.label}
+                      {sec.id === 'chart' ? 'Grafico' : sec.label}
                     </span>
                   </label>
                 </div>
@@ -261,18 +267,20 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({
 
           {/* Collapsible searchable picker for adding more accounts cleanly */}
           <div className="mt-3">
-            <button
-              type="button"
-              onClick={() => setPickerOpen((o) => !o)}
-              className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium hover:bg-[var(--bg-elevated)] sm:min-h-0 sm:py-1.5"
-              style={{
-                border: '1px solid var(--border-hairline)',
-                color: 'var(--accent-primary)',
-              }}
-            >
-              <Plus size={15} strokeWidth={2} />
-              Aggiungi conto
-            </button>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setPickerOpen((o) => !o)}
+                className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-medium hover:bg-[var(--bg-elevated)] sm:min-h-0 sm:py-1.5"
+                style={{
+                  border: '1px solid var(--border-hairline)',
+                  color: 'var(--accent-primary)',
+                }}
+              >
+                <Plus size={15} strokeWidth={2} />
+                Aggiungi conto
+              </button>
+            </div>
 
             {pickerOpen && (
               <div
@@ -354,11 +362,22 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({
           </div>
         </div>
 
-        <div className="hairline-t mt-5 flex justify-end pt-3.5">
+        <div className="hairline-t mt-5 flex items-center justify-end gap-2 pt-3.5">
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg px-5 py-2 text-sm font-medium sm:min-h-0 sm:py-1.5"
+            className="inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-xl px-4 py-2 text-sm font-medium hover:bg-[var(--bg-elevated)] sm:min-h-0 sm:flex-none sm:py-1.5"
+            style={{
+              border: '1px solid var(--border-hairline)',
+              color: 'var(--text-secondary)',
+            }}
+          >
+            Annulla
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-xl px-5 py-2 text-sm font-semibold sm:min-h-0 sm:flex-none sm:py-1.5"
             style={{
               backgroundColor: 'var(--accent-fill)',
               color: 'var(--on-accent)',

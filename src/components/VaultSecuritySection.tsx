@@ -123,6 +123,8 @@ const PasswordField: React.FC<{
         />
         <button
           type="button"
+          onMouseDown={(e) => e.preventDefault()}
+          onPointerDown={(e) => e.preventDefault()}
           onClick={onToggleShow}
           aria-label={show ? `Nascondi ${ariaLabel}` : `Mostra ${ariaLabel}`}
           className="absolute top-1/2 right-0.5 flex h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg hover:bg-[var(--bg-elevated)] sm:h-9 sm:w-9"
@@ -361,16 +363,11 @@ export const VaultSecuritySection: React.FC<VaultSecuritySectionProps> = ({
           }
         >
           <SettingsCard className="space-y-4 p-4 sm:p-5">
-            {encrypted && (
-              <p className="text-[13px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                Database e backup cifrati con AES-256-GCM.
-              </p>
-            )}
-
             <SettingsNotice tone="warning">
               Password dimenticata = dati{' '}
-              <strong style={{ color: 'var(--semantic-warning)' }}>non recuperabili</strong>. Esporta
-              un backup.
+              <strong style={{ color: 'var(--semantic-warning)' }}>non recuperabili</strong>.
+              <br />
+              Esporta un backup.
             </SettingsNotice>
 
             {encrypted && (
@@ -427,45 +424,16 @@ export const VaultSecuritySection: React.FC<VaultSecuritySectionProps> = ({
           </SettingsCard>
         </SettingsSection>
 
-        {/* Anteprime multitasking (ADR-065) */}
-        {taskSwitcherPreviewsSupported && (
-          <SettingsSection
-            icon={<Smartphone size={16} strokeWidth={1.7} />}
-            title="Anteprime multitasking"
-            dataAttrs={{ 'data-task-switcher-preview-section': '' }}
-          >
-            <SettingsCard divided>
-              <SettingsRow
-                title="Consenti anteprime e screenshot"
-                description="Consente screenshot e anteprime nell’elenco app recenti."
-                trailing={
-                  <SettingsSwitch
-                    checked={Boolean(allowTaskSwitcherPreviews)}
-                    onChange={() => onToggleTaskSwitcherPreviews?.()}
-                    label="Consenti anteprime multitasking"
-                    dataAttrs={{ 'data-task-switcher-previews-toggle': '' }}
-                  />
-                }
-              />
-              <div className="p-3.5">
-                <SettingsNotice tone={allowTaskSwitcherPreviews ? 'warning' : 'neutral'}>
-                  {allowTaskSwitcherPreviews
-                    ? 'Anteprime e screenshot visibili ad altri.'
-                    : 'Protezione attiva: anteprime e screenshot bloccati.'}
-                </SettingsNotice>
-              </div>
-            </SettingsCard>
-          </SettingsSection>
-        )}
-
         {/* Attivazione password */}
         {!encrypted && (
           <SettingsSection
             icon={<KeyRound size={16} strokeWidth={1.7} />}
             title="Attiva la protezione"
-            description="Database in chiaro · cifra con password (min. 8 caratteri, non viene salvata)."
           >
-            <SettingsCard className="p-4 sm:p-5">
+            <SettingsCard className="space-y-4 p-4 sm:p-5">
+              <SettingsNotice tone="neutral">
+                Database in chiaro: attiva una password per cifrarlo (AES-256-GCM).
+              </SettingsNotice>
               <form onSubmit={handleEnable} className="space-y-4" noValidate>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
@@ -540,7 +508,10 @@ export const VaultSecuritySection: React.FC<VaultSecuritySectionProps> = ({
             title="Cambia password"
             description="Sostituisce subito la password attuale"
           >
-            <SettingsCard className="p-4 sm:p-5">
+            <SettingsCard className="space-y-4 p-4 sm:p-5">
+              <SettingsNotice tone="positive">
+                Database e backup cifrati con AES-256-GCM.
+              </SettingsNotice>
               <form onSubmit={handleChange} className="space-y-4" noValidate>
                 <div>
                   <label
@@ -677,6 +648,37 @@ export const VaultSecuritySection: React.FC<VaultSecuritySectionProps> = ({
                 </div>
 
                 <ErrorLine error={disableError} kind="disable" />
+              </div>
+            </SettingsCard>
+          </SettingsSection>
+        )}
+
+        {/* Anteprime multitasking (spostata sotto Attiva la protezione / Gestione password) */}
+        {taskSwitcherPreviewsSupported && (
+          <SettingsSection
+            icon={<Smartphone size={16} strokeWidth={1.7} />}
+            title="Anteprime multitasking"
+            dataAttrs={{ 'data-task-switcher-preview-section': '' }}
+          >
+            <SettingsCard divided>
+              <SettingsRow
+                title="Consenti anteprime e screenshot"
+                description="Consente screenshot e anteprime nell’elenco app recenti."
+                trailing={
+                  <SettingsSwitch
+                    checked={Boolean(allowTaskSwitcherPreviews)}
+                    onChange={() => onToggleTaskSwitcherPreviews?.()}
+                    label="Consenti anteprime multitasking"
+                    dataAttrs={{ 'data-task-switcher-previews-toggle': '' }}
+                  />
+                }
+              />
+              <div className="p-3.5">
+                <SettingsNotice tone={allowTaskSwitcherPreviews ? 'warning' : 'neutral'}>
+                  {allowTaskSwitcherPreviews
+                    ? 'Anteprime e screenshot visibili ad altri.'
+                    : 'Protezione attiva: anteprime e screenshot bloccati.'}
+                </SettingsNotice>
               </div>
             </SettingsCard>
           </SettingsSection>

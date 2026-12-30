@@ -382,7 +382,27 @@ export function App() {
   const [trash, setTrash] = useState<TrashEntry[]>([]);
 
   // Transazioni filters & clickable year selector
-  const [txKindFilters, setTxKindFilters] = useState<TransactionKind[]>([]);
+  const [txKindFilters, setTxKindFilters] = useState<TransactionKind[]>(() => {
+    try {
+      const raw = localStorage.getItem('pw_tx_kind_filters_v1');
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      return parsed.filter(
+        (v): v is TransactionKind => v === 'expense' || v === 'income' || v === 'transfer'
+      );
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('pw_tx_kind_filters_v1', JSON.stringify(txKindFilters));
+    } catch {
+      // ignore storage errors
+    }
+  }, [txKindFilters]);
   const [txYear, setTxYear] = useState<number>(() => Number(getLocalIsoDate().slice(0, 4)));
   const [txYearPickerOpen, setTxYearPickerOpen] = useState<boolean>(false);
   const [txMonthFilter, setTxMonthFilter] = useState<string | null>(null);
@@ -3986,7 +4006,7 @@ export function App() {
                           ref={searchInputRef}
                           type="text"
                           aria-label="Cerca transazioni"
-                          placeholder="Cerca beneficiario, nota (/)"
+                          placeholder="Cerca beneficiario, nota"
                           value={txSearch}
                           onChange={(e) => setTxSearch(e.target.value)}
                           className="min-h-11 w-full py-2 pr-12 pl-9 text-sm sm:min-h-9 sm:py-1.5 sm:pr-9 sm:pl-8 sm:text-xs"
@@ -4018,15 +4038,27 @@ export function App() {
                       <button
                         type="button"
                         onClick={() => setFiltersModalOpen(true)}
-                        className="m3-pressable inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-xl px-4 py-2 text-sm font-medium hover:bg-[var(--bg-elevated)] sm:min-h-9 sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-xs"
+                        aria-label={activeFiltersCount > 0 ? `Filtri (${activeFiltersCount} attivi)` : 'Filtri'}
+                        title="Filtri"
+                        className="m3-pressable relative inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl hover:bg-[var(--bg-elevated)] sm:h-9 sm:w-9"
                         style={{
                           backgroundColor: activeFiltersCount > 0 ? 'var(--accent-soft)' : 'var(--bg-surface)',
                           border: `1px solid ${activeFiltersCount > 0 ? 'var(--accent-primary)' : 'var(--border-hairline)'}`,
                           color: activeFiltersCount > 0 ? 'var(--accent-primary)' : 'var(--text-secondary)',
                         }}
                       >
-                        <SlidersHorizontal size={12} strokeWidth={1.5} />
-                        Filtri{activeFiltersCount > 0 ? ` (${activeFiltersCount})` : ''}
+                        <SlidersHorizontal size={16} strokeWidth={1.8} />
+                        {activeFiltersCount > 0 && (
+                          <span
+                            className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold tabular-nums"
+                            style={{
+                              backgroundColor: 'var(--accent-fill)',
+                              color: 'var(--on-accent)',
+                            }}
+                          >
+                            {activeFiltersCount}
+                          </span>
+                        )}
                       </button>
                     </div>
                   </div>
@@ -4317,9 +4349,9 @@ export function App() {
           style={{
             backgroundColor: fabOpen
               ? 'var(--fab-bg)'
-              : 'color-mix(in srgb, var(--fab-bg) 82%, transparent)',
+              : 'color-mix(in srgb, var(--fab-bg) 56%, transparent)',
             color: 'var(--fab-fg)',
-            border: '1px solid rgba(255,255,255,0.18)',
+            border: '1px solid rgba(255,255,255,0.22)',
             borderRadius: fabOpen ? '9999px' : '20px',
           }}
         >

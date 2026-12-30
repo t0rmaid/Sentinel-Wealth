@@ -295,6 +295,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
     <div
       className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4"
       style={{ backgroundColor: 'rgba(0, 0, 0, 0.55)' }}
+      onClick={onClose}
     >
       <div
         ref={dialogRef}
@@ -535,11 +536,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({
             </div>
           )}
 
-          {/* Riga 5: Logo banca toggle | Icona picker + cestino (se scelta) */}
-          <div
-            className="flex items-center justify-between gap-2.5 rounded-xl px-3 py-2"
-            style={{ backgroundColor: 'var(--bg-canvas)', border: '1px solid var(--border-hairline)' }}
-          >
+          {/* Riga 5: Logo banca | Icona custom (2 box separati, stessa animazione/allineamento di Nascosto/Broker) */}
+          <div className="grid grid-cols-2 gap-2.5">
             <button
               type="button"
               role="switch"
@@ -551,58 +549,66 @@ export const AccountModal: React.FC<AccountModalProps> = ({
                 setShowBankLogo(next);
                 if (next && icon) setIcon('');
               }}
-              className="flex min-h-10 cursor-pointer items-center gap-2 rounded-lg text-left transition-colors disabled:cursor-not-allowed disabled:opacity-45"
-              style={{ color: bankLogoVisible ? 'var(--accent-primary)' : 'var(--text-primary)' }}
+              className="m3-pressable flex min-h-11 cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2 text-[14px] transition-colors disabled:cursor-not-allowed disabled:opacity-45"
+              style={{
+                backgroundColor: bankLogoVisible ? 'var(--accent-soft)' : 'var(--bg-canvas)',
+                border: `1px solid ${bankLogoVisible ? 'var(--accent-primary)' : 'var(--border-hairline)'}`,
+                color: bankLogoVisible ? 'var(--accent-primary)' : 'var(--text-secondary)',
+              }}
             >
-              <span className="whitespace-nowrap text-[13px] font-medium">Logo banca</span>
+              <span className="truncate font-medium">Logo banca</span>
               <SmallSwitch checked={bankLogoVisible} disabled={!hasInstitution} />
             </button>
 
-            <span
-              aria-hidden="true"
-              className="h-6 w-px shrink-0"
-              style={{ backgroundColor: 'var(--border-hairline)' }}
-            />
-
-            <div className="flex shrink-0 items-center gap-2">
-              <span
-                className="whitespace-nowrap text-[13px] font-medium"
-                style={{ color: 'var(--text-secondary)' }}
-              >
-                Icona
-              </span>
+            <div
+              className={`m3-pressable flex min-h-11 items-center justify-between gap-1.5 rounded-xl px-3 py-2 transition-colors ${
+                bankLogoVisible ? 'opacity-45' : ''
+              }`}
+              style={{
+                backgroundColor:
+                  !bankLogoVisible && icon ? 'var(--accent-soft)' : 'var(--bg-canvas)',
+                border: `1px solid ${
+                  !bankLogoVisible
+                    ? icon
+                      ? 'var(--accent-primary)'
+                      : 'var(--border-strong)'
+                    : 'var(--border-hairline)'
+                }`,
+                color: !bankLogoVisible
+                  ? icon
+                    ? 'var(--accent-primary)'
+                    : 'var(--text-primary)'
+                  : 'var(--text-muted)',
+              }}
+            >
               <button
                 type="button"
                 data-account-icon-trigger
+                disabled={bankLogoVisible}
                 onClick={() => setIconPickerOpen(true)}
-                aria-label="Scegli icona personalizzata"
-                title={selectedIconLabel ?? 'Scegli icona'}
-                className="m3-pressable flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl transition-colors"
-                style={{
-                  backgroundColor: icon ? 'var(--accent-soft)' : 'var(--bg-surface)',
-                  border: `1px solid ${icon ? 'var(--accent-primary)' : 'var(--border-strong)'}`,
-                  color: icon ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                }}
+                aria-label="Scegli icona custom"
+                title={selectedIconLabel ?? 'Scegli icona custom'}
+                className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-1.5 text-left disabled:cursor-not-allowed"
               >
-                <AccountIcon
-                  account={icon ? { ...previewAccount, showBankLogo: false } : previewAccount}
-                  size={18}
-                  showBroker={false}
-                />
+                <span className="truncate text-[13px] font-medium">Icona custom</span>
+                <span className="shrink-0">
+                  <AccountIcon
+                    account={icon ? { ...previewAccount, showBankLogo: false } : previewAccount}
+                    size={17}
+                    showBroker={false}
+                  />
+                </span>
               </button>
-              {icon && (
+              {icon && !bankLogoVisible && (
                 <button
                   type="button"
                   onClick={() => setIcon('')}
-                  aria-label="Rimuovi icona personalizzata"
+                  aria-label="Rimuovi icona custom"
                   title="Rimuovi icona"
-                  className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full hover:bg-[var(--bg-elevated)]"
-                  style={{
-                    border: '1px solid var(--border-hairline)',
-                    color: 'var(--semantic-negative)',
-                  }}
+                  className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-[var(--bg-elevated)]"
+                  style={{ color: 'var(--semantic-negative)' }}
                 >
-                  <Trash2 size={14} strokeWidth={1.8} />
+                  <Trash2 size={13} strokeWidth={1.9} />
                 </button>
               )}
             </div>

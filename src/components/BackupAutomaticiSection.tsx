@@ -258,7 +258,14 @@ export const BackupAutomaticiSection: React.FC<BackupAutomaticiSectionProps> = (
         </div>
 
         <div className="p-3.5" data-auto-backup-status aria-live="polite">
-          <SettingsNotice tone={showSuccess ? 'positive' : 'neutral'} icon={statusIcon}>
+          <SettingsNotice
+            tone={
+              showSuccess || (!meta.lastError && Boolean(lastSuccessLabel) && available && !isDemoMode)
+                ? 'positive'
+                : 'neutral'
+            }
+            icon={statusIcon}
+          >
             {!available && (
               <div className="min-w-0" data-auto-backup-unavailable>
                 <div className="text-[13px] font-semibold" style={{ color: 'var(--text-primary)' }}>
@@ -304,9 +311,9 @@ export const BackupAutomaticiSection: React.FC<BackupAutomaticiSectionProps> = (
                   <div data-auto-backup-last-success>
                     <div
                       className="text-[10px] font-semibold tracking-wider uppercase"
-                      style={{ color: 'var(--text-muted)' }}
+                      style={{ color: 'var(--semantic-positive)' }}
                     >
-                      Ultimo backup riuscito
+                      Ultimo backup
                     </div>
                     <div
                       className="mt-0.5 text-[13px] font-semibold"

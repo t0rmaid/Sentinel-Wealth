@@ -1022,19 +1022,44 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <SettingsCard className="p-3.5 sm:p-4">
               <form onSubmit={handleCatSubmit} className="space-y-3" data-category-form>
                 <div className="flex flex-wrap items-center gap-2">
-                  <SettingsSegmented
-                    options={[
-                      { id: 'expense', label: 'Spese' },
-                      { id: 'income', label: 'Guadagni' },
-                    ]}
-                    value={newCatKind}
-                    onChange={(nextKind) => {
-                      setNewCatKind(nextKind);
-                      setNewCatParentId('');
+                  <div
+                    role="group"
+                    aria-label="Tipo categoria"
+                    className="inline-flex rounded-xl p-1"
+                    style={{
+                      backgroundColor: 'var(--bg-canvas)',
+                      border: '1px solid var(--border-hairline)',
                     }}
-                    ariaLabel="Tipo categoria"
-                    buttonDataAttrs={(id) => ({ 'data-category-kind': id })}
-                  />
+                  >
+                    {(
+                      [
+                        { id: 'expense', label: 'Spese', color: 'var(--semantic-negative)', soft: 'var(--semantic-negative-soft)' },
+                        { id: 'income', label: 'Guadagni', color: 'var(--semantic-positive)', soft: 'var(--semantic-positive-soft)' },
+                      ] as const
+                    ).map((opt) => {
+                      const active = newCatKind === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          data-category-kind={opt.id}
+                          aria-pressed={active}
+                          onClick={() => {
+                            setNewCatKind(opt.id);
+                            setNewCatParentId('');
+                          }}
+                          className="m3-pressable min-h-9 cursor-pointer rounded-lg px-3.5 text-[13px] font-semibold transition-colors"
+                          style={{
+                            backgroundColor: active ? opt.soft : 'transparent',
+                            border: active ? `1px solid ${opt.color}` : '1px solid transparent',
+                            color: active ? opt.color : 'var(--text-muted)',
+                          }}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
 
                   <PickerSelect
                     ariaLabel="Categoria principale"
@@ -1250,7 +1275,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   {filteredPayees.slice(0, payeeVisibleCount).map((p) => (
                     <SettingsListRow
                       key={p.id}
-                      title={p.name}
+                      title={<span className="text-[15px] font-semibold">{p.name}</span>}
                       meta={`${p.usageCount} ${p.usageCount === 1 ? 'uso' : 'usi'}`}
                       onClick={() => setManagedPayeeId(p.id)}
                       ariaLabel={`Modifica beneficiario ${p.name}, ${p.usageCount} utilizzi`}

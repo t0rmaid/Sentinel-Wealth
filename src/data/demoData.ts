@@ -18,7 +18,7 @@ export const DEMO_PRICE_SYNC_AT = '2026-12-18T18:10:00.000Z';
 
 export const DEFAULT_HOME_SECTIONS: { id: HomeSectionId; label: string; enabled: boolean }[] = [
   { id: 'netWorth', label: 'Patrimonio netto', enabled: true },
-  { id: 'chart', label: 'Grafico patrimonio', enabled: true },
+  { id: 'chart', label: 'Grafico', enabled: true },
   { id: 'monthCompare', label: 'Bilancio', enabled: true },
   { id: 'accounts', label: 'Conti preferiti', enabled: true },
   { id: 'recentTx', label: 'Transazioni recenti', enabled: true },

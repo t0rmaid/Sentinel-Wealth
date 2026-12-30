@@ -187,7 +187,7 @@ export const TrashSection: React.FC<TrashSectionProps> = ({
       <SettingsSection
         icon={<Trash2 size={16} strokeWidth={1.7} />}
         title="Cestino"
-        action={
+        meta={
           <SettingsButton
             variant="danger"
             size="sm"
