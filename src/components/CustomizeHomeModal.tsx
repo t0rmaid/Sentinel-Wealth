@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { GripVertical, Plus, Search, X } from 'lucide-react';
 import type { Account, HomeSectionId } from '../types';
-import { sameAccountLabel } from '../utils/accounts';
+import { accountNameMentionsInstitution } from '../utils/accounts';
 import { normalizeInstitutionLabel } from '../utils/bankLogos';
 import { AccountIcon } from './AccountIcon';
 import { PickerSelect } from './PickerSelect';
@@ -442,7 +442,8 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({
                         <span style={{ color: 'var(--text-muted)' }}>
                           {acc.parentAccountId
                             ? 'Pocket'
-                            : institutionLabel && !sameAccountLabel(institutionLabel, acc.name)
+                            : institutionLabel &&
+                                !accountNameMentionsInstitution(acc.name, institutionLabel)
                             ? institutionLabel
                             : 'Liquidità'}
                         </span>

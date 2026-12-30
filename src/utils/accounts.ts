@@ -23,17 +23,67 @@ export function sameAccountLabel(a?: string | null, b?: string | null): boolean 
   return na === normalizeAccountLabel(normalizeInstitutionLabel(b));
 }
 
+function accountLabelWords(value?: string | null): string[] {
+  return (value ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+}
+
+/**
+ * ADR-089: riconosce se il nome del conto menziona già l'istituto a livello di
+ * parole intere (case/accenti/punteggiatura ignorati, alias storici inclusi).
+ * Esempi: "BPER Conto" menziona "BPER" (nessun sottotitolo), "SuperBPER" no;
+ * "Buddybank Conto" menziona "buddy UniCredit" tramite alias.
+ */
+export function accountNameMentionsInstitution(
+  name?: string | null,
+  institution?: string | null
+): boolean {
+  const institutionWords = accountLabelWords(normalizeInstitutionLabel(institution));
+  if (institutionWords.length === 0) return false;
+  const rawNameWords = accountLabelWords(name);
+  if (rawNameWords.length === 0) return false;
+
+  // Espande le parole del nome che sono alias noti (es. "Buddybank" → "buddy UniCredit")
+  // così il confronto resta per parole intere anche con i nomi storici.
+  const nameWords: string[] = [];
+  for (const word of rawNameWords) {
+    const normalizedWord = normalizeInstitutionLabel(word);
+    const expanded = accountLabelWords(normalizedWord);
+    if (expanded.length > 0) nameWords.push(...expanded);
+  }
+
+  for (let i = 0; i <= nameWords.length - institutionWords.length; i += 1) {
+    let matches = true;
+    for (let j = 0; j < institutionWords.length; j += 1) {
+      if (nameWords[i + j] !== institutionWords[j]) {
+        matches = false;
+        break;
+      }
+    }
+    if (matches) return true;
+  }
+  return false;
+}
+
 /**
  * ADR-034: sottotitolo di un conto senza ridondanze.
- * L'istituto compare solo se non coincide con il nome del conto né con il tipo
- * (es. conto "Revolut" con istituto "Revolut" → solo "Conto deposito").
+ * L'istituto compare solo se non è già menzionato nel nome del conto (ADR-089)
+ * né coincide con il tipo (es. conto "Revolut" con istituto "Revolut" → solo "Conto deposito").
  */
 export function getAccountSubtitleParts(acc: Account, typeLabel: string): string[] {
   const primary = acc.isBroker ? 'Broker' : typeLabel;
   const parts: string[] = [];
   if (primary && !sameAccountLabel(primary, acc.name)) parts.push(primary);
   const inst = normalizeInstitutionLabel(acc.institution);
-  if (inst && !sameAccountLabel(inst, acc.name) && !sameAccountLabel(inst, primary)) {
+  if (
+    inst &&
+    !accountNameMentionsInstitution(acc.name, inst) &&
+    !sameAccountLabel(inst, primary)
+  ) {
     parts.push(inst);
   }
   return parts;

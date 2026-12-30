@@ -3,7 +3,7 @@ import { ChevronRight, CreditCard, EyeOff, Plus, Star } from 'lucide-react';
 import type { Account } from '../types';
 import { formatEur } from '../utils/format';
 import { normalizeInstitutionLabel } from '../utils/bankLogos';
-import { sameAccountLabel } from '../utils/accounts';
+import { accountNameMentionsInstitution } from '../utils/accounts';
 import { AccountIcon, getAccountLogoId } from './AccountIcon';
 
 interface CreditCardsViewProps {
@@ -84,7 +84,8 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
             const hasVisualIcon = Boolean(getAccountLogoId(card) || card.icon);
             const institutionLabel = normalizeInstitutionLabel(card.institution);
             const showInstitution =
-              Boolean(institutionLabel) && !sameAccountLabel(institutionLabel, card.name);
+              Boolean(institutionLabel) &&
+              !accountNameMentionsInstitution(card.name, institutionLabel);
 
             return (
               <section key={card.id} className="hairline-b pb-5">

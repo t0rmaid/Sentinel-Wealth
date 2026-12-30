@@ -1,17 +1,19 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  Calendar,
   Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   CornerDownRight,
+  Landmark,
   Search,
   X,
 } from 'lucide-react';
 import type { Account, Category } from '../types';
 import { formatDateFull, formatEur, getLocalIsoDate } from '../utils/format';
-import { sameAccountLabel } from '../utils/accounts';
+import { accountNameMentionsInstitution } from '../utils/accounts';
 import { normalizeInstitutionLabel } from '../utils/bankLogos';
 import {
   buildAccountPickerTree,
@@ -119,7 +121,7 @@ const PickerSheet: React.FC<PickerSheetProps> = ({ open, title, onClose, childre
             type="button"
             onClick={onClose}
             aria-label={`Chiudi ${title.toLowerCase()}`}
-            className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-[var(--bg-elevated)]"
+            className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-[var(--bg-elevated)]"
             style={{ color: 'var(--text-muted)' }}
           >
             <X size={18} strokeWidth={1.6} />
@@ -140,6 +142,8 @@ interface CategorySelectProps {
   categories: Category[];
   kind: 'income' | 'expense';
   onChange: (categoryId: string) => void;
+  /** ADR-089: variante riga etichettata per QuickAdd (trigger a piena riga). */
+  variant?: 'default' | 'row';
 }
 
 export const CategorySelect: React.FC<CategorySelectProps> = ({
@@ -147,6 +151,7 @@ export const CategorySelect: React.FC<CategorySelectProps> = ({
   categories,
   kind,
   onChange,
+  variant = 'default',
 }) => {
   const isMobile = useIsMobileViewport();
   const [open, setOpen] = useState(false);
@@ -182,6 +187,7 @@ export const CategorySelect: React.FC<CategorySelectProps> = ({
   const selectedParent = selected?.parentId
     ? categories.find((c) => c.id === selected.parentId)
     : undefined;
+  const selectedIcon = selected?.icon ?? selectedParent?.icon;
 
   const handleToggle = () => {
     if (!open && !isMobile && triggerRef.current) {
@@ -313,43 +319,115 @@ export const CategorySelect: React.FC<CategorySelectProps> = ({
     </>
   );
 
+  const menuPositionClass =
+    variant === 'row'
+      ? dropUp
+        ? 'bottom-[60px] sm:bottom-[54px]'
+        : 'top-[60px] sm:top-[54px]'
+      : dropUp
+        ? 'bottom-[50px] sm:bottom-11'
+        : 'top-[50px] sm:top-11';
+
   return (
-    <div className="relative min-w-0 flex-1">
-      <button
-        ref={triggerRef}
-        type="button"
-        onClick={handleToggle}
-        className="flex min-h-[46px] w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-left text-sm sm:min-h-[38px] sm:px-3 sm:py-2"
-        style={{
-          backgroundColor: 'var(--bg-input)',
-          border: `1px solid ${open ? 'var(--accent-primary)' : 'var(--border-hairline)'}`,
-          borderRadius: 'var(--radius-sm)',
-          color: 'var(--text-primary)',
-        }}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-      >
-        <span className="flex min-w-0 items-center gap-2 truncate">
-          {selectedParent ? (
-            <>
-              <span style={{ color: 'var(--text-muted)' }}>{selectedParent.name}</span>
-              <span style={{ color: 'var(--text-muted)' }}>/</span>
-              <span className="truncate font-medium">{selected?.name}</span>
-            </>
-          ) : (
-            <span className="truncate font-medium">{selected?.name ?? 'Scegli categoria'}</span>
-          )}
-        </span>
-        <ChevronDown
-          size={14}
-          strokeWidth={1.5}
-          className="shrink-0 transition-transform"
+    <div className={`relative min-w-0 ${variant === 'row' ? '' : 'flex-1'}`}>
+      {variant === 'row' ? (
+        <button
+          ref={triggerRef}
+          type="button"
+          data-category-trigger={selected?.id ?? ''}
+          data-field-row
+          onClick={handleToggle}
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          className="quickadd-row flex min-h-[58px] w-full cursor-pointer items-center gap-3 px-3.5 py-2.5 text-left sm:min-h-[52px] sm:px-3 sm:py-2"
+        >
+          <span
+            className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[10px]"
+            style={{
+              backgroundColor: selected ? 'var(--accent-soft)' : 'var(--bg-canvas)',
+              color: selected ? 'var(--accent-primary)' : 'var(--text-muted)',
+            }}
+            aria-hidden="true"
+          >
+            <CategoryIcon name={selectedIcon} size={16} />
+          </span>
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span
+              className="text-[11px] leading-tight font-semibold tracking-[0.065em] uppercase"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              Categoria
+            </span>
+            {selected ? (
+              <span className="flex min-w-0 items-center gap-1.5 text-[15px] leading-snug font-medium">
+                {selectedParent && (
+                  <>
+                    <span className="truncate" style={{ color: 'var(--text-secondary)' }}>
+                      {selectedParent.name}
+                    </span>
+                    <span aria-hidden="true" style={{ color: 'var(--text-muted)' }}>
+                      ›
+                    </span>
+                  </>
+                )}
+                <span className="truncate" style={{ color: 'var(--text-primary)' }}>
+                  {selected.name}
+                </span>
+              </span>
+            ) : (
+              <span
+                className="truncate text-[15px] leading-snug font-normal"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                Scegli categoria
+              </span>
+            )}
+          </span>
+          <ChevronRight
+            size={16}
+            strokeWidth={1.6}
+            className="shrink-0"
+            style={{ color: 'var(--text-muted)', opacity: 0.82 }}
+            aria-hidden="true"
+          />
+        </button>
+      ) : (
+        <button
+          ref={triggerRef}
+          type="button"
+          onClick={handleToggle}
+          className="flex min-h-[46px] w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-left text-sm sm:min-h-[38px] sm:px-3 sm:py-2"
           style={{
-            color: 'var(--text-muted)',
-            transform: open ? 'rotate(180deg)' : 'none',
+            backgroundColor: 'var(--bg-input)',
+            border: `1px solid ${open ? 'var(--accent-primary)' : 'var(--border-hairline)'}`,
+            borderRadius: 'var(--radius-sm)',
+            color: 'var(--text-primary)',
           }}
-        />
-      </button>
+          aria-haspopup="listbox"
+          aria-expanded={open}
+        >
+          <span className="flex min-w-0 items-center gap-2 truncate">
+            {selectedParent ? (
+              <>
+                <span style={{ color: 'var(--text-muted)' }}>{selectedParent.name}</span>
+                <span style={{ color: 'var(--text-muted)' }}>/</span>
+                <span className="truncate font-medium">{selected?.name}</span>
+              </>
+            ) : (
+              <span className="truncate font-medium">{selected?.name ?? 'Scegli categoria'}</span>
+            )}
+          </span>
+          <ChevronDown
+            size={14}
+            strokeWidth={1.5}
+            className="shrink-0 transition-transform"
+            style={{
+              color: 'var(--text-muted)',
+              transform: open ? 'rotate(180deg)' : 'none',
+            }}
+          />
+        </button>
+      )}
 
       {open &&
         (isMobile ? (
@@ -361,9 +439,7 @@ export const CategorySelect: React.FC<CategorySelectProps> = ({
             <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
             <div
               role="listbox"
-              className={`fade-in absolute right-0 left-0 z-40 overflow-y-auto p-1.5 ${
-                dropUp ? 'bottom-[50px] sm:bottom-11' : 'top-[50px] sm:top-11'
-              }`}
+              className={`fade-in absolute right-0 left-0 z-40 overflow-y-auto p-1.5 ${menuPositionClass}`}
               style={{
                 maxHeight: dropdownMaxHeight,
                 backgroundColor: 'var(--bg-elevated)',
@@ -402,8 +478,10 @@ interface AccountSelectProps {
   privacyMode?: boolean;
   /** ADR-042: allineamento del menu compatto (utile nelle card trasferimento affiancate). */
   menuAlign?: 'left' | 'right';
-  /** ADR-088: raggruppa i Pocket sotto una riga-gruppo espandibile (solo in QuickAddModal). */
+  /** ADR-088: raggruppa i Pocket sotto una riga dedicata espandibile (solo in QuickAddModal). */
   collapsiblePockets?: boolean;
+  /** ADR-089: variante riga etichettata per QuickAdd (trigger a piena riga). */
+  variant?: 'default' | 'row';
 }
 
 export const AccountSelect: React.FC<AccountSelectProps> = ({
@@ -415,6 +493,7 @@ export const AccountSelect: React.FC<AccountSelectProps> = ({
   privacyMode = false,
   menuAlign = 'right',
   collapsiblePockets = false,
+  variant = 'default',
 }) => {
   const isMobile = useIsMobileViewport();
   const [open, setOpen] = useState(false);
@@ -441,11 +520,13 @@ export const AccountSelect: React.FC<AccountSelectProps> = ({
       const isPocket = Boolean(acc.parentAccountId);
       const optionBalance =
         balances && balances.has(acc.id) ? balances.get(acc.id)! : null;
-      // ADR-034: l'istituto non si ripete se coincide con il nome del conto.
+      // ADR-034/089: l'istituto non si ripete se è già menzionato nel nome del conto.
       // ADR-036: per i Pocket niente riga istituto (derivano dal genitore, c'è il badge Pocket).
       const institutionLabel = normalizeInstitutionLabel(acc.institution);
       const showInstitution =
-        Boolean(institutionLabel) && !sameAccountLabel(institutionLabel, acc.name) && !isPocket;
+        Boolean(institutionLabel) &&
+        !accountNameMentionsInstitution(acc.name, institutionLabel) &&
+        !isPocket;
       const hasChildren = node.children.length > 0;
 
       const accountButton = (
@@ -457,18 +538,19 @@ export const AccountSelect: React.FC<AccountSelectProps> = ({
             onChange(acc.id);
             setOpen(false);
           }}
-          className={`flex w-full cursor-pointer items-center justify-between gap-3 text-left hover:bg-[var(--bg-surface)] ${
+          className={`flex w-full cursor-pointer items-center justify-between gap-3 text-left transition-colors hover:bg-[var(--bg-surface)] ${
             isSheet
-              ? 'min-h-[54px] rounded-xl px-3 py-2.5'
-              : 'min-h-[48px] rounded-lg px-3 py-2.5 sm:min-h-0 sm:rounded-md sm:px-2.5 sm:py-2'
+              ? 'min-h-[46px] rounded-xl px-3 py-1.5'
+              : 'min-h-[44px] rounded-lg px-3 py-1.5 sm:min-h-[36px] sm:rounded-md sm:px-2.5 sm:py-1'
           }`}
           style={{
             backgroundColor: active ? 'var(--accent-soft)' : 'transparent',
-            paddingLeft: depth > 0 ? 24 + (depth - 1) * 12 : undefined,
+            paddingLeft:
+              depth > 0 && !collapsiblePockets ? 24 + (depth - 1) * 12 : undefined,
           }}
         >
           <span className="flex min-w-0 items-center gap-2.5">
-            {depth > 0 && (
+            {depth > 0 && !collapsiblePockets && (
               <span aria-hidden="true" className="flex shrink-0 items-center" style={{ color: 'var(--text-muted)' }}>
                 <CornerDownRight size={13} strokeWidth={1.5} />
               </span>
@@ -479,7 +561,7 @@ export const AccountSelect: React.FC<AccountSelectProps> = ({
             <span className="min-w-0">
               <span className="flex items-center gap-1.5">
                 <span
-                  className={`truncate font-medium ${isSheet ? 'text-sm' : 'text-sm sm:text-xs'}`}
+                  className={`truncate font-medium leading-tight ${isSheet ? 'text-sm' : 'text-sm sm:text-xs'}`}
                   style={{ color: active ? 'var(--accent-primary)' : 'var(--text-primary)' }}
                 >
                   {acc.name}
@@ -487,7 +569,7 @@ export const AccountSelect: React.FC<AccountSelectProps> = ({
                 {isPocket && (
                   <span
                     data-pocket-badge
-                    className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium"
+                    className="shrink-0 rounded px-1.5 py-0.5 text-[10px] leading-none font-medium"
                     style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-primary)' }}
                   >
                     Pocket
@@ -495,7 +577,10 @@ export const AccountSelect: React.FC<AccountSelectProps> = ({
                 )}
               </span>
               {showInstitution && (
-                <span className={`block truncate ${isSheet ? 'text-xs' : 'text-[10px]'}`} style={{ color: 'var(--text-muted)' }}>
+                <span
+                  className={`block truncate leading-tight ${isSheet ? 'text-xs' : 'text-[10px]'}`}
+                  style={{ color: 'var(--text-muted)' }}
+                >
                   {institutionLabel}
                 </span>
               )}
@@ -504,14 +589,16 @@ export const AccountSelect: React.FC<AccountSelectProps> = ({
           <span className="flex shrink-0 items-center gap-2">
             <span className="flex shrink-0 flex-col items-end gap-0.5">
               {acc.isDefault && (
-                <span className="text-[10px]" style={{ color: 'var(--accent-primary)' }}>
+                <span className="text-[10px] leading-none" style={{ color: 'var(--accent-primary)' }}>
                   Default
                 </span>
               )}
               {optionBalance !== null && (
                 <span
                   data-account-balance={acc.id}
-                  className={`font-medium whitespace-nowrap tabular-nums ${isSheet ? 'text-sm' : 'text-[11px]'}`}
+                  className={`font-medium whitespace-nowrap tabular-nums leading-tight ${
+                    isSheet ? 'text-[13px]' : 'text-[11px]'
+                  }`}
                   style={{
                     color: privacyMode
                       ? active
@@ -549,40 +636,42 @@ export const AccountSelect: React.FC<AccountSelectProps> = ({
       return (
         <React.Fragment key={acc.id}>
           {accountButton}
-          <button
-            type="button"
-            data-pocket-group={acc.id}
-            aria-expanded={groupExpanded}
-            aria-controls={controlsId}
-            onClick={() =>
-              setExpandedPocketParents((prev) => toggleExpandedPocketParent(prev, acc.id))
-            }
-            className={`flex w-full cursor-pointer items-center justify-between gap-2 text-left hover:bg-[var(--bg-surface)] ${
-              isSheet ? 'min-h-11 rounded-xl py-2 pr-2' : 'min-h-11 rounded-lg py-2 pr-2 sm:min-h-10'
-            }`}
-            style={{
-              paddingLeft: 24 + (depth > 0 ? 12 : 0),
-              color: 'var(--text-secondary)',
-            }}
-          >
-            <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium">
-              <span aria-hidden="true">{'\u21B3'}</span>
-              <span className="truncate">Pocket ({node.children.length})</span>
-            </span>
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center">
-              <ChevronDown
-                size={16}
-                strokeWidth={1.6}
-                style={{
-                  color: 'var(--text-muted)',
-                  transform: groupExpanded ? 'rotate(180deg)' : 'none',
-                  transition: 'transform 160ms ease',
-                }}
-              />
-            </span>
-          </button>
+          {/* ADR-089: riga dedicata sotto il conto padre, più sottile di una riga conto
+              (barra visibile 34px/30px) ma con area tattile ≥44px mobile / ≥36px desktop. */}
+          <div className="ml-6 mr-1">
+            <button
+              type="button"
+              data-pocket-group={acc.id}
+              aria-expanded={groupExpanded}
+              aria-controls={controlsId}
+              onClick={() =>
+                setExpandedPocketParents((prev) => toggleExpandedPocketParent(prev, acc.id))
+              }
+              className="pocket-toggle m3-pressable flex min-h-11 w-full cursor-pointer items-center border-0 bg-transparent px-0 py-[5px] text-left sm:min-h-9 sm:py-[3px]"
+            >
+              <span className="pocket-toggle-bar flex h-[34px] w-full items-center justify-between gap-2 rounded-[9px] px-2.5 sm:h-[30px] sm:px-2">
+                <span className="flex min-w-0 items-center gap-1.5 text-xs leading-none font-semibold">
+                  <CornerDownRight size={13} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
+                  <span className="truncate">Pocket ({node.children.length})</span>
+                </span>
+                <ChevronDown
+                  size={14}
+                  strokeWidth={1.75}
+                  className="shrink-0 transition-transform"
+                  style={{ transform: groupExpanded ? 'rotate(180deg)' : 'none' }}
+                  aria-hidden="true"
+                />
+              </span>
+            </button>
+          </div>
           {groupExpanded && (
-            <div id={controlsId} role="group" aria-label={`Pocket di ${acc.name}`}>
+            <div
+              id={controlsId}
+              role="group"
+              aria-label={`Pocket di ${acc.name}`}
+              className="ml-6 mr-1 mb-1 border-l pl-2"
+              style={{ borderColor: 'var(--border-strong)' }}
+            >
               {node.children.map(renderNode)}
             </div>
           )}
@@ -593,51 +682,110 @@ export const AccountSelect: React.FC<AccountSelectProps> = ({
     return <>{accountTree.map(renderNode)}</>;
   };
 
+  const menuPositionClass =
+    variant === 'row'
+      ? 'top-[60px] sm:top-[54px]'
+      : 'top-[50px] sm:top-11';
+
   return (
     <div className="relative min-w-0 flex-1">
-      <button
-        type="button"
-        onClick={handleToggleOpen}
-        data-account-trigger={selected?.id ?? ''}
-        className={`flex min-h-[46px] w-full cursor-pointer items-center justify-between text-left sm:min-h-9 ${
-          compact ? 'gap-1.5 px-2.5 py-2 text-xs' : 'gap-2 px-3.5 py-2.5 text-sm sm:px-3 sm:py-2'
-        }`}
-        style={{
-          backgroundColor: 'var(--bg-input)',
-          border: `1px solid ${open ? 'var(--accent-primary)' : 'var(--border-hairline)'}`,
-          borderRadius: 'var(--radius-sm)',
-          color: 'var(--text-primary)',
-        }}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-      >
-        <span className="flex min-w-0 items-center gap-2">
-          {selected && (
-            <span className="shrink-0" style={{ color: 'var(--text-primary)' }}>
-              <AccountIcon account={selected} size={15} showBroker />
-            </span>
-          )}
-          <span className="truncate font-medium">{selected?.name ?? 'Scegli conto'}</span>
-          {selected?.parentAccountId && (
+      {variant === 'row' ? (
+        <button
+          type="button"
+          onClick={handleToggleOpen}
+          data-account-trigger={selected?.id ?? ''}
+          data-field-row
+          className="quickadd-row flex min-h-[58px] w-full cursor-pointer items-center gap-3 px-3.5 py-2.5 text-left sm:min-h-[52px] sm:px-3 sm:py-2"
+          aria-haspopup="listbox"
+          aria-expanded={open}
+        >
+          <span
+            className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[10px]"
+            style={{ backgroundColor: 'var(--bg-canvas)', color: 'var(--text-secondary)' }}
+            aria-hidden="true"
+          >
+            {selected ? (
+              <AccountIcon account={selected} size={16} showBroker />
+            ) : (
+              <Landmark size={16} strokeWidth={1.5} />
+            )}
+          </span>
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span
-              data-pocket-badge
-              className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium"
-              style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-primary)' }}
+              className="text-[11px] leading-tight font-semibold tracking-[0.065em] uppercase"
+              style={{ color: 'var(--text-muted)' }}
             >
-              Pocket
+              Conto
             </span>
-          )}
-        </span>
-        <ChevronDown
-          size={14}
-          strokeWidth={1.5}
-          className="shrink-0 transition-transform"
+            <span
+              className="flex min-w-0 items-center gap-1.5 text-[15px] leading-snug font-medium"
+              style={{ color: selected ? 'var(--text-primary)' : 'var(--text-muted)' }}
+            >
+              <span className="truncate">{selected?.name ?? 'Scegli conto'}</span>
+              {selected?.parentAccountId && (
+                <span
+                  data-pocket-badge
+                  className="shrink-0 rounded px-1.5 py-0.5 text-[10px] leading-none font-medium"
+                  style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-primary)' }}
+                >
+                  Pocket
+                </span>
+              )}
+            </span>
+          </span>
+          <ChevronRight
+            size={16}
+            strokeWidth={1.6}
+            className="shrink-0"
+            style={{ color: 'var(--text-muted)', opacity: 0.82 }}
+            aria-hidden="true"
+          />
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={handleToggleOpen}
+          data-account-trigger={selected?.id ?? ''}
+          className={`flex min-h-[46px] w-full cursor-pointer items-center justify-between text-left sm:min-h-9 ${
+            compact ? 'gap-1.5 px-2.5 py-2 text-xs' : 'gap-2 px-3.5 py-2.5 text-sm sm:px-3 sm:py-2'
+          }`}
           style={{
-            color: 'var(--text-muted)',
-            transform: open ? 'rotate(180deg)' : 'none',
+            backgroundColor: 'var(--bg-input)',
+            border: `1px solid ${open ? 'var(--accent-primary)' : 'var(--border-hairline)'}`,
+            borderRadius: 'var(--radius-sm)',
+            color: 'var(--text-primary)',
           }}
-        />
-      </button>
+          aria-haspopup="listbox"
+          aria-expanded={open}
+        >
+          <span className="flex min-w-0 items-center gap-2">
+            {selected && (
+              <span className="shrink-0" style={{ color: 'var(--text-primary)' }}>
+                <AccountIcon account={selected} size={15} showBroker />
+              </span>
+            )}
+            <span className="truncate font-medium">{selected?.name ?? 'Scegli conto'}</span>
+            {selected?.parentAccountId && (
+              <span
+                data-pocket-badge
+                className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium"
+                style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-primary)' }}
+              >
+                Pocket
+              </span>
+            )}
+          </span>
+          <ChevronDown
+            size={14}
+            strokeWidth={1.5}
+            className="shrink-0 transition-transform"
+            style={{
+              color: 'var(--text-muted)',
+              transform: open ? 'rotate(180deg)' : 'none',
+            }}
+          />
+        </button>
+      )}
 
       {open &&
         (isMobile ? (
@@ -649,7 +797,7 @@ export const AccountSelect: React.FC<AccountSelectProps> = ({
             <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
             <div
               role="listbox"
-              className={`fade-in absolute top-[50px] z-40 max-h-72 overflow-y-auto p-1.5 sm:top-11 sm:max-h-60 ${
+              className={`fade-in absolute z-40 max-h-72 overflow-y-auto p-1.5 sm:max-h-60 ${menuPositionClass} ${
                 compact ? compactMenuClass : 'right-0 left-0'
               }`}
               style={{
@@ -681,6 +829,8 @@ interface CustomDatePickerProps {
   placeholder?: string;
   /** Mostra "Rimuovi" nel dialogo per svuotare la data (onChange('')). */
   clearable?: boolean;
+  /** ADR-089: variante riga etichettata per QuickAdd (trigger a piena riga). */
+  variant?: 'default' | 'row';
 }
 
 export const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
@@ -690,6 +840,7 @@ export const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
   onOpenChange,
   placeholder,
   clearable = false,
+  variant = 'default',
 }) => {
   const [yInit, mInit] = value.split('-').map(Number);
   const [viewYear, setViewYear] = useState(() => yInit || Number(getLocalIsoDate().slice(0, 4)));
@@ -748,24 +899,65 @@ export const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
   const todayIso = getLocalIsoDate();
 
   return (
-    <div className="relative min-w-0 flex-1">
-      <button
-        type="button"
-        onClick={() => onOpenChange(!open)}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        className="flex min-h-11 w-full cursor-pointer items-center justify-between px-3 py-2 text-left text-sm font-medium tabular-nums sm:min-h-0"
-        style={{
-          backgroundColor: 'var(--bg-input)',
-          border: `1px solid ${open ? 'var(--accent-primary)' : 'var(--border-hairline)'}`,
-          borderRadius: 'var(--radius-sm)',
-          color: 'var(--text-primary)',
-        }}
-      >
-        <span style={value ? undefined : { color: 'var(--text-muted)' }}>
-          {value ? formatDateFull(value) : placeholder ?? 'Seleziona data'}
-        </span>
-      </button>
+    <div className={`relative min-w-0 ${variant === 'row' ? '' : 'flex-1'}`}>
+      {variant === 'row' ? (
+        <button
+          type="button"
+          onClick={() => onOpenChange(!open)}
+          data-date-trigger={value || ''}
+          data-field-row
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          className="quickadd-row flex min-h-[58px] w-full cursor-pointer items-center gap-3 px-3.5 py-2.5 text-left sm:min-h-[52px] sm:px-3 sm:py-2"
+        >
+          <span
+            className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[10px]"
+            style={{ backgroundColor: 'var(--bg-canvas)', color: 'var(--text-muted)' }}
+            aria-hidden="true"
+          >
+            <Calendar size={15} strokeWidth={1.5} />
+          </span>
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span
+              className="text-[11px] leading-tight font-semibold tracking-[0.065em] uppercase"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              Data
+            </span>
+            <span
+              className="truncate text-[15px] leading-snug font-medium tabular-nums"
+              style={{ color: value ? 'var(--text-primary)' : 'var(--text-muted)' }}
+            >
+              {value ? formatDateFull(value) : placeholder ?? 'Seleziona data'}
+            </span>
+          </span>
+          <ChevronRight
+            size={16}
+            strokeWidth={1.6}
+            className="shrink-0"
+            style={{ color: 'var(--text-muted)', opacity: 0.82 }}
+            aria-hidden="true"
+          />
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => onOpenChange(!open)}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          className="flex min-h-11 w-full cursor-pointer items-center justify-between px-3 py-2 text-left text-sm font-medium tabular-nums sm:min-h-0"
+          style={{
+            backgroundColor: 'var(--bg-input)',
+            border: `1px solid ${open ? 'var(--accent-primary)' : 'var(--border-hairline)'}`,
+            borderRadius: 'var(--radius-sm)',
+            color: 'var(--text-primary)',
+          }}
+        >
+          <span style={value ? undefined : { color: 'var(--text-muted)' }}>
+            {value ? formatDateFull(value) : placeholder ?? 'Seleziona data'}
+          </span>
+        </button>
+      )}
 
       {open &&
         createPortal(

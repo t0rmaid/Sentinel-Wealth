@@ -40,11 +40,14 @@ function isEditable(el: Element | null): el is HTMLElement {
 function revealFocusedField(root: HTMLElement): void {
   const active = document.activeElement;
   if (!isEditable(active) || !root.contains(active)) return;
+  // ADR-089: in QuickAdd ogni campo vive in una riga etichettata (`data-field-row`):
+  // si porta in vista l'intera riga, non solo l'input, così l'etichetta non resta tagliata.
+  const target = active.closest<HTMLElement>('[data-field-row]') ?? active;
   const margin = 12;
   const vv = window.visualViewport;
   const viewTop = vv ? vv.offsetTop : 0;
   const viewBottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
-  let parent = active.parentElement;
+  let parent = target.parentElement;
   while (parent && parent !== document.body) {
     const style = window.getComputedStyle(parent);
     const scrollable =
@@ -52,7 +55,7 @@ function revealFocusedField(root: HTMLElement): void {
       parent.scrollHeight > parent.clientHeight + 1;
     if (scrollable) {
       const pr = parent.getBoundingClientRect();
-      const er = active.getBoundingClientRect();
+      const er = target.getBoundingClientRect();
       const visibleTop = Math.max(pr.top, viewTop) + margin;
       const visibleBottom = Math.min(pr.bottom, viewBottom) - margin;
       if (visibleBottom <= visibleTop) return;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Account } from '../../types';
 import {
+  accountNameMentionsInstitution,
   getAccountSubtitle,
   getRevolutPrimaryAccounts,
   moveAccountBlock,
@@ -100,5 +101,59 @@ describe('alias istituti e Pocket buddy UniCredit (v1.8.18)', () => {
       { ...acc('bper'), institution: 'BPER' },
     ];
     expect(getRevolutPrimaryAccounts(accounts).map((a) => a.id)).toEqual(['buddy', 'old']);
+  });
+});
+
+describe('istituto già menzionato nel nome conto (v1.8.19)', () => {
+  it('riconosce l\'istituto dentro il nome a livello di parole intere', () => {
+    expect(accountNameMentionsInstitution('BPER Conto', 'BPER')).toBe(true);
+    expect(accountNameMentionsInstitution('Conto BPER', 'BPER')).toBe(true);
+    expect(accountNameMentionsInstitution('BPER Business', 'BPER')).toBe(true);
+    expect(accountNameMentionsInstitution('bper-conto', 'BPER')).toBe(true);
+    expect(accountNameMentionsInstitution('Conto principale', 'BPER')).toBe(false);
+    expect(accountNameMentionsInstitution('SuperBPER', 'BPER')).toBe(false);
+  });
+
+  it('ignora maiuscole, accenti e punteggiatura e gestisce gli alias', () => {
+    expect(accountNameMentionsInstitution('Caffè BPER', 'bper')).toBe(true);
+    expect(accountNameMentionsInstitution('Buddybank Conto', 'buddy UniCredit')).toBe(true);
+    expect(accountNameMentionsInstitution('Conto Buddybank', 'buddy UniCredit')).toBe(true);
+    expect(accountNameMentionsInstitution('Conto buddy UniCredit', 'Buddybank')).toBe(true);
+    expect(accountNameMentionsInstitution('Directa Conto', 'Directa SIM')).toBe(true);
+    expect(accountNameMentionsInstitution('Conto Directa', 'Directa SIM')).toBe(true);
+    expect(accountNameMentionsInstitution('Conto CA Auto Bank', 'CA Auto Bank')).toBe(true);
+  });
+
+  it('non mostra il sottotitolo quando il nome contiene già l\'istituto', () => {
+    const bper: Account = {
+      ...acc('bper'),
+      name: 'BPER Conto',
+      institution: 'BPER',
+    };
+    expect(getAccountSubtitle(bper, 'Conto corrente')).toBe('Conto corrente');
+    const contoBper: Account = {
+      ...acc('bper-2'),
+      name: 'Conto BPER',
+      institution: 'BPER',
+    };
+    expect(getAccountSubtitle(contoBper, 'Conto corrente')).toBe('Conto corrente');
+    const superBper: Account = {
+      ...acc('super'),
+      name: 'SuperBPER',
+      institution: 'BPER',
+    };
+    expect(getAccountSubtitle(superBper, 'Conto corrente')).toBe('Conto corrente · BPER');
+    const principale: Account = {
+      ...acc('principale'),
+      name: 'Conto principale',
+      institution: 'BPER',
+    };
+    expect(getAccountSubtitle(principale, 'Conto corrente')).toBe('Conto corrente · BPER');
+    const buddy: Account = {
+      ...acc('buddy-conto'),
+      name: 'Buddybank Conto',
+      institution: 'buddy UniCredit',
+    };
+    expect(getAccountSubtitle(buddy, 'Conto corrente')).toBe('Conto corrente');
   });
 });

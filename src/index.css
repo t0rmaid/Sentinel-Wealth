@@ -375,6 +375,80 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   }
 }
 
+/* ADR-089: QuickAdd full-screen, righe etichettate, selettore segmentato e toggle Pocket.
+   I fallback senza color-mix() restano validi su WebView più datate. */
+.quickadd-row {
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard);
+}
+.quickadd-row:hover {
+  background-color: color-mix(in srgb, var(--bg-elevated) 42%, transparent);
+}
+.quickadd-row:focus-within {
+  background-color: var(--bg-elevated);
+  background-color: color-mix(in srgb, var(--accent-primary) 6%, transparent);
+  box-shadow: inset 2px 0 0 var(--accent-primary);
+}
+
+.quickadd-seg {
+  border: 1px solid transparent;
+  background-color: transparent;
+  color: var(--text-secondary);
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
+}
+.quickadd-seg:hover:not([aria-pressed='true']) {
+  color: var(--text-primary);
+}
+.quickadd-seg-positive .quickadd-seg[aria-pressed='true'] {
+  border-color: var(--semantic-positive);
+  border-color: color-mix(in srgb, var(--semantic-positive) 52%, transparent);
+  background-color: var(--semantic-positive-soft);
+  color: var(--semantic-positive);
+  font-weight: 600;
+}
+.quickadd-seg-credit .quickadd-seg[aria-pressed='true'] {
+  border-color: var(--semantic-credit);
+  border-color: color-mix(in srgb, var(--semantic-credit) 52%, transparent);
+  background-color: var(--semantic-credit-soft);
+  color: var(--semantic-credit);
+  font-weight: 600;
+}
+
+.pocket-toggle-bar {
+  border: 1px solid var(--accent-primary);
+  border-color: color-mix(in srgb, var(--accent-primary) 30%, transparent);
+  background-color: var(--accent-soft);
+  color: var(--accent-primary);
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard),
+    transform 120ms var(--ease-expressive);
+}
+.pocket-toggle:hover .pocket-toggle-bar {
+  background-color: var(--accent-soft);
+  background-color: color-mix(in srgb, var(--accent-primary) 18%, transparent);
+}
+.pocket-toggle:active .pocket-toggle-bar {
+  transform: scale(0.985);
+}
+.pocket-toggle[aria-expanded='true'] .pocket-toggle-bar {
+  background-color: var(--accent-fill);
+  border-color: var(--accent-fill);
+  color: var(--on-accent);
+}
+.pocket-toggle:focus-visible {
+  outline: none;
+}
+.pocket-toggle:focus-visible .pocket-toggle-bar {
+  outline: 1.5px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
 /* ADR-043: micro-animazione di sblocco del caveau (lucchetto blu → spunta verde) */
 .vault-lock-pulse {
   animation: pw-vault-pulse 800ms ease-in-out infinite;
