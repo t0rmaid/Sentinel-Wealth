@@ -1,7 +1,7 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { Building2, Check, X } from 'lucide-react';
-import { BANK_INSTITUTION_OPTIONS, resolveBankLogoId } from '../utils/bankLogos';
+import { BANK_INSTITUTION_OPTIONS, normalizeInstitutionLabel, resolveBankLogoId } from '../utils/bankLogos';
 import { BankLogo } from './BankLogo';
 import { useModalA11y } from '../hooks/useModalA11y';
 
@@ -12,7 +12,7 @@ interface InstitutionPickerModalProps {
   onClose: () => void;
 }
 
-/** ADR-068: scelta banca/istituto in modale (niente dropdown durante la digitazione). */
+/** ADR-068: scelta fornitore conto in modale (niente dropdown durante la digitazione). */
 export const InstitutionPickerModal: React.FC<InstitutionPickerModalProps> = ({
   open,
   value,
@@ -22,7 +22,7 @@ export const InstitutionPickerModal: React.FC<InstitutionPickerModalProps> = ({
   const dialogRef = useModalA11y<HTMLDivElement>(open, onClose);
   if (!open) return null;
 
-  const current = value.trim();
+  const current = normalizeInstitutionLabel(value.trim());
   const known = BANK_INSTITUTION_OPTIONS;
   const extra = current && !known.some((opt) => opt.toLowerCase() === current.toLowerCase()) ? [current] : [];
   const options = [...extra, ...known].sort((a, b) =>
@@ -41,7 +41,7 @@ export const InstitutionPickerModal: React.FC<InstitutionPickerModalProps> = ({
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
-        aria-label="Scegli banca o istituto"
+        aria-label="Scegli fornitore conto"
         className="m3-sheet-enter flex max-h-[84dvh] w-full max-w-[440px] flex-col overflow-hidden rounded-t-[24px] px-4 pt-2.5 pb-5 outline-none sm:max-h-[80dvh] sm:rounded-[20px] sm:p-6"
         style={{
           backgroundColor: 'var(--bg-surface)',
@@ -55,12 +55,12 @@ export const InstitutionPickerModal: React.FC<InstitutionPickerModalProps> = ({
         />
         <div className="hairline-b mb-3 flex shrink-0 items-center justify-between gap-2 pb-2.5">
           <h2 className="text-base font-semibold" style={{ color: 'var(--text-primary)' }}>
-            Banca / Istituto
+            Fornitore conto
           </h2>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Chiudi scelta banca"
+            aria-label="Chiudi scelta fornitore conto"
             className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-[var(--bg-elevated)] sm:h-9 sm:w-9"
             style={{ color: 'var(--text-muted)' }}
           >

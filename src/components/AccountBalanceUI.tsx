@@ -111,6 +111,8 @@ interface TransferAccountCardsProps {
   privacyMode?: boolean;
   amountCents: number | null;
   editingTransaction?: Transaction | null;
+  /** ADR-088: gruppi Pocket collassabili (attivi da QuickAddModal). */
+  collapsiblePockets?: boolean;
 }
 
 export const TransferAccountCards: React.FC<TransferAccountCardsProps> = ({
@@ -124,6 +126,7 @@ export const TransferAccountCards: React.FC<TransferAccountCardsProps> = ({
   privacyMode = false,
   amountCents,
   editingTransaction,
+  collapsiblePockets = false,
 }) => {
   const projection = projectBalances(balances, {
     kind: 'transfer',
@@ -167,6 +170,7 @@ export const TransferAccountCards: React.FC<TransferAccountCardsProps> = ({
               menuAlign="left"
               balances={balances}
               privacyMode={privacyMode}
+              collapsiblePockets={collapsiblePockets}
             />
           </div>
 
@@ -184,6 +188,7 @@ export const TransferAccountCards: React.FC<TransferAccountCardsProps> = ({
               menuAlign="left"
               balances={balances}
               privacyMode={privacyMode}
+              collapsiblePockets={collapsiblePockets}
             />
           </div>
         </div>

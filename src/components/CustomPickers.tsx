@@ -11,7 +11,14 @@ import {
 } from 'lucide-react';
 import type { Account, Category } from '../types';
 import { formatDateFull, formatEur, getLocalIsoDate } from '../utils/format';
-import { orderAccountsHierarchically, sameAccountLabel } from '../utils/accounts';
+import { sameAccountLabel } from '../utils/accounts';
+import { normalizeInstitutionLabel } from '../utils/bankLogos';
+import {
+  buildAccountPickerTree,
+  getAutoExpandedPocketParents,
+  toggleExpandedPocketParent,
+  type AccountPickerTreeNode,
+} from '../utils/accountPicker';
 import { AccountIcon } from './AccountIcon';
 import { CategoryIcon } from './CategoryIcon';
 import { useModalA11y } from '../hooks/useModalA11y';
@@ -395,6 +402,8 @@ interface AccountSelectProps {
   privacyMode?: boolean;
   /** ADR-042: allineamento del menu compatto (utile nelle card trasferimento affiancate). */
   menuAlign?: 'left' | 'right';
+  /** ADR-088: raggruppa i Pocket sotto una riga-gruppo espandibile (solo in QuickAddModal). */
+  collapsiblePockets?: boolean;
 }
 
 export const AccountSelect: React.FC<AccountSelectProps> = ({
@@ -405,117 +414,190 @@ export const AccountSelect: React.FC<AccountSelectProps> = ({
   balances,
   privacyMode = false,
   menuAlign = 'right',
+  collapsiblePockets = false,
 }) => {
   const isMobile = useIsMobileViewport();
   const [open, setOpen] = useState(false);
+  const [expandedPocketParents, setExpandedPocketParents] = useState<Set<string>>(() => new Set());
+  const instanceId = React.useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const selected = accounts.find((a) => a.id === value);
   const compactMenuClass =
     menuAlign === 'left' ? 'left-0 min-w-[220px]' : 'right-0 min-w-[220px]';
+  const accountTree = useMemo(() => buildAccountPickerTree(accounts), [accounts]);
 
-  const renderAccountOptions = (isSheet: boolean) => (
-    <>
-      {orderAccountsHierarchically(accounts).map(({ account: acc, depth }) => {
-        const active = acc.id === value;
-        const isPocket = Boolean(acc.parentAccountId);
-        const optionBalance =
-          balances && balances.has(acc.id) ? balances.get(acc.id)! : null;
-        // ADR-034: l'istituto non si ripete se coincide con il nome del conto.
-        // ADR-036: per i Pocket niente riga istituto (derivano dal genitore, c'è il badge Pocket).
-        const showInstitution =
-          Boolean(acc.institution) && !sameAccountLabel(acc.institution, acc.name) && !isPocket;
-        return (
-          <button
-            key={acc.id}
-            type="button"
-            data-account-option={acc.id}
-            onClick={() => {
-              onChange(acc.id);
-              setOpen(false);
-            }}
-            className={`flex w-full cursor-pointer items-center justify-between gap-3 text-left hover:bg-[var(--bg-surface)] ${
-              isSheet
-                ? 'min-h-[54px] rounded-xl px-3 py-2.5'
-                : 'min-h-[48px] rounded-lg px-3 py-2.5 sm:min-h-0 sm:rounded-md sm:px-2.5 sm:py-2'
-            }`}
-            style={{
-              backgroundColor: active ? 'var(--accent-soft)' : 'transparent',
-              paddingLeft: depth > 0 ? 24 : undefined,
-            }}
-          >
-            <span className="flex min-w-0 items-center gap-2.5">
-              {depth > 0 && (
-                <span aria-hidden="true" className="flex shrink-0 items-center" style={{ color: 'var(--text-muted)' }}>
-                  <CornerDownRight size={13} strokeWidth={1.5} />
+  const handleToggleOpen = () => {
+    if (!open) {
+      // ADR-088: sempre chiusi all'apertura, salvo il genitore del Pocket selezionato.
+      setExpandedPocketParents(getAutoExpandedPocketParents(accounts, value));
+    }
+    setOpen(!open);
+  };
+
+  const renderAccountOptions = (isSheet: boolean) => {
+    const renderNode = (node: AccountPickerTreeNode): React.ReactNode => {
+      const acc = node.account;
+      const depth = node.depth;
+      const active = acc.id === value;
+      const isPocket = Boolean(acc.parentAccountId);
+      const optionBalance =
+        balances && balances.has(acc.id) ? balances.get(acc.id)! : null;
+      // ADR-034: l'istituto non si ripete se coincide con il nome del conto.
+      // ADR-036: per i Pocket niente riga istituto (derivano dal genitore, c'è il badge Pocket).
+      const institutionLabel = normalizeInstitutionLabel(acc.institution);
+      const showInstitution =
+        Boolean(institutionLabel) && !sameAccountLabel(institutionLabel, acc.name) && !isPocket;
+      const hasChildren = node.children.length > 0;
+
+      const accountButton = (
+        <button
+          key={acc.id}
+          type="button"
+          data-account-option={acc.id}
+          onClick={() => {
+            onChange(acc.id);
+            setOpen(false);
+          }}
+          className={`flex w-full cursor-pointer items-center justify-between gap-3 text-left hover:bg-[var(--bg-surface)] ${
+            isSheet
+              ? 'min-h-[54px] rounded-xl px-3 py-2.5'
+              : 'min-h-[48px] rounded-lg px-3 py-2.5 sm:min-h-0 sm:rounded-md sm:px-2.5 sm:py-2'
+          }`}
+          style={{
+            backgroundColor: active ? 'var(--accent-soft)' : 'transparent',
+            paddingLeft: depth > 0 ? 24 + (depth - 1) * 12 : undefined,
+          }}
+        >
+          <span className="flex min-w-0 items-center gap-2.5">
+            {depth > 0 && (
+              <span aria-hidden="true" className="flex shrink-0 items-center" style={{ color: 'var(--text-muted)' }}>
+                <CornerDownRight size={13} strokeWidth={1.5} />
+              </span>
+            )}
+            <span style={{ color: active ? 'var(--accent-primary)' : 'var(--text-muted)' }}>
+              <AccountIcon account={acc} size={isSheet ? 18 : 15} showBroker />
+            </span>
+            <span className="min-w-0">
+              <span className="flex items-center gap-1.5">
+                <span
+                  className={`truncate font-medium ${isSheet ? 'text-sm' : 'text-sm sm:text-xs'}`}
+                  style={{ color: active ? 'var(--accent-primary)' : 'var(--text-primary)' }}
+                >
+                  {acc.name}
+                </span>
+                {isPocket && (
+                  <span
+                    data-pocket-badge
+                    className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium"
+                    style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-primary)' }}
+                  >
+                    Pocket
+                  </span>
+                )}
+              </span>
+              {showInstitution && (
+                <span className={`block truncate ${isSheet ? 'text-xs' : 'text-[10px]'}`} style={{ color: 'var(--text-muted)' }}>
+                  {institutionLabel}
                 </span>
               )}
-              <span style={{ color: active ? 'var(--accent-primary)' : 'var(--text-muted)' }}>
-                <AccountIcon account={acc} size={isSheet ? 18 : 15} showBroker />
-              </span>
-              <span className="min-w-0">
-                <span className="flex items-center gap-1.5">
-                  <span
-                    className={`truncate font-medium ${isSheet ? 'text-sm' : 'text-sm sm:text-xs'}`}
-                    style={{ color: active ? 'var(--accent-primary)' : 'var(--text-primary)' }}
-                  >
-                    {acc.name}
-                  </span>
-                  {isPocket && (
-                    <span
-                      data-pocket-badge
-                      className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium"
-                      style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-primary)' }}
-                    >
-                      Pocket
-                    </span>
-                  )}
-                </span>
-                {showInstitution && (
-                  <span className={`block truncate ${isSheet ? 'text-xs' : 'text-[10px]'}`} style={{ color: 'var(--text-muted)' }}>
-                    {acc.institution}
-                  </span>
-                )}
-              </span>
             </span>
-            <span className="flex shrink-0 items-center gap-2">
-              <span className="flex shrink-0 flex-col items-end gap-0.5">
-                {acc.isDefault && (
-                  <span className="text-[10px]" style={{ color: 'var(--accent-primary)' }}>
-                    Default
-                  </span>
-                )}
-                {optionBalance !== null && (
-                  <span
-                    data-account-balance={acc.id}
-                    className={`font-medium whitespace-nowrap tabular-nums ${isSheet ? 'text-sm' : 'text-[11px]'}`}
-                    style={{
-                      color: privacyMode
-                        ? active
-                          ? 'var(--accent-primary)'
-                          : 'var(--text-secondary)'
-                        : optionBalance < 0
-                        ? 'var(--semantic-negative)'
-                        : active
+          </span>
+          <span className="flex shrink-0 items-center gap-2">
+            <span className="flex shrink-0 flex-col items-end gap-0.5">
+              {acc.isDefault && (
+                <span className="text-[10px]" style={{ color: 'var(--accent-primary)' }}>
+                  Default
+                </span>
+              )}
+              {optionBalance !== null && (
+                <span
+                  data-account-balance={acc.id}
+                  className={`font-medium whitespace-nowrap tabular-nums ${isSheet ? 'text-sm' : 'text-[11px]'}`}
+                  style={{
+                    color: privacyMode
+                      ? active
                         ? 'var(--accent-primary)'
-                        : 'var(--text-secondary)',
-                    }}
-                  >
-                    {formatEur(optionBalance, { masked: privacyMode })}
-                  </span>
-                )}
-              </span>
-              {active && <Check size={16} strokeWidth={2} className="shrink-0" style={{ color: 'var(--accent-primary)' }} />}
+                        : 'var(--text-secondary)'
+                      : optionBalance < 0
+                      ? 'var(--semantic-negative)'
+                      : active
+                      ? 'var(--accent-primary)'
+                      : 'var(--text-secondary)',
+                  }}
+                >
+                  {formatEur(optionBalance, { masked: privacyMode })}
+                </span>
+              )}
+            </span>
+            {active && <Check size={16} strokeWidth={2} className="shrink-0" style={{ color: 'var(--accent-primary)' }} />}
+          </span>
+        </button>
+      );
+
+      if (!hasChildren) return accountButton;
+
+      if (!collapsiblePockets) {
+        return (
+          <React.Fragment key={acc.id}>
+            {accountButton}
+            {node.children.map(renderNode)}
+          </React.Fragment>
+        );
+      }
+
+      const groupExpanded = expandedPocketParents.has(acc.id);
+      const controlsId = `${instanceId}-pockets-${acc.id}`;
+      return (
+        <React.Fragment key={acc.id}>
+          {accountButton}
+          <button
+            type="button"
+            data-pocket-group={acc.id}
+            aria-expanded={groupExpanded}
+            aria-controls={controlsId}
+            onClick={() =>
+              setExpandedPocketParents((prev) => toggleExpandedPocketParent(prev, acc.id))
+            }
+            className={`flex w-full cursor-pointer items-center justify-between gap-2 text-left hover:bg-[var(--bg-surface)] ${
+              isSheet ? 'min-h-11 rounded-xl py-2 pr-2' : 'min-h-11 rounded-lg py-2 pr-2 sm:min-h-10'
+            }`}
+            style={{
+              paddingLeft: 24 + (depth > 0 ? 12 : 0),
+              color: 'var(--text-secondary)',
+            }}
+          >
+            <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium">
+              <span aria-hidden="true">{'\u21B3'}</span>
+              <span className="truncate">Pocket ({node.children.length})</span>
+            </span>
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center">
+              <ChevronDown
+                size={16}
+                strokeWidth={1.6}
+                style={{
+                  color: 'var(--text-muted)',
+                  transform: groupExpanded ? 'rotate(180deg)' : 'none',
+                  transition: 'transform 160ms ease',
+                }}
+              />
             </span>
           </button>
-        );
-      })}
-    </>
-  );
+          {groupExpanded && (
+            <div id={controlsId} role="group" aria-label={`Pocket di ${acc.name}`}>
+              {node.children.map(renderNode)}
+            </div>
+          )}
+        </React.Fragment>
+      );
+    };
+
+    return <>{accountTree.map(renderNode)}</>;
+  };
 
   return (
     <div className="relative min-w-0 flex-1">
       <button
         type="button"
-        onClick={() => setOpen((o) => !o)}
+        onClick={handleToggleOpen}
         data-account-trigger={selected?.id ?? ''}
         className={`flex min-h-[46px] w-full cursor-pointer items-center justify-between text-left sm:min-h-9 ${
           compact ? 'gap-1.5 px-2.5 py-2 text-xs' : 'gap-2 px-3.5 py-2.5 text-sm sm:px-3 sm:py-2'

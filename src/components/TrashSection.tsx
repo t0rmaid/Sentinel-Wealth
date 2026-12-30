@@ -15,7 +15,12 @@ import {
 import type { TrashEntry } from '../types';
 import { formatDateFull, formatEur } from '../utils/format';
 import { getAccountSubtitle } from '../utils/accounts';
-import { computeAccountBundleBalanceCents, trashDaysRemaining } from '../utils/trash';
+import { normalizeBrokerLabel } from '../utils/bankLogos';
+import {
+  computeAccountBundleBalanceCents,
+  getTrashTransactionCategory,
+  trashDaysRemaining,
+} from '../utils/trash';
 import { AccountIcon } from './AccountIcon';
 import { ConfirmDialog } from './ConfirmDialog';
 import {
@@ -41,7 +46,11 @@ function entryTitle(entry: TrashEntry): string {
     case 'account':
       return entry.account.name;
     case 'transaction':
-      return entry.transaction.payee?.trim() || entry.transaction.category || 'Movimento';
+      return (
+        entry.transaction.payee?.trim() ||
+        getTrashTransactionCategory(entry.transaction) ||
+        'Movimento'
+      );
     case 'recurring':
       return entry.recurringRule.title;
     case 'debt_credit':
@@ -49,7 +58,7 @@ function entryTitle(entry: TrashEntry): string {
     case 'payee':
       return entry.payee.name;
     case 'broker':
-      return entry.broker.name;
+      return normalizeBrokerLabel(entry.broker.name);
     case 'asset':
       return entry.asset.ticker?.trim() || entry.asset.name;
   }
@@ -213,11 +222,7 @@ export const TrashSection: React.FC<TrashSectionProps> = ({
 
               const isTx = entry.kind === 'transaction';
               const txPayee = isTx ? entry.transaction.payee?.trim() : '';
-              const txCategory = isTx
-                ? entry.transaction.category && entry.transaction.category !== 'Trasferimento'
-                  ? entry.transaction.category
-                  : 'Trasferimento'
-                : '';
+              const txCategory = isTx ? getTrashTransactionCategory(entry.transaction) : '';
               const txDateLabel = isTx ? formatDateFull(entry.transaction.date) : '';
 
               return (

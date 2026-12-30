@@ -1,5 +1,6 @@
 import type { Account, AssetValuation, Broker, InvestmentAsset, Transaction } from '../types';
 import { getCostBasisCents } from './format';
+import { normalizeBrokerLabel } from './bankLogos';
 
 /** ADR-074: un conto può essere collegato a un broker solo se esiste, non è una carta e non è archiviato. */
 export function isEligibleBrokerLinkedAccount(account: Account | undefined | null): boolean {
@@ -251,7 +252,8 @@ export function buildInvestmentLedgerEntries(
   const entries: InvestmentLedgerEntry[] = [];
 
   for (const asset of assets) {
-    const brokerName = brokerById.get(asset.brokerId)?.name ?? 'Broker';
+    const rawBrokerName = brokerById.get(asset.brokerId)?.name;
+    const brokerName = rawBrokerName ? normalizeBrokerLabel(rawBrokerName) : 'Broker';
     if (asset.assetClass === 'etf') {
       for (const lot of asset.lots ?? []) {
         const cost = Math.round(lot.quantity * lot.unitPriceCents) + Math.max(0, lot.feesCents ?? 0);

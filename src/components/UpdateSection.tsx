@@ -1,12 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  CheckCircle2,
   Download,
   ExternalLink,
   LoaderCircle,
   RefreshCw,
-  ShieldAlert,
   X,
 } from 'lucide-react';
 import {
@@ -401,7 +399,6 @@ export const UpdateSection: React.FC = () => {
               <div className="p-4">
                 <SettingsNotice
                   tone="positive"
-                  icon={<CheckCircle2 size={15} strokeWidth={1.8} />}
                   dataAttrs={{ 'data-update-status': 'up_to_date' }}
                 >
                   <span className="font-medium">L’app è già aggiornata.</span>
@@ -458,7 +455,6 @@ export const UpdateSection: React.FC = () => {
               <div className="p-4">
                 <SettingsNotice
                   tone="negative"
-                  icon={<ShieldAlert size={15} strokeWidth={1.7} />}
                   dataAttrs={{ 'data-update-error': '' }}
                 >
                   <span role="alert" className="font-medium">

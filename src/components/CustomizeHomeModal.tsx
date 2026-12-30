@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { GripVertical, Plus, Search, X } from 'lucide-react';
 import type { Account, HomeSectionId } from '../types';
 import { sameAccountLabel } from '../utils/accounts';
+import { normalizeInstitutionLabel } from '../utils/bankLogos';
 import { AccountIcon } from './AccountIcon';
 import { PickerSelect } from './PickerSelect';
 import { useModalA11y } from '../hooks/useModalA11y';
@@ -12,32 +13,35 @@ export interface HomeSectionConfig {
   enabled: boolean;
 }
 
+export interface HomeCustomizationDraft {
+  sections: HomeSectionConfig[];
+  recentTxLimit: number;
+  pinnedAccountIds: string[];
+}
+
 const TX_LIMIT_OPTIONS = [6, 10, 15, 20];
 
 interface CustomizeHomeModalProps {
   open: boolean;
   onClose: () => void;
   sections: HomeSectionConfig[];
-  onToggleSection: (id: HomeSectionId) => void;
-  onReorderSections: (fromId: HomeSectionId, toId: HomeSectionId) => void;
+  onApply: (next: HomeCustomizationDraft) => void;
   recentTxLimit: number;
-  onRecentTxLimitChange: (limit: number) => void;
   accounts: Account[];
-  onTogglePinAccount: (accountId: string) => void;
-  onReorderPinnedAccounts: (fromId: string, toId: string) => void;
+}
+
+interface DraftPinnedAccount {
+  account: Account;
+  institutionLabel: string;
 }
 
 export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({
   open,
   onClose,
   sections,
-  onToggleSection,
-  onReorderSections,
+  onApply,
   recentTxLimit,
-  onRecentTxLimitChange,
   accounts,
-  onTogglePinAccount,
-  onReorderPinnedAccounts,
 }) => {
   const [draggingSection, setDraggingSection] = useState<HomeSectionId | null>(null);
   const [dragOverSection, setDragOverSection] = useState<HomeSectionId | null>(null);
@@ -48,17 +52,103 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [accountSearch, setAccountSearch] = useState('');
 
-  const pinnedAccounts = useMemo(() => accounts.filter((a) => a.isPinned), [accounts]);
+  // ADR-088: stato bozza locale, applicato al genitore solo con "Fatto".
+  const [draftSections, setDraftSections] = useState<HomeSectionConfig[]>(sections);
+  const [draftRecentTxLimit, setDraftRecentTxLimit] = useState<number>(recentTxLimit);
+  const [draftPinnedIds, setDraftPinnedIds] = useState<string[]>(() =>
+    accounts.filter((a) => a.isPinned).map((a) => a.id)
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    setDraftSections(sections);
+    setDraftRecentTxLimit(recentTxLimit);
+    setDraftPinnedIds(accounts.filter((a) => a.isPinned).map((a) => a.id));
+    setDraggingSection(null);
+    setDragOverSection(null);
+    setDraggingAccount(null);
+    setDragOverAccount(null);
+    setPickerOpen(false);
+    setAccountSearch('');
+    // Inizializza la bozza solo all'apertura della modale.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  const pinnedAccounts = useMemo<DraftPinnedAccount[]>(() => {
+    return draftPinnedIds
+      .map((id) => accounts.find((a) => a.id === id))
+      .filter((a): a is Account => Boolean(a))
+      .map((account) => ({
+        account,
+        institutionLabel: normalizeInstitutionLabel(account.institution),
+      }));
+  }, [accounts, draftPinnedIds]);
+
   const unpinnedAccounts = useMemo(() => {
+    const pinned = new Set(draftPinnedIds);
     const q = accountSearch.trim().toLowerCase();
     return accounts
-      .filter((a) => !a.isPinned)
-      .filter((a) => !q || a.name.toLowerCase().includes(q) || (a.institution?.toLowerCase().includes(q) ?? false));
-  }, [accounts, accountSearch]);
+      .filter((a) => !pinned.has(a.id))
+      .map((account) => ({
+        account,
+        institutionLabel: normalizeInstitutionLabel(account.institution),
+      }))
+      .filter(({ account, institutionLabel }) => {
+        if (!q) return true;
+        return (
+          account.name.toLowerCase().includes(q) ||
+          institutionLabel.toLowerCase().includes(q) ||
+          (account.institution?.toLowerCase().includes(q) ?? false)
+        );
+      });
+  }, [accounts, accountSearch, draftPinnedIds]);
 
   const dialogRef = useModalA11y<HTMLDivElement>(open, onClose);
 
   if (!open) return null;
+
+  const handleToggleSection = (id: HomeSectionId) => {
+    setDraftSections((prev) => prev.map((s) => (s.id === id ? { ...s, enabled: !s.enabled } : s)));
+  };
+
+  const handleReorderSections = (fromId: HomeSectionId, toId: HomeSectionId) => {
+    setDraftSections((prev) => {
+      const fromIdx = prev.findIndex((s) => s.id === fromId);
+      const toIdx = prev.findIndex((s) => s.id === toId);
+      if (fromIdx === -1 || toIdx === -1) return prev;
+      const copy = [...prev];
+      const [item] = copy.splice(fromIdx, 1);
+      copy.splice(toIdx, 0, item);
+      return copy;
+    });
+  };
+
+  const handleTogglePin = (accountId: string) => {
+    setDraftPinnedIds((prev) =>
+      prev.includes(accountId) ? prev.filter((id) => id !== accountId) : [...prev, accountId]
+    );
+  };
+
+  const handleReorderPinned = (fromId: string, toId: string) => {
+    setDraftPinnedIds((prev) => {
+      const fromIdx = prev.indexOf(fromId);
+      const toIdx = prev.indexOf(toId);
+      if (fromIdx === -1 || toIdx === -1) return prev;
+      const copy = [...prev];
+      const [item] = copy.splice(fromIdx, 1);
+      copy.splice(toIdx, 0, item);
+      return copy;
+    });
+  };
+
+  const handleCommit = () => {
+    onApply({
+      sections: draftSections,
+      recentTxLimit: draftRecentTxLimit,
+      pinnedAccountIds: draftPinnedIds,
+    });
+    onClose();
+  };
 
   return (
     <div
@@ -113,7 +203,7 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({
           <div className="mb-1.5 text-xs font-medium uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
             Sezioni visibili
           </div>
-          {sections.map((sec) => {
+          {draftSections.map((sec) => {
             const isOver = dragOverSection === sec.id && draggingSection !== sec.id;
             return (
               <div
@@ -127,7 +217,7 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({
                 onDragLeave={() => setDragOverSection(null)}
                 onDrop={() => {
                   if (draggingSection && draggingSection !== sec.id) {
-                    onReorderSections(draggingSection, sec.id);
+                    handleReorderSections(draggingSection, sec.id);
                   }
                   setDraggingSection(null);
                   setDragOverSection(null);
@@ -149,11 +239,11 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({
                     <input
                       type="checkbox"
                       checked={sec.enabled}
-                      onChange={() => onToggleSection(sec.id)}
+                      onChange={() => handleToggleSection(sec.id)}
                       className="h-4 w-4 accent-[var(--accent-primary)]"
                     />
                     <span style={{ color: sec.enabled ? 'var(--text-primary)' : 'var(--text-muted)' }}>
-                      {sec.id === 'chart' ? 'Grafico' : sec.label}
+                      {sec.label}
                     </span>
                   </label>
                 </div>
@@ -167,8 +257,8 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({
                     <PickerSelect
                       ariaLabel="Numero transazioni recenti"
                       title="Transazioni recenti"
-                      value={String(recentTxLimit)}
-                      onChange={(v) => onRecentTxLimitChange(Number(v))}
+                      value={String(draftRecentTxLimit)}
+                      onChange={(v) => setDraftRecentTxLimit(Number(v))}
                       options={TX_LIMIT_OPTIONS.map((n) => ({
                         value: String(n),
                         label: `${n} righe`,
@@ -205,7 +295,7 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({
                 Nessun conto selezionato.
               </div>
             ) : (
-              pinnedAccounts.map((acc) => {
+              pinnedAccounts.map(({ account: acc }) => {
                 const isOver = dragOverAccount === acc.id && draggingAccount !== acc.id;
                 return (
                   <div
@@ -219,7 +309,7 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({
                     onDragLeave={() => setDragOverAccount(null)}
                     onDrop={() => {
                       if (draggingAccount && draggingAccount !== acc.id) {
-                        onReorderPinnedAccounts(draggingAccount, acc.id);
+                        handleReorderPinned(draggingAccount, acc.id);
                       }
                       setDraggingAccount(null);
                       setDragOverAccount(null);
@@ -255,7 +345,7 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({
                     </div>
                     <button
                       type="button"
-                      onClick={() => onTogglePinAccount(acc.id)}
+                      onClick={() => handleTogglePin(acc.id)}
                       className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-lg hover:bg-[var(--bg-elevated)] sm:h-8 sm:w-8"
                       style={{ color: 'var(--text-muted)' }}
                       aria-label={`Rimuovi ${acc.name} dalla Home`}
@@ -322,12 +412,12 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({
                       Tutti i conti sono già in Home.
                     </div>
                   ) : (
-                    unpinnedAccounts.map((acc) => (
+                    unpinnedAccounts.map(({ account: acc, institutionLabel }) => (
                       <button
                         key={acc.id}
                         type="button"
                         onClick={() => {
-                          onTogglePinAccount(acc.id);
+                          handleTogglePin(acc.id);
                           setAccountSearch('');
                         }}
                         className="flex min-h-11 w-full cursor-pointer items-center justify-between rounded px-2 py-2 text-left text-sm hover:bg-[var(--bg-elevated)] sm:min-h-0 sm:py-1.5"
@@ -352,8 +442,8 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({
                         <span style={{ color: 'var(--text-muted)' }}>
                           {acc.parentAccountId
                             ? 'Pocket'
-                            : acc.institution && !sameAccountLabel(acc.institution, acc.name)
-                            ? acc.institution
+                            : institutionLabel && !sameAccountLabel(institutionLabel, acc.name)
+                            ? institutionLabel
                             : 'Liquidità'}
                         </span>
                       </button>
@@ -382,7 +472,7 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({
           </button>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleCommit}
             className="inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-xl px-5 py-2 text-sm font-semibold sm:min-h-0 sm:flex-none sm:py-1.5"
             style={{
               backgroundColor: 'var(--accent-fill)',

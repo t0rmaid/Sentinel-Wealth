@@ -479,6 +479,17 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   transition: transform 280ms var(--ease-expressive);
 }
 
+/* Fallback per WebView senza color-mix(): la prima dichiarazione resta valida. */
+.fab-morph-closed {
+  background-color: var(--fab-bg);
+  background-color: color-mix(in srgb, var(--fab-bg) 56%, transparent);
+}
+
+.swipe-delete-bg-partial {
+  background-color: var(--semantic-negative);
+  background-color: color-mix(in srgb, var(--semantic-negative) 80%, transparent);
+}
+
 .fab-backdrop {
   transition: opacity 190ms ease;
 }

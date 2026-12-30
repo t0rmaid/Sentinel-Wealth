@@ -92,7 +92,16 @@ import { collectAccountBundleWithPockets, makeTrashEntryId, purgeExpiredTrash } 
 import { getPocketDescendantIds, moveAccountBlock, movePocketAccount } from './utils/accounts';
 import { resolvePaletteId } from './utils/theme';
 import { propagateCategoryUpdate, validateCategoryUpdate } from './utils/categories';
-import { isTxKindFilterAll, matchesTxKindFilters, toggleTxKindFilter } from './utils/txKindFilters';
+import {
+  clearStoredTxKindFilters,
+  isTxKindFilterAll,
+  matchesTxKindFilters,
+  readStoredTxKindFilters,
+  toggleTxKindFilter,
+  writeStoredTxKindFilters,
+} from './utils/txKindFilters';
+import { normalizeHomeSections } from './utils/homeSections';
+import { getFabDelayIndex } from './utils/fabOrder';
 import { matchesPayeeFilter } from './utils/payeeFilter';
 import { SUCCESS_FEEDBACK_MS, withMinimumBusyDuration } from './utils/feedback';
 import { computeAccountBalances } from './utils/balances';
@@ -174,7 +183,11 @@ import { CreditCardsView } from './components/CreditCardsView';
 import { DebtsCreditsView } from './components/DebtsCreditsView';
 import { SettingsView } from './components/SettingsView';
 import { QuickAddModal, type EntryTab } from './components/QuickAddModal';
-import { CustomizeHomeModal, type HomeSectionConfig } from './components/CustomizeHomeModal';
+import {
+  CustomizeHomeModal,
+  type HomeCustomizationDraft,
+  type HomeSectionConfig,
+} from './components/CustomizeHomeModal';
 import { AccountModal, type AccountDeleteImpact } from './components/AccountModal';
 import { ReconcileModal } from './components/ReconcileModal';
 import { PlannedModal } from './components/PlannedModal';
@@ -383,26 +396,12 @@ export function App() {
   const [trash, setTrash] = useState<TrashEntry[]>([]);
 
   // Transazioni filters & clickable year selector
-  const [txKindFilters, setTxKindFilters] = useState<TransactionKind[]>(() => {
-    try {
-      const raw = localStorage.getItem('pw_tx_kind_filters_v1');
-      if (!raw) return [];
-      const parsed = JSON.parse(raw);
-      if (!Array.isArray(parsed)) return [];
-      return parsed.filter(
-        (v): v is TransactionKind => v === 'expense' || v === 'income' || v === 'transfer'
-      );
-    } catch {
-      return [];
-    }
-  });
+  const [txKindFilters, setTxKindFilters] = useState<TransactionKind[]>(() =>
+    readStoredTxKindFilters()
+  );
 
   useEffect(() => {
-    try {
-      localStorage.setItem('pw_tx_kind_filters_v1', JSON.stringify(txKindFilters));
-    } catch {
-      // ignore storage errors
-    }
+    writeStoredTxKindFilters(txKindFilters);
   }, [txKindFilters]);
   const [txYear, setTxYear] = useState<number>(() => Number(getLocalIsoDate().slice(0, 4)));
   const [txYearPickerOpen, setTxYearPickerOpen] = useState<boolean>(false);
@@ -554,7 +553,7 @@ export function App() {
     setLastPriceSyncAt(st.prefs.lastPriceSyncAt ?? (st.prefs.isDemoMode ? DEMO_PRICE_SYNC_AT : undefined));
     setLastPriceSyncError(st.prefs.lastPriceSyncError);
     setRecentTxLimit(st.prefs.recentTxLimit);
-    const savedSections = st.prefs.homeSections ?? [];
+    const savedSections = normalizeHomeSections(st.prefs.homeSections ?? []);
     const hasNetWorth = savedSections.some((s) => s.id === 'netWorth');
     setHomeSections(
       hasNetWorth
@@ -2671,9 +2670,15 @@ export function App() {
     [accounts, categories, payees, transactions, recurringRules, debtsCredits, brokers, assets]
   );
 
+  const resetTxKindFiltersPreference = () => {
+    clearStoredTxKindFilters();
+    setTxKindFilters([]);
+  };
+
   const handleResetDemoData = async () => {
     const seed = makeDemoSeed();
     applyLoadedState(seed);
+    resetTxKindFiltersPreference();
     const saved = await persistSnapshotNow(seed, 'Salvataggio dati demo non riuscito.');
     if (saved) showToast('Dati demo ripristinati');
   };
@@ -2767,7 +2772,7 @@ export function App() {
     setTxYearPickerOpen(false);
     setTxMonthFilter(null);
     setTxReturnBudgetMonth(null);
-    setTxKindFilters([]);
+    resetTxKindFiltersPreference();
     setTxSearch('');
     setTxFilters(EMPTY_TX_FILTERS);
     setPrivacyMode(false);
@@ -3049,35 +3054,24 @@ export function App() {
     showToast(next ? 'Modulo Investimenti attivato' : 'Modulo Investimenti disattivato');
   };
 
-  const handleToggleHomeSection = (id: HomeSectionId) => {
-    setHomeSections((prev) => prev.map((s) => (s.id === id ? { ...s, enabled: !s.enabled } : s)));
-  };
-
-  const handleReorderHomeSections = (fromId: HomeSectionId, toId: HomeSectionId) => {
-    setHomeSections((prev) => {
-      const fromIdx = prev.findIndex((s) => s.id === fromId);
-      const toIdx = prev.findIndex((s) => s.id === toId);
-      if (fromIdx === -1 || toIdx === -1) return prev;
-      const copy = [...prev];
-      const [item] = copy.splice(fromIdx, 1);
-      copy.splice(toIdx, 0, item);
-      return copy;
-    });
-  };
-
-  const handleTogglePinAccount = (accountId: string) => {
-    setAccounts((prev) => prev.map((a) => (a.id === accountId ? { ...a, isPinned: !a.isPinned } : a)));
-  };
-
-  const handleReorderPinnedAccounts = (fromId: string, toId: string) => {
+  /** ADR-088: applica in blocco la bozza di Personalizza Home (solo con "Fatto"). */
+  const handleApplyHomeCustomization = (next: HomeCustomizationDraft) => {
+    setHomeSections(normalizeHomeSections(next.sections));
+    setRecentTxLimit(next.recentTxLimit);
     setAccounts((prev) => {
-      const fromIdx = prev.findIndex((a) => a.id === fromId);
-      const toIdx = prev.findIndex((a) => a.id === toId);
-      if (fromIdx === -1 || toIdx === -1) return prev;
-      const copy = [...prev];
-      const [item] = copy.splice(fromIdx, 1);
-      copy.splice(toIdx, 0, item);
-      return copy;
+      const pinned = new Set(next.pinnedAccountIds);
+      const updated = prev.map((a) => ({ ...a, isPinned: pinned.has(a.id) }));
+      for (let i = 0; i < next.pinnedAccountIds.length; i++) {
+        const targetId = next.pinnedAccountIds[i];
+        const currentPinned = updated.filter((a) => a.isPinned).map((a) => a.id);
+        if (currentPinned[i] === targetId) continue;
+        const fromIdx = updated.findIndex((a) => a.id === targetId);
+        const toIdx = updated.findIndex((a) => a.id === currentPinned[i]);
+        if (fromIdx === -1 || toIdx === -1) continue;
+        const [item] = updated.splice(fromIdx, 1);
+        updated.splice(toIdx, 0, item);
+      }
+      return updated;
     });
   };
 
@@ -4035,7 +4029,7 @@ export function App() {
                         onClick={() => setFiltersModalOpen(true)}
                         aria-label={activeFiltersCount > 0 ? `Filtri (${activeFiltersCount} attivi)` : 'Filtri'}
                         title="Filtri"
-                        className="m3-pressable relative inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl hover:bg-[var(--bg-elevated)] sm:h-9 sm:w-9"
+                        className="m3-pressable relative inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl hover:bg-[var(--bg-elevated)] sm:h-9 sm:w-9"
                         style={{
                           backgroundColor: activeFiltersCount > 0 ? 'var(--accent-soft)' : 'var(--bg-surface)',
                           border: `1px solid ${activeFiltersCount > 0 ? 'var(--accent-primary)' : 'var(--border-hairline)'}`,
@@ -4325,7 +4319,7 @@ export function App() {
                 border: '1px solid var(--border-strong)',
                 borderRadius: 'var(--radius-pill)',
                 color: 'var(--text-primary)',
-                ['--fab-index' as string]: fabOpen ? 2 - idx : idx,
+                ['--fab-index' as string]: getFabDelayIndex(fabOpen, idx, 3),
               } as React.CSSProperties}
             >
               <span>{opt.label}</span>
@@ -4340,11 +4334,11 @@ export function App() {
           onClick={() => setFabOpen((o) => !o)}
           aria-label={fabOpen ? 'Chiudi menu rapido' : 'Apri menu rapido'}
           aria-expanded={fabOpen}
-          className="fab-morph m3-pressable pointer-events-auto flex h-16 w-16 cursor-pointer items-center justify-center shadow-lg backdrop-blur-md lg:h-14 lg:w-14"
+          className={`fab-morph m3-pressable pointer-events-auto flex h-16 w-16 cursor-pointer items-center justify-center shadow-lg backdrop-blur-md lg:h-14 lg:w-14 ${
+            fabOpen ? '' : 'fab-morph-closed'
+          }`}
           style={{
-            backgroundColor: fabOpen
-              ? 'var(--fab-bg)'
-              : 'color-mix(in srgb, var(--fab-bg) 56%, transparent)',
+            backgroundColor: fabOpen ? 'var(--fab-bg)' : undefined,
             color: 'var(--fab-fg)',
             border: '1px solid rgba(255,255,255,0.22)',
             borderRadius: fabOpen ? '9999px' : '20px',
@@ -4402,13 +4396,9 @@ export function App() {
         open={customizeOpen}
         onClose={() => setCustomizeOpen(false)}
         sections={homeSections}
-        onToggleSection={handleToggleHomeSection}
-        onReorderSections={handleReorderHomeSections}
+        onApply={handleApplyHomeCustomization}
         recentTxLimit={recentTxLimit}
-        onRecentTxLimitChange={setRecentTxLimit}
         accounts={accounts}
-        onTogglePinAccount={handleTogglePinAccount}
-        onReorderPinnedAccounts={handleReorderPinnedAccounts}
       />
 
       <AccountModal

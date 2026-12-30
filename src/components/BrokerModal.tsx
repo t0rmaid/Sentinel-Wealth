@@ -4,7 +4,7 @@ import { Plus, Trash2, X } from 'lucide-react';
 import type { Account, Broker } from '../types';
 import { newId } from '../utils/ids';
 import { useModalA11y } from '../hooks/useModalA11y';
-import { resolveBankLogoId } from '../utils/bankLogos';
+import { normalizeBrokerLabel, resolveBankLogoId } from '../utils/bankLogos';
 import { BankLogo } from './BankLogo';
 import { PickerSelect } from './PickerSelect';
 
@@ -82,7 +82,7 @@ export const BrokerModal: React.FC<BrokerModalProps> = ({
 
   useEffect(() => {
     if (!open) return;
-    setName(editingBroker?.name ?? '');
+    setName(editingBroker ? normalizeBrokerLabel(editingBroker.name) : '');
     setNote(editingBroker?.note ?? '');
     setLinkedAccountId(editingBroker?.linkedAccountId ?? '');
     setShowBrokerLogo(editingBroker?.showBrokerLogo !== false);
@@ -153,7 +153,7 @@ export const BrokerModal: React.FC<BrokerModalProps> = ({
             )}
             <div className="min-w-0">
               <h2 className="truncate text-[18px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-                {editingBroker ? editingBroker.name : 'Nuovo broker'}
+                {editingBroker ? normalizeBrokerLabel(editingBroker.name) : 'Nuovo broker'}
               </h2>
               {editingBroker && (
                 <div className="text-[12px]" style={{ color: 'var(--text-muted)' }}>

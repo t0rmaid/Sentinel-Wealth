@@ -8,7 +8,7 @@ import { ChevronRight } from 'lucide-react';
  * - SettingsSection: icona accent 16px + titolo 15px + eventuale descrizione/meta/azione;
  * - SettingsCard: una sola superficie `--bg-surface` con bordo hairline e raggio 16px;
  * - SettingsRow / SettingsListRow: righe con titolo 14px, descrizione 12px e controlli a destra;
- * - SettingsNotice: blocchi inseriti nella scheda (`--bg-canvas` o tinta semantica);
+ * - SettingsNotice: barra colorata sottile (senza icona) + testo, inserita nella scheda;
  * - SettingsButton / SettingsSwitch / SettingsBadge / SettingsSegmented: controlli condivisi,
  *   con area tocco minima 44px su mobile.
  */
@@ -312,7 +312,6 @@ export const SettingsListRow: React.FC<SettingsListRowProps> = ({
 
 interface SettingsNoticeProps {
   children: React.ReactNode;
-  icon?: React.ReactNode;
   tone?: 'neutral' | 'accent' | 'positive' | 'warning' | 'negative';
   className?: string;
   dataAttrs?: DataAttrs;

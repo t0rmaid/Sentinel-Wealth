@@ -2,6 +2,56 @@ import type { TransactionKind } from '../types';
 
 export const ALL_TRANSACTION_KINDS: TransactionKind[] = ['expense', 'income', 'transfer'];
 
+/** ADR-088: chiave localStorage dei filtri tipo movimento (azzerata da reset/demo). */
+export const TX_KIND_FILTERS_STORAGE_KEY = 'pw_tx_kind_filters_v1';
+
+function isTransactionKind(value: unknown): value is TransactionKind {
+  return value === 'expense' || value === 'income' || value === 'transfer';
+}
+
+/** Converte il contenuto grezzo di localStorage in filtri validi (sicuro contro JSON corrotto). */
+export function parseStoredTxKindFilters(raw: string | null): TransactionKind[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return normalizeTxKindFilters(parsed.filter(isTransactionKind));
+  } catch {
+    return [];
+  }
+}
+
+export function readStoredTxKindFilters(): TransactionKind[] {
+  if (typeof localStorage === 'undefined') return [];
+  try {
+    return parseStoredTxKindFilters(localStorage.getItem(TX_KIND_FILTERS_STORAGE_KEY));
+  } catch {
+    return [];
+  }
+}
+
+export function writeStoredTxKindFilters(filters: TransactionKind[]): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    if (filters.length === 0) {
+      localStorage.removeItem(TX_KIND_FILTERS_STORAGE_KEY);
+    } else {
+      localStorage.setItem(TX_KIND_FILTERS_STORAGE_KEY, JSON.stringify(filters));
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function clearStoredTxKindFilters(): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.removeItem(TX_KIND_FILTERS_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
 /**
  * Normalizza i tipi selezionati:
  * - lista vuota o tutti e tre i tipi => [] (Tutti / nessun filtro);

@@ -634,7 +634,7 @@ export const initialRecurringRules: RecurringRule[] = [
 ];
 
 export const initialBrokers: Broker[] = [
-  { id: 'br-directa', name: 'Directa' },
+  { id: 'br-directa', name: 'Directa SIM' },
   { id: 'br-fineco', name: 'Fineco', note: 'Obbligazioni e liquidità' },
 ];
 

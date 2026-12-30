@@ -69,6 +69,18 @@ export function collectAccountBundleWithPockets(
   };
 }
 
+/**
+ * ADR-088: etichetta categoria di un movimento nel Cestino.
+ * "Trasferimento" solo per i trasferimenti; spese/entrate senza categoria → "Senza categoria".
+ */
+export function getTrashTransactionCategory(
+  tx: Pick<Transaction, 'kind'> & { category?: string | null }
+): string {
+  const raw = (tx.category ?? '').trim();
+  if (tx.kind === 'transfer') return raw || 'Trasferimento';
+  return raw || 'Senza categoria';
+}
+
 /** Saldo del conto calcolato sul bundle al momento della cestinazione. */
 export function computeAccountBundleBalanceCents(account: Account, transactions: Transaction[]): number {
   let balance = account.initialBalanceCents;

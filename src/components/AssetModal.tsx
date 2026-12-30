@@ -10,6 +10,7 @@ import type {
   QuoteCurrency,
 } from '../types';
 import { formatDateFull, formatEur } from '../utils/format';
+import { normalizeBrokerLabel } from '../utils/bankLogos';
 import { newId } from '../utils/ids';
 import { useModalA11y } from '../hooks/useModalA11y';
 import { PickerSelect } from './PickerSelect';
@@ -182,7 +183,8 @@ export const AssetModal: React.FC<AssetModalProps> = ({
 
   const normalizedIsin = normalizeIsin(isin);
   const isinValid = normalizedIsin.length > 0 && isValidIsin(normalizedIsin);
-  const brokerName = brokers.find((b) => b.id === brokerId)?.name ?? 'Broker';
+  const brokerRawName = brokers.find((b) => b.id === brokerId)?.name;
+  const brokerName = brokerRawName ? normalizeBrokerLabel(brokerRawName) : 'Broker';
 
   const lotTotals = useMemo(() => recomputeEtfFromLots(lots), [lots]);
 
@@ -676,7 +678,7 @@ export const AssetModal: React.FC<AssetModalProps> = ({
                       value={brokerId}
                       onChange={setBrokerId}
                       title="Scegli broker"
-                      options={brokers.map((b) => ({ value: b.id, label: b.name }))}
+                      options={brokers.map((b) => ({ value: b.id, label: normalizeBrokerLabel(b.name) }))}
                       triggerClassName="min-h-[46px] px-3.5 py-2.5 text-[15px]"
                     />
                   </div>

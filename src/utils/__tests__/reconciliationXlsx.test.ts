@@ -73,6 +73,24 @@ describe('reconciliationXlsx', () => {
     expect(rows[0].balanceCents).toBe(124050);
     expect(rows[1].note).toContain('Pocket');
     expect(rows[2].note).toContain('Broker');
+    expect(rows[2].institution).toBe('Directa SIM');
+  });
+
+  it('normalizza gli alias storici dell istituto anche nel foglio XLSX', () => {
+    const rows = buildReconciliationRows(
+      [
+        {
+          id: 'acc-old-buddy',
+          name: 'Conto vecchio',
+          type: 'checking',
+          initialBalanceCents: 0,
+          initialBalanceDate: '2026-01-01',
+          institution: 'Buddybank',
+        },
+      ],
+      new Map([['acc-old-buddy', 0]])
+    );
+    expect(rows[0].institution).toBe('buddy UniCredit');
   });
 
   it('builds a valid OOXML ZIP with formulas and conditional formatting', () => {

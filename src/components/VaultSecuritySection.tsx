@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  AlertTriangle,
   Eye,
   EyeOff,
   KeyRound,
@@ -150,10 +149,7 @@ const PasswordField: React.FC<{
 const ErrorLine: React.FC<{ error: string | null; kind: string }> = ({ error, kind }) =>
   error ? (
     <div role="alert" data-vault-error={kind}>
-      <SettingsNotice
-        tone="negative"
-        icon={<AlertTriangle size={14} strokeWidth={1.75} />}
-      >
+      <SettingsNotice tone="negative">
         <span className="font-medium">{error}</span>
       </SettingsNotice>
     </div>

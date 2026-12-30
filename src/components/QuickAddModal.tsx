@@ -919,6 +919,7 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
                   privacyMode={privacyMode}
                   amountCents={amountCents}
                   editingTransaction={editingTransaction}
+                  collapsiblePockets
                 />
               ) : (
                 <div>
@@ -942,6 +943,7 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
                       onChange={setAccountId}
                       balances={balances}
                       privacyMode={privacyMode}
+                      collapsiblePockets
                     />
                   </div>
                 </div>

@@ -681,7 +681,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
         {canScrollTabsLeft && (
           <div
-            className="pointer-events-none absolute top-0 bottom-3 left-0 flex w-10 items-center justify-start"
+            className="pointer-events-none absolute top-0 bottom-3 left-0 flex w-12 items-center justify-start sm:w-10"
             style={{
               background: 'linear-gradient(to right, var(--bg-canvas) 45%, transparent)',
             }}
@@ -692,7 +692,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               onClick={() =>
                 tabsScrollRef.current?.scrollBy({ left: -140, behavior: 'smooth' })
               }
-              className="pointer-events-auto flex h-8 w-8 cursor-pointer items-center justify-center rounded-full"
+              className="pointer-events-auto flex h-11 w-11 cursor-pointer items-center justify-center rounded-full sm:h-8 sm:w-8"
               style={{
                 backgroundColor: 'var(--bg-surface)',
                 border: '1px solid var(--border-strong)',
@@ -706,7 +706,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
         {canScrollTabsRight && (
           <div
-            className="pointer-events-none absolute top-0 right-0 bottom-3 flex w-10 items-center justify-end"
+            className="pointer-events-none absolute top-0 right-0 bottom-3 flex w-12 items-center justify-end sm:w-10"
             style={{
               background: 'linear-gradient(to left, var(--bg-canvas) 45%, transparent)',
             }}
@@ -717,7 +717,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               onClick={() =>
                 tabsScrollRef.current?.scrollBy({ left: 140, behavior: 'smooth' })
               }
-              className="pointer-events-auto flex h-8 w-8 cursor-pointer items-center justify-center rounded-full"
+              className="pointer-events-auto flex h-11 w-11 cursor-pointer items-center justify-center rounded-full sm:h-8 sm:w-8"
               style={{
                 backgroundColor: 'var(--bg-surface)',
                 border: '1px solid var(--border-strong)',
@@ -1053,10 +1053,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
               {!investmentsEnabled && (
                 <div className="p-3.5" data-investments-disabled-actions>
-                  <SettingsNotice
-                    tone="warning"
-                    icon={<Trash2 size={15} strokeWidth={1.8} style={{ color: 'var(--semantic-warning)' }} />}
-                  >
+                  <SettingsNotice tone="warning">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div className="min-w-0">
                         <div
@@ -1112,44 +1109,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <SettingsCard className="p-3.5 sm:p-4">
               <form onSubmit={handleCatSubmit} className="space-y-3" data-category-form>
                 <div className="flex flex-wrap items-center gap-2">
-                  <div
-                    role="group"
-                    aria-label="Tipo categoria"
-                    className="inline-flex rounded-xl p-1"
-                    style={{
-                      backgroundColor: 'var(--bg-canvas)',
-                      border: '1px solid var(--border-hairline)',
+                  <SettingsSegmented
+                    ariaLabel="Tipo categoria"
+                    value={newCatKind}
+                    onChange={(kind) => {
+                      setNewCatKind(kind);
+                      setNewCatParentId('');
                     }}
-                  >
-                    {(
-                      [
-                        { id: 'expense', label: 'Spese', color: 'var(--semantic-negative)', soft: 'var(--semantic-negative-soft)' },
-                        { id: 'income', label: 'Guadagni', color: 'var(--semantic-positive)', soft: 'var(--semantic-positive-soft)' },
-                      ] as const
-                    ).map((opt) => {
-                      const active = newCatKind === opt.id;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          data-category-kind={opt.id}
-                          aria-pressed={active}
-                          onClick={() => {
-                            setNewCatKind(opt.id);
-                            setNewCatParentId('');
-                          }}
-                          className="m3-pressable min-h-9 cursor-pointer rounded-lg px-3.5 text-[13px] font-semibold transition-colors"
-                          style={{
-                            backgroundColor: active ? opt.soft : 'transparent',
-                            border: active ? `1px solid ${opt.color}` : '1px solid transparent',
-                            color: active ? opt.color : 'var(--text-muted)',
-                          }}
-                        >
-                          {opt.label}
-                        </button>
-                      );
-                    })}
-                  </div>
+                    options={[
+                      { id: 'expense', label: 'Spese' },
+                      { id: 'income', label: 'Guadagni' },
+                    ]}
+                    buttonDataAttrs={(id) => ({ 'data-category-kind': id })}
+                  />
 
                   <PickerSelect
                     ariaLabel="Categoria principale"
@@ -1593,7 +1565,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
               {fbError && (
                 <div className="px-4 py-3.5">
-                  <SettingsNotice tone="negative" icon={<X size={15} strokeWidth={2} />}>
+                  <SettingsNotice tone="negative">
                     <span role="alert">{fbError}</span>
                   </SettingsNotice>
                 </div>
@@ -1601,10 +1573,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
               {fbPreview && (
                 <div className="p-4">
-                  <SettingsNotice
-                    tone="accent"
-                    icon={<Upload size={15} strokeWidth={1.8} style={{ color: 'var(--accent-primary)' }} />}
-                  >
+                  <SettingsNotice tone="accent">
                     <div className="fade-in space-y-3">
                       <div className="flex items-center justify-between gap-2">
                         <h3
@@ -1748,7 +1717,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           aria-label="Rimuovi chiave API Eulerpool"
                           title="Rimuovi chiave API"
                           onClick={() => onSaveEulerpoolApiKey('')}
-                          className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full hover:bg-[var(--bg-elevated)]"
+                          className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full hover:bg-[var(--bg-elevated)] sm:h-8 sm:w-8"
                           style={{
                             border: '1px solid var(--border-hairline)',
                             color: 'var(--semantic-negative)',

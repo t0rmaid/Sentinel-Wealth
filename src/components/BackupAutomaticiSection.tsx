@@ -115,16 +115,6 @@ export const BackupAutomaticiSection: React.FC<BackupAutomaticiSectionProps> = (
     color: 'var(--text-primary)',
   };
 
-  const statusIcon = showBusy ? (
-    <LoaderCircle size={15} strokeWidth={1.8} className="animate-spin" />
-  ) : showSuccess ? (
-    <Check size={15} strokeWidth={2.2} />
-  ) : available && !isDemoMode && meta.lastError ? (
-    <AlertTriangle size={15} strokeWidth={1.8} style={{ color: 'var(--semantic-negative)' }} />
-  ) : !available ? (
-    <AlertTriangle size={15} strokeWidth={1.8} style={{ color: 'var(--text-muted)' }} />
-  ) : undefined;
-
   return (
     <SettingsSection
       icon={<Clock size={16} strokeWidth={1.7} />}
@@ -262,9 +252,10 @@ export const BackupAutomaticiSection: React.FC<BackupAutomaticiSectionProps> = (
             tone={
               showSuccess || (!meta.lastError && Boolean(lastSuccessLabel) && available && !isDemoMode)
                 ? 'positive'
-                : 'neutral'
+                : meta.lastError && available && !isDemoMode
+                  ? 'negative'
+                  : 'neutral'
             }
-            icon={statusIcon}
           >
             {!available && (
               <div className="min-w-0" data-auto-backup-unavailable>
@@ -311,7 +302,11 @@ export const BackupAutomaticiSection: React.FC<BackupAutomaticiSectionProps> = (
                   <div data-auto-backup-last-success>
                     <div
                       className="text-[10px] font-semibold tracking-wider uppercase"
-                      style={{ color: 'var(--semantic-positive)' }}
+                      style={{
+                        color: meta.lastError
+                          ? 'var(--semantic-warning)'
+                          : 'var(--semantic-positive)',
+                      }}
                     >
                       Ultimo backup
                     </div>

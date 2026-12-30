@@ -13,7 +13,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import type { Account, Broker, InvestmentAsset, Transaction } from '../types';
-import { resolveBankLogoId } from '../utils/bankLogos';
+import { normalizeBrokerLabel, resolveBankLogoId } from '../utils/bankLogos';
 import { BankLogo } from './BankLogo';
 import { AssetIssuerLogo } from './AssetIssuerLogo';
 import { InvestmentsFreshnessBadge } from './InvestmentsFreshnessBadge';
@@ -419,7 +419,8 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
             const showBrLogo = broker.showBrokerLogo !== false;
             const showAsLogos = broker.showAssetLogos !== false;
             const showAsNames = broker.showAssetNames !== false;
-            const logoId = showBrLogo ? resolveBankLogoId(broker.name) : null;
+            const brokerNameLabel = normalizeBrokerLabel(broker.name);
+            const logoId = showBrLogo ? resolveBankLogoId(brokerNameLabel) : null;
 
             return (
               <section
@@ -472,7 +473,7 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
                           className="truncate text-[16px] font-semibold"
                           style={{ color: 'var(--text-primary)' }}
                         >
-                          {broker.name}
+                          {brokerNameLabel}
                         </span>
                       </div>
                       {(brokerLiquidityCents !== null || broker.note) && (

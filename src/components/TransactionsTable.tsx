@@ -3,6 +3,13 @@ import { ArrowLeftRight, ChevronDown, Trash2 } from 'lucide-react';
 import type { Account, Category, PeriodGrouping, TableDensity, Transaction } from '../types';
 import { formatDateFull, formatEur, formatMonthLabel } from '../utils/format';
 import { CategoryIcon } from './CategoryIcon';
+import {
+  SWIPE_THRESHOLD,
+  classifySwipeAxis,
+  dampSwipeOffset,
+  resolveSwipeEnd,
+  type SwipeAxisLock,
+} from '../utils/swipeGesture';
 
 interface TransactionsTableProps {
   transactions: Transaction[];
@@ -68,7 +75,6 @@ interface TransactionGroup {
   items: Transaction[];
 }
 
-const SWIPE_THRESHOLD = 104;
 const EXIT_SLIDE_MS = 210;
 const COLLAPSE_MS = 220;
 
@@ -102,9 +108,10 @@ const SwipeableTxRow: React.FC<SwipeableTxRowProps> = ({
   const gestureRef = useRef<{
     startX: number;
     startY: number;
-    locked: 'none' | 'horizontal' | 'vertical';
-    didSwipe: boolean;
+    locked: SwipeAxisLock;
   } | null>(null);
+  const offsetRef = useRef(0);
+  const suppressClickRef = useRef(false);
   const timersRef = useRef<number[]>([]);
 
   useEffect(
@@ -142,12 +149,12 @@ const SwipeableTxRow: React.FC<SwipeableTxRowProps> = ({
 
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     if (!canSwipe || phase !== 'idle') return;
+    suppressClickRef.current = false;
     const touch = e.touches[0];
     gestureRef.current = {
       startX: touch.clientX,
       startY: touch.clientY,
       locked: 'none',
-      didSwipe: false,
     };
   };
 
@@ -159,52 +166,49 @@ const SwipeableTxRow: React.FC<SwipeableTxRowProps> = ({
     const dy = touch.clientY - g.startY;
 
     if (g.locked === 'none') {
-      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
-      if (Math.abs(dy) > Math.abs(dx)) {
-        g.locked = 'vertical';
-        return;
-      }
-      if (dx > 0) {
-        g.locked = 'horizontal';
-        g.didSwipe = true;
+      const axis = classifySwipeAxis(dx, dy);
+      if (axis === 'none') return;
+      g.locked = axis;
+      if (axis === 'horizontal') {
+        suppressClickRef.current = true;
         setDragging(true);
       } else {
-        g.locked = 'vertical';
         return;
       }
     }
 
     if (g.locked === 'horizontal') {
-      if (dx <= 0) {
-        setOffsetX(0);
-        return;
-      }
-      // Leggera resistenza elastica oltre la soglia di cancellazione.
-      const damped =
-        dx <= SWIPE_THRESHOLD ? dx : SWIPE_THRESHOLD + (dx - SWIPE_THRESHOLD) * 0.35;
+      const damped = dampSwipeOffset(dx, SWIPE_THRESHOLD);
+      offsetRef.current = damped;
       setOffsetX(damped);
     }
+  };
+
+  const resetSwipe = () => {
+    gestureRef.current = null;
+    offsetRef.current = 0;
+    setDragging(false);
+    setOffsetX(0);
   };
 
   const handleTouchEnd = () => {
     const g = gestureRef.current;
     gestureRef.current = null;
-    if (!canSwipe || !g || phase !== 'idle') return;
-    if (g.locked === 'horizontal') {
-      if (offsetX >= SWIPE_THRESHOLD) {
-        triggerDelete();
-      } else {
-        setDragging(false);
-        setOffsetX(0);
-      }
-      // Evita che la fine dello swipe apra la modale di modifica.
-      if (g.didSwipe) {
-        const t = window.setTimeout(() => {
-          setOffsetX((curr) => (phase === 'idle' ? curr : curr));
-        }, 0);
-        timersRef.current.push(t);
-      }
+    if (!canSwipe || !g || phase !== 'idle') {
+      resetSwipe();
+      return;
     }
+    const outcome = resolveSwipeEnd(g.locked, offsetRef.current, SWIPE_THRESHOLD);
+    if (outcome === 'delete') {
+      triggerDelete();
+    } else {
+      resetSwipe();
+    }
+  };
+
+  const handleTouchCancel = () => {
+    // Un gesto annullato dal sistema (es. scroll verticale) non deve mai cancellare.
+    resetSwipe();
   };
 
   const rowButton = (
@@ -212,7 +216,13 @@ const SwipeableTxRow: React.FC<SwipeableTxRowProps> = ({
       type="button"
       data-transaction-row={tx.id}
       disabled={!onSelect}
-      onClick={() => {
+      onClick={(e) => {
+        if (suppressClickRef.current) {
+          e.preventDefault();
+          e.stopPropagation();
+          suppressClickRef.current = false;
+          return;
+        }
         if (offsetX > 4 || phase !== 'idle') return;
         onSelect?.(tx);
       }}
@@ -325,16 +335,17 @@ const SwipeableTxRow: React.FC<SwipeableTxRowProps> = ({
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
-        onTouchCancel={handleTouchEnd}
+        onTouchCancel={handleTouchCancel}
+        style={{ touchAction: 'pan-y' }}
       >
         {/* Sfondo rosso scoperto durante lo swipe verso destra */}
         <div
           aria-hidden="true"
-          className="absolute inset-0 flex items-center pl-5"
+          className={`absolute inset-0 flex items-center pl-5 ${
+            pastThreshold ? '' : 'swipe-delete-bg-partial'
+          }`}
           style={{
-            backgroundColor: pastThreshold
-              ? 'var(--semantic-negative)'
-              : 'color-mix(in srgb, var(--semantic-negative) 80%, transparent)',
+            backgroundColor: pastThreshold ? 'var(--semantic-negative)' : undefined,
             opacity: offsetX > 0 ? Math.min(1, 0.25 + progress * 0.75) : 0,
             transition: dragging ? 'none' : 'opacity 200ms ease, background-color 140ms ease',
           }}

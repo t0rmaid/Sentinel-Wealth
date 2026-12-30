@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { Account } from '../../types';
 import {
+  getAccountSubtitle,
+  getRevolutPrimaryAccounts,
   moveAccountBlock,
   movePocketAccount,
   orderAccountsHierarchically,
+  sameAccountLabel,
 } from '../accounts';
 
 function acc(id: string, parentAccountId?: string, type: Account['type'] = 'checking'): Account {
@@ -68,5 +71,34 @@ describe('riordino conti e Pocket (v1.6.9)', () => {
     expect(movePocketAccount(accounts, 'p1', -1)).toBe(accounts);
     expect(movePocketAccount(accounts, 'p2', 1)).toBe(accounts);
     expect(movePocketAccount(accounts, 'revolut', 1)).toBe(accounts);
+  });
+});
+
+describe('alias istituti e Pocket buddy UniCredit (v1.8.18)', () => {
+  it('considera equivalenti i vecchi nomi e i nuovi nomi ufficiali', () => {
+    expect(sameAccountLabel('Buddybank', 'buddy UniCredit')).toBe(true);
+    expect(sameAccountLabel('Buddy Bank', 'buddy UniCredit')).toBe(true);
+    expect(sameAccountLabel('Directa', 'Directa SIM')).toBe(true);
+    expect(sameAccountLabel('Directa Investimenti', 'Directa SIM')).toBe(false);
+  });
+
+  it('mostra il nome istituto normalizzato nel sottotitolo', () => {
+    const a: Account = {
+      ...acc('a'),
+      name: 'Conto principale',
+      institution: 'Buddybank',
+    };
+    expect(getAccountSubtitle(a, 'Conto corrente')).toBe('Conto corrente · buddy UniCredit');
+    const same: Account = { ...acc('b'), name: 'Buddybank', institution: 'Buddybank' };
+    expect(getAccountSubtitle(same, 'Conto corrente')).toBe('Conto corrente');
+  });
+
+  it('riconosce buddy UniCredit come banca con supporto Pocket', () => {
+    const accounts: Account[] = [
+      { ...acc('buddy'), institution: 'buddy UniCredit' },
+      { ...acc('old'), institution: 'Buddybank' },
+      { ...acc('bper'), institution: 'BPER' },
+    ];
+    expect(getRevolutPrimaryAccounts(accounts).map((a) => a.id)).toEqual(['buddy', 'old']);
   });
 });

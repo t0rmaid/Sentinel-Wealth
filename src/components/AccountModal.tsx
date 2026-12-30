@@ -8,11 +8,12 @@ import {
   Scale,
   Trash2,
   TrendingUp,
+  X,
 } from 'lucide-react';
 import type { Account, AccountType } from '../types';
 import { formatEur, getLocalIsoDate, parseItalianAmountToCents } from '../utils/format';
 import { newId } from '../utils/ids';
-import { resolveBankLogoId } from '../utils/bankLogos';
+import { normalizeInstitutionLabel, resolveBankLogoId } from '../utils/bankLogos';
 import { TRASH_RETENTION_DAYS } from '../utils/trash';
 import { POCKET_CAPABLE_BANKS, getRevolutPrimaryAccounts, sameAccountLabel } from '../utils/accounts';
 import { AccountIcon } from './AccountIcon';
@@ -113,7 +114,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
     if (editingAccount) {
       // ADR-050: normalizza i campi anche per conti importati da .bak/backup datati.
       const editName = String(editingAccount.name ?? '');
-      const editInst = String(editingAccount.institution ?? '').trim();
+      const editInst = normalizeInstitutionLabel(String(editingAccount.institution ?? ''));
       const rawInitial = Number(editingAccount.initialBalanceCents);
       const safeInitial = Number.isFinite(rawInitial) ? rawInitial : 0;
       const rawType = editingAccount.type;
@@ -211,7 +212,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
       id: editingAccount?.id ?? newId(isCard ? 'card' : 'acc'),
       name: effectiveName,
       type: isCard ? 'card' : type,
-      institution: institutionTrimmed || undefined,
+      institution: normalizeInstitutionLabel(institutionTrimmed) || undefined,
       initialBalanceCents: parseSignedCents(initialBalanceText),
       initialBalanceDate: editingAccount?.initialBalanceDate ?? todayIso,
       isPinned: editingAccount?.isPinned ?? false,
@@ -219,8 +220,10 @@ export const AccountModal: React.FC<AccountModalProps> = ({
       isHiddenFromTotals: isHidden,
       isBroker: isCard ? false : isBroker,
       isArchived: overrideArchived ?? isArchived,
-              showBankLogo: hasInstitution ? showBankLogo : false,
-      icon: bankLogoVisible ? undefined : icon || 'landmark',
+      showBankLogo: hasInstitution ? showBankLogo : false,
+      // ADR-088: l'icona custom resta nel record anche con logo banca attivo,
+      // così torna disponibile disattivando il logo.
+      icon: icon || (bankLogoVisible ? undefined : 'landmark'),
       parentAccountId: pocketActive ? parentAccountId || undefined : undefined,
       ...(isCard
         ? {
@@ -236,11 +239,15 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   const validatePocket = (): boolean => {
     if (!pocketActive) return true;
     if (!supportsPocket) {
-      setError('I Pocket sono disponibili per i conti Revolut e Buddybank.');
+      setError('I Pocket sono disponibili per i conti Revolut e buddy UniCredit.');
       return false;
     }
     if (!parentAccountId) {
-      setError('Scegli il conto principale del Pocket.');
+      setError(
+        parentOptions.length === 0
+          ? 'Seleziona un conto con supporto Pocket'
+          : 'Scegli il conto principale del Pocket.'
+      );
       return false;
     }
     if (sameAccountLabel(effectiveName, institutionTrimmed)) {
@@ -290,6 +297,13 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   };
   const selectedIconLabel =
     ACCOUNT_ICON_OPTIONS.find((opt) => opt.key === (icon || 'landmark'))?.label ?? 'Banca';
+  const dialogTitle = editingAccount
+    ? isCard
+      ? 'Modifica carta'
+      : 'Modifica conto'
+    : isCard
+      ? 'Nuova carta'
+      : 'Nuovo conto';
 
   return (
     <>
@@ -303,7 +317,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
-        className="m3-sheet-enter max-h-[94dvh] w-full max-w-[480px] overflow-y-auto overscroll-contain rounded-t-[26px] p-5 pb-6 outline-none sm:rounded-[20px] sm:p-6"
+        aria-label={dialogTitle}
+        className="m3-sheet-enter relative max-h-[94dvh] w-full max-w-[480px] overflow-y-auto overscroll-contain rounded-t-[26px] p-5 pb-6 outline-none sm:rounded-[20px] sm:p-6"
         style={{
           backgroundColor: 'var(--bg-surface)',
           border: '1px solid var(--border-strong)',
@@ -318,33 +333,29 @@ export const AccountModal: React.FC<AccountModalProps> = ({
           />
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-3.5">
-          {/* Riga 1: Banca + tasto corto scelta banca + icona preview risultante */}
-          <div className="flex items-center gap-2.5">
-            <span
-              className="w-12 shrink-0 text-[13px] font-medium"
-              style={{ color: 'var(--text-secondary)' }}
-            >
-              Banca
-            </span>
-            <button
-              type="button"
-              data-institution-trigger
-              onClick={() => setInstitutionPickerOpen(true)}
-              className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 rounded-xl px-3.5 py-2 text-left text-[15px] outline-none transition-colors hover:bg-[var(--bg-elevated)] focus:border-[var(--accent-primary)]"
-              style={fieldStyle}
-            >
-              <span
-                className="truncate font-medium"
-                style={{ color: hasInstitution ? 'var(--text-primary)' : 'var(--text-muted)' }}
-              >
-                {hasInstitution ? institutionTrimmed : 'Scegli banca'}
-              </span>
-              <ChevronRight size={16} strokeWidth={1.6} className="shrink-0" style={{ color: 'var(--text-muted)' }} />
-            </button>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Chiudi"
+          className="absolute top-3 right-3 z-10 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full hover:bg-[var(--bg-elevated)] sm:h-10 sm:w-10"
+          style={{ color: 'var(--text-muted)' }}
+        >
+          <X size={18} strokeWidth={1.7} />
+        </button>
+
+        <form onSubmit={handleSubmit} className="space-y-3.5 pt-3 sm:pt-2">
+          {/* Riga 1: Fornitore conto (full-width) con anteprima icona */}
+          <button
+            type="button"
+            data-institution-trigger
+            aria-label="Fornitore conto"
+            onClick={() => setInstitutionPickerOpen(true)}
+            className="flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-xl px-3.5 py-2 text-left text-[15px] outline-none transition-colors hover:bg-[var(--bg-elevated)] focus:border-[var(--accent-primary)]"
+            style={fieldStyle}
+          >
             <span
               data-institution-preview={institutionLogoId ?? 'generic'}
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
               style={{
                 backgroundColor:
                   bankLogoVisible || icon || (showBrokerStyle && !isCard)
@@ -360,37 +371,30 @@ export const AccountModal: React.FC<AccountModalProps> = ({
             >
               <AccountIcon
                 account={previewAccount}
-                size={21}
+                size={19}
                 strokeWidth={1.7}
                 showBroker={investmentsEnabled}
               />
             </span>
-          </div>
-
-          {/* Riga 2: Nome conto */}
-          <div className="flex items-center gap-2.5">
             <span
-              className="w-12 shrink-0 text-[13px] font-medium"
-              style={{ color: 'var(--text-secondary)' }}
+              className="min-w-0 flex-1 truncate font-medium"
+              style={{ color: hasInstitution ? 'var(--text-primary)' : 'var(--text-muted)' }}
             >
-              Nome
+              {hasInstitution ? normalizeInstitutionLabel(institutionTrimmed) : 'Fornitore conto'}
             </span>
-            <input
-              type="text"
-              placeholder={
-                isCard
-                  ? 'Es. Fineco Credit'
-                  : pocketActive
-                  ? 'Es. Vacanze, Bollette'
-                  : 'Es. Portafoglio, Revolut'
-              }
-              aria-label={isCard ? 'Nome carta' : 'Nome conto'}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className={inputClass}
-              style={fieldStyle}
-            />
-          </div>
+            <ChevronRight size={16} strokeWidth={1.6} className="shrink-0" style={{ color: 'var(--text-muted)' }} />
+          </button>
+
+          {/* Riga 2: Nome conto (full-width) */}
+          <input
+            type="text"
+            placeholder="Nome conto: es. Revolut, portafogli"
+            aria-label={isCard ? 'Nome carta' : 'Nome conto'}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            className={inputClass}
+            style={fieldStyle}
+          />
 
           {/* Balance & (if Card) Plafond */}
           <div className={`grid gap-3 ${isCard ? 'grid-cols-2' : 'grid-cols-1'}`}>

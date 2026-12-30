@@ -1,5 +1,5 @@
 import type { Account, AccountType } from '../types';
-import { resolveBankLogoId } from './bankLogos.ts';
+import { normalizeInstitutionLabel, resolveBankLogoId } from './bankLogos.ts';
 
 /** ADR-034: etichette leggibili dei tipi conto (fuori da AccountsView). */
 export const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = {
@@ -13,10 +13,14 @@ export function normalizeAccountLabel(value?: string | null): string {
   return (value ?? '').trim().toLowerCase();
 }
 
+/**
+ * ADR-088: confronta le etichette tenendo conto degli alias storici degli istituti
+ * (es. nome conto "Buddybank" e istituto mostrato "buddy UniCredit" restano equivalenti).
+ */
 export function sameAccountLabel(a?: string | null, b?: string | null): boolean {
-  const na = normalizeAccountLabel(a);
+  const na = normalizeAccountLabel(normalizeInstitutionLabel(a));
   if (!na) return false;
-  return na === normalizeAccountLabel(b);
+  return na === normalizeAccountLabel(normalizeInstitutionLabel(b));
 }
 
 /**
@@ -28,7 +32,7 @@ export function getAccountSubtitleParts(acc: Account, typeLabel: string): string
   const primary = acc.isBroker ? 'Broker' : typeLabel;
   const parts: string[] = [];
   if (primary && !sameAccountLabel(primary, acc.name)) parts.push(primary);
-  const inst = acc.institution?.trim();
+  const inst = normalizeInstitutionLabel(acc.institution);
   if (inst && !sameAccountLabel(inst, acc.name) && !sameAccountLabel(inst, primary)) {
     parts.push(inst);
   }
@@ -112,7 +116,7 @@ export function orderAccountsHierarchically(accounts: Account[]): HierarchicalAc
 /** ADR-034 / ADR-045: istituti che supportano i sottoconti Pocket. */
 export const POCKET_CAPABLE_BANKS = new Set(['revolut', 'buddybank']);
 
-/** Conti principali (Revolut / Buddybank, non carte, non Pocket) disponibili come genitori. */
+/** Conti principali (Revolut / buddy UniCredit, non carte, non Pocket) disponibili come genitori. */
 export function getRevolutPrimaryAccounts(
   accounts: Account[],
   options?: { excludeId?: string; includeAccountId?: string }

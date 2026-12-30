@@ -4,6 +4,7 @@ import {
   collectAccountBundle,
   collectAccountBundleWithPockets,
   computeAccountBundleBalanceCents,
+  getTrashTransactionCategory,
   purgeExpiredTrash,
   trashDaysRemaining,
   TRASH_RETENTION_DAYS,
@@ -58,6 +59,16 @@ function trashEntry(id: string, deletedAt: Date): TrashEntry {
 }
 
 describe('Cestino (ADR-033)', () => {
+  it('etichetta categoria: Trasferimento solo per i trasferimenti, altrimenti Senza categoria', () => {
+    expect(getTrashTransactionCategory({ kind: 'expense', category: '' })).toBe('Senza categoria');
+    expect(getTrashTransactionCategory({ kind: 'expense', category: '   ' })).toBe('Senza categoria');
+    expect(getTrashTransactionCategory({ kind: 'income', category: undefined })).toBe('Senza categoria');
+    expect(getTrashTransactionCategory({ kind: 'expense', category: 'Spesa' })).toBe('Spesa');
+    expect(getTrashTransactionCategory({ kind: 'transfer', category: '' })).toBe('Trasferimento');
+    expect(getTrashTransactionCategory({ kind: 'transfer', category: undefined })).toBe('Trasferimento');
+    expect(getTrashTransactionCategory({ kind: 'transfer', category: 'Giroconto' })).toBe('Giroconto');
+  });
+
   it('elimina le voci oltre 30 giorni e conserva quelle valide', () => {
     const now = new Date('2026-02-01T12:00:00.000Z');
     const expired = trashEntry('expired', new Date(now.getTime() - (TRASH_RETENTION_DAYS + 1) * 86400000));

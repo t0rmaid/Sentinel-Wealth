@@ -2,6 +2,8 @@ import React from 'react';
 import { ChevronRight, CreditCard, EyeOff, Plus, Star } from 'lucide-react';
 import type { Account } from '../types';
 import { formatEur } from '../utils/format';
+import { normalizeInstitutionLabel } from '../utils/bankLogos';
+import { sameAccountLabel } from '../utils/accounts';
 import { AccountIcon, getAccountLogoId } from './AccountIcon';
 
 interface CreditCardsViewProps {
@@ -80,9 +82,9 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
             const isDefInc = card.id === defaultIncomeAccountId;
             const isHidden = Boolean(card.isHiddenFromTotals);
             const hasVisualIcon = Boolean(getAccountLogoId(card) || card.icon);
+            const institutionLabel = normalizeInstitutionLabel(card.institution);
             const showInstitution =
-              Boolean(card.institution) &&
-              card.institution!.trim().toLowerCase() !== card.name.trim().toLowerCase();
+              Boolean(institutionLabel) && !sameAccountLabel(institutionLabel, card.name);
 
             return (
               <section key={card.id} className="hairline-b pb-5">
@@ -147,7 +149,7 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
                       </div>
                       {showInstitution && (
                         <div className="truncate text-xs" style={{ color: 'var(--text-muted)' }}>
-                          {card.institution}
+                          {institutionLabel}
                         </div>
                       )}
                     </div>

@@ -1,5 +1,6 @@
 import type { Account } from '../types';
 import { orderAccountsHierarchically } from './accounts';
+import { normalizeInstitutionLabel } from './bankLogos';
 
 export const XLSX_MIME_TYPE =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -39,7 +40,7 @@ export function buildReconciliationRows(
     if (account.isBroker) notes.push('Broker');
     return {
       name: depth > 0 ? `↳ ${account.name}` : account.name,
-      institution: account.institution?.trim() ?? '',
+      institution: normalizeInstitutionLabel(account.institution),
       balanceCents: accountBalances.get(account.id) ?? 0,
       note: notes.join(' · '),
     };
