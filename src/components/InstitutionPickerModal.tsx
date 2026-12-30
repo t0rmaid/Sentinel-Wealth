@@ -49,19 +49,17 @@ export const InstitutionPickerModal: React.FC<InstitutionPickerModalProps> = ({
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div
-          className="mx-auto mb-2.5 h-1 w-10 shrink-0 rounded-full sm:hidden"
-          style={{ backgroundColor: 'var(--border-strong)' }}
-        />
-        <div className="hairline-b mb-3 flex shrink-0 items-center justify-between gap-2 pb-2.5">
-          <h2 className="text-base font-semibold" style={{ color: 'var(--text-primary)' }}>
-            Fornitore conto
-          </h2>
+        {/* ADR-090: nessun titolo visibile "Fornitore conto" — solo handle + X. */}
+        <div className="relative mb-1.5 flex h-11 shrink-0 items-center justify-center sm:h-9">
+          <div
+            className="h-1 w-10 shrink-0 rounded-full sm:hidden"
+            style={{ backgroundColor: 'var(--border-strong)' }}
+          />
           <button
             type="button"
             onClick={onClose}
             aria-label="Chiudi scelta fornitore conto"
-            className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-[var(--bg-elevated)] sm:h-9 sm:w-9"
+            className="absolute top-0 right-0 flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-[var(--bg-elevated)] sm:h-9 sm:w-9"
             style={{ color: 'var(--text-muted)' }}
           >
             <X size={18} strokeWidth={1.6} />

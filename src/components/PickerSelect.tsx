@@ -330,31 +330,24 @@ export const PickerSelect: React.FC<PickerSelectProps> = ({
               role="dialog"
               aria-modal="true"
               aria-label={title || ariaLabel || 'Seleziona'}
-              className="m3-sheet-enter flex max-h-[82dvh] w-full max-w-[460px] flex-col rounded-t-[26px] p-5 pb-6 outline-none"
+              className="m3-sheet-enter flex max-h-[82dvh] w-full max-w-[460px] flex-col rounded-t-[26px] px-4 pt-2 pb-5 outline-none"
               style={{
                 backgroundColor: 'var(--bg-surface)',
                 border: '1px solid var(--border-strong)',
               }}
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="mb-3 flex justify-center">
+              {/* ADR-090: picker senza titolo visibile — solo handle + X. */}
+              <div className="relative mb-2 flex h-11 shrink-0 items-center justify-center">
                 <span
                   className="h-1 w-9 rounded-full"
                   style={{ backgroundColor: 'var(--border-strong)' }}
                 />
-              </div>
-              <div className="mb-3 flex items-center justify-between gap-3">
-                <h2
-                  className="min-w-0 truncate text-[15px] font-semibold"
-                  style={{ color: 'var(--text-primary)' }}
-                >
-                  {title || ariaLabel || 'Scegli'}
-                </h2>
                 <button
                   type="button"
                   onClick={() => close(true)}
                   aria-label="Chiudi"
-                  className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl hover:bg-[var(--bg-elevated)]"
+                  className="absolute top-0 right-0 flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl hover:bg-[var(--bg-elevated)]"
                   style={{ color: 'var(--text-muted)' }}
                 >
                   <X size={17} strokeWidth={1.5} />

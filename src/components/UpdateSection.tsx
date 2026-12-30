@@ -28,10 +28,8 @@ import { getDesktopAppVersion } from '../utils/nativeVault';
 import { formatFileSize } from '../utils/format';
 import { useModalA11y } from '../hooks/useModalA11y';
 import {
-  SettingsBadge,
   SettingsCard,
   SettingsNotice,
-  SettingsRow,
   SettingsSection,
 } from './settings/SettingsUI';
 
@@ -386,16 +384,9 @@ export const UpdateSection: React.FC = () => {
           {liveMessage}
         </span>
 
-        <SettingsCard divided>
-          {!checkResult && !actionError && (
-            <SettingsRow
-              title="Controllo aggiornamenti"
-              description="Nessun controllo automatico all’avvio: verifica solo su richiesta."
-              trailing={<SettingsBadge>Manuale</SettingsBadge>}
-            />
-          )}
-
-          {checkResult?.status === 'up_to_date' && (
+        {(checkResult || actionError) && (
+          <SettingsCard divided>
+            {checkResult?.status === 'up_to_date' && (
               <div className="p-4">
                 <SettingsNotice
                   tone="positive"
@@ -463,7 +454,8 @@ export const UpdateSection: React.FC = () => {
                 </SettingsNotice>
               </div>
             )}
-        </SettingsCard>
+          </SettingsCard>
+        )}
       </SettingsSection>
 
       {notesModalOpen &&

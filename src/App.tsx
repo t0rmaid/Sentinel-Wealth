@@ -3732,7 +3732,11 @@ export function App() {
         </header>
 
         <div className="flex flex-1">
-          <main className="min-w-0 flex-1 px-4 pt-3.5 pb-24 sm:px-6 sm:pt-5 lg:px-8 lg:pb-10">
+          <main
+            className={`min-w-0 flex-1 px-4 pt-3.5 pb-24 sm:px-6 sm:pt-5 lg:px-8 ${
+              view === 'dashboard' ? 'lg:pb-24' : 'lg:pb-10'
+            }`}
+          >
             <div className="mx-auto max-w-[1080px]">
               {/* DASHBOARD */}
               {view === 'dashboard' && (
@@ -4334,14 +4338,15 @@ export function App() {
           onClick={() => setFabOpen((o) => !o)}
           aria-label={fabOpen ? 'Chiudi menu rapido' : 'Apri menu rapido'}
           aria-expanded={fabOpen}
-          className={`fab-morph m3-pressable pointer-events-auto flex h-16 w-16 cursor-pointer items-center justify-center shadow-lg backdrop-blur-md lg:h-14 lg:w-14 ${
-            fabOpen ? '' : 'fab-morph-closed'
+          className={`fab-morph m3-pressable pointer-events-auto flex cursor-pointer items-center justify-center ${
+            fabOpen
+              ? 'h-[64px] w-[64px] shadow-lg lg:h-14 lg:w-14'
+              : 'fab-morph-closed h-[56px] w-[56px] shadow-md'
           }`}
           style={{
             backgroundColor: fabOpen ? 'var(--fab-bg)' : undefined,
-            color: 'var(--fab-fg)',
-            border: '1px solid rgba(255,255,255,0.22)',
-            borderRadius: fabOpen ? '9999px' : '20px',
+            color: fabOpen ? 'var(--fab-fg)' : 'var(--text-primary)',
+            borderRadius: fabOpen ? '9999px' : '18px',
           }}
         >
           <Plus

@@ -680,24 +680,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
 
         {canScrollTabsLeft && (
-          <div
-            className="pointer-events-none absolute top-0 bottom-3 left-0 flex w-12 items-center justify-start sm:w-10"
-            style={{
-              background: 'linear-gradient(to right, var(--bg-canvas) 45%, transparent)',
-            }}
-          >
+          <div className="settings-tabs-fade-left pointer-events-none absolute top-0 bottom-3 left-0 flex w-12 items-center justify-start sm:w-10">
             <button
               type="button"
               aria-label="Scorri sezioni a sinistra"
               onClick={() =>
                 tabsScrollRef.current?.scrollBy({ left: -140, behavior: 'smooth' })
               }
-              className="pointer-events-auto flex h-11 w-11 cursor-pointer items-center justify-center rounded-full sm:h-8 sm:w-8"
-              style={{
-                backgroundColor: 'var(--bg-surface)',
-                border: '1px solid var(--border-strong)',
-                color: 'var(--text-secondary)',
-              }}
+              className="settings-tab-arrow pointer-events-auto flex h-11 w-11 cursor-pointer items-center justify-center rounded-full sm:h-8 sm:w-8"
             >
               <ChevronLeft size={15} strokeWidth={2} />
             </button>
@@ -705,24 +695,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         )}
 
         {canScrollTabsRight && (
-          <div
-            className="pointer-events-none absolute top-0 right-0 bottom-3 flex w-12 items-center justify-end sm:w-10"
-            style={{
-              background: 'linear-gradient(to left, var(--bg-canvas) 45%, transparent)',
-            }}
-          >
+          <div className="settings-tabs-fade-right pointer-events-none absolute top-0 right-0 bottom-3 flex w-12 items-center justify-end sm:w-10">
             <button
               type="button"
               aria-label="Scorri sezioni a destra"
               onClick={() =>
                 tabsScrollRef.current?.scrollBy({ left: 140, behavior: 'smooth' })
               }
-              className="pointer-events-auto flex h-11 w-11 cursor-pointer items-center justify-center rounded-full sm:h-8 sm:w-8"
-              style={{
-                backgroundColor: 'var(--bg-surface)',
-                border: '1px solid var(--border-strong)',
-                color: 'var(--text-secondary)',
-              }}
+              className="settings-tab-arrow pointer-events-auto flex h-11 w-11 cursor-pointer items-center justify-center rounded-full sm:h-8 sm:w-8"
             >
               <ChevronRight size={15} strokeWidth={2} />
             </button>

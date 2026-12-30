@@ -102,32 +102,30 @@ const PickerSheet: React.FC<PickerSheetProps> = ({ open, title, onClose, childre
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="m3-sheet-enter flex max-h-[82dvh] w-full flex-col overflow-hidden rounded-t-[26px] px-4 pt-2.5 pb-5 outline-none"
+        className="m3-sheet-enter flex max-h-[82dvh] w-full flex-col overflow-hidden rounded-t-[26px] px-4 pt-2 pb-4 outline-none"
         style={{
           backgroundColor: 'var(--bg-surface)',
           border: '1px solid var(--border-strong)',
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div
-          className="mx-auto mb-2 h-1 w-10 shrink-0 rounded-full"
-          style={{ backgroundColor: 'var(--border-strong)' }}
-        />
-        <div className="hairline-b mb-2.5 flex shrink-0 items-center justify-between gap-3 pb-2.5">
-          <h2 className="min-w-0 truncate text-base font-semibold" style={{ color: 'var(--text-primary)' }}>
-            {title}
-          </h2>
+        {/* ADR-090: picker senza titolo visibile — solo handle + X, lista subito sotto. */}
+        <div className="relative mb-1.5 flex h-11 shrink-0 items-center justify-center sm:h-9">
+          <div
+            className="h-1 w-10 rounded-full"
+            style={{ backgroundColor: 'var(--border-strong)' }}
+          />
           <button
             type="button"
             onClick={onClose}
             aria-label={`Chiudi ${title.toLowerCase()}`}
-            className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-[var(--bg-elevated)]"
+            className="absolute top-0 right-0 flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-[var(--bg-elevated)] sm:h-9 sm:w-9"
             style={{ color: 'var(--text-muted)' }}
           >
             <X size={18} strokeWidth={1.6} />
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{children}</div>
+        <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain">{children}</div>
       </div>
     </div>,
     document.body
@@ -534,6 +532,7 @@ export const AccountSelect: React.FC<AccountSelectProps> = ({
           key={acc.id}
           type="button"
           data-account-option={acc.id}
+          data-account-selected={active ? 'true' : undefined}
           onClick={() => {
             onChange(acc.id);
             setOpen(false);
@@ -544,25 +543,32 @@ export const AccountSelect: React.FC<AccountSelectProps> = ({
               : 'min-h-[44px] rounded-lg px-3 py-1.5 sm:min-h-[36px] sm:rounded-md sm:px-2.5 sm:py-1'
           }`}
           style={{
-            backgroundColor: active ? 'var(--accent-soft)' : 'transparent',
+            backgroundColor: active ? 'var(--accent-fill)' : 'transparent',
             paddingLeft:
               depth > 0 && !collapsiblePockets ? 24 + (depth - 1) * 12 : undefined,
           }}
         >
           <span className="flex min-w-0 items-center gap-2.5">
             {depth > 0 && !collapsiblePockets && (
-              <span aria-hidden="true" className="flex shrink-0 items-center" style={{ color: 'var(--text-muted)' }}>
+              <span
+                aria-hidden="true"
+                className="flex shrink-0 items-center"
+                style={{ color: active ? 'var(--on-accent)' : 'var(--text-muted)' }}
+              >
                 <CornerDownRight size={13} strokeWidth={1.5} />
               </span>
             )}
-            <span style={{ color: active ? 'var(--accent-primary)' : 'var(--text-muted)' }}>
+            <span style={{ color: active ? 'var(--on-accent)' : 'var(--text-muted)' }}>
               <AccountIcon account={acc} size={isSheet ? 18 : 15} showBroker />
             </span>
             <span className="min-w-0">
               <span className="flex items-center gap-1.5">
                 <span
                   className={`truncate font-medium leading-tight ${isSheet ? 'text-sm' : 'text-sm sm:text-xs'}`}
-                  style={{ color: active ? 'var(--accent-primary)' : 'var(--text-primary)' }}
+                  style={{
+                    color: active ? 'var(--on-accent)' : 'var(--text-primary)',
+                    fontWeight: active ? 600 : undefined,
+                  }}
                 >
                   {acc.name}
                 </span>
@@ -570,7 +576,11 @@ export const AccountSelect: React.FC<AccountSelectProps> = ({
                   <span
                     data-pocket-badge
                     className="shrink-0 rounded px-1.5 py-0.5 text-[10px] leading-none font-medium"
-                    style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-primary)' }}
+                    style={
+                      active
+                        ? { backgroundColor: 'rgba(248, 250, 252, 0.18)', color: 'var(--on-accent)' }
+                        : { backgroundColor: 'var(--accent-soft)', color: 'var(--accent-primary)' }
+                    }
                   >
                     Pocket
                   </span>
@@ -579,7 +589,10 @@ export const AccountSelect: React.FC<AccountSelectProps> = ({
               {showInstitution && (
                 <span
                   className={`block truncate leading-tight ${isSheet ? 'text-xs' : 'text-[10px]'}`}
-                  style={{ color: 'var(--text-muted)' }}
+                  style={{
+                    color: active ? 'var(--on-accent)' : 'var(--text-muted)',
+                    opacity: active ? 0.78 : undefined,
+                  }}
                 >
                   {institutionLabel}
                 </span>
@@ -588,11 +601,6 @@ export const AccountSelect: React.FC<AccountSelectProps> = ({
           </span>
           <span className="flex shrink-0 items-center gap-2">
             <span className="flex shrink-0 flex-col items-end gap-0.5">
-              {acc.isDefault && (
-                <span className="text-[10px] leading-none" style={{ color: 'var(--accent-primary)' }}>
-                  Default
-                </span>
-              )}
               {optionBalance !== null && (
                 <span
                   data-account-balance={acc.id}
@@ -602,20 +610,22 @@ export const AccountSelect: React.FC<AccountSelectProps> = ({
                   style={{
                     color: privacyMode
                       ? active
-                        ? 'var(--accent-primary)'
+                        ? 'var(--on-accent)'
                         : 'var(--text-secondary)'
+                      : active
+                      ? 'var(--on-accent)'
                       : optionBalance < 0
                       ? 'var(--semantic-negative)'
-                      : active
-                      ? 'var(--accent-primary)'
+                      : optionBalance > 0
+                      ? 'var(--semantic-positive)'
                       : 'var(--text-secondary)',
+                    fontWeight: active ? 600 : undefined,
                   }}
                 >
                   {formatEur(optionBalance, { masked: privacyMode })}
                 </span>
               )}
             </span>
-            {active && <Check size={16} strokeWidth={2} className="shrink-0" style={{ color: 'var(--accent-primary)' }} />}
           </span>
         </button>
       );
@@ -981,13 +991,35 @@ export const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
               onClick={(e) => e.stopPropagation()}
             >
               <div
-                className="mx-auto mb-2 h-1 w-9 shrink-0 rounded-full sm:hidden"
+                className="mx-auto mb-1 h-1 w-9 shrink-0 rounded-full sm:hidden"
                 style={{ backgroundColor: 'var(--border-strong)' }}
               />
-              <div className="mb-2 flex items-center justify-between gap-3">
-                <h2 className="min-w-0 truncate text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-                  Scegli data
-                </h2>
+              {/* ADR-090: niente titolo "Scegli data"; X compatta nella riga del mese. */}
+              <div className="mb-2 flex items-center justify-between gap-1">
+                <button
+                  type="button"
+                  onClick={prevMonth}
+                  className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl hover:bg-[var(--bg-elevated)]"
+                  style={{ color: 'var(--text-secondary)' }}
+                  aria-label="Mese precedente"
+                >
+                  <ChevronLeft size={17} strokeWidth={1.75} />
+                </button>
+                <span
+                  className="min-w-0 flex-1 text-center text-sm font-semibold tabular-nums"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  {MONTHS_IT[viewMonth]} {viewYear}
+                </span>
+                <button
+                  type="button"
+                  onClick={nextMonth}
+                  className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl hover:bg-[var(--bg-elevated)]"
+                  style={{ color: 'var(--text-secondary)' }}
+                  aria-label="Mese successivo"
+                >
+                  <ChevronRight size={17} strokeWidth={1.75} />
+                </button>
                 <button
                   type="button"
                   onClick={() => onOpenChange(false)}
@@ -996,30 +1028,6 @@ export const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
                   style={{ color: 'var(--text-muted)' }}
                 >
                   <X size={17} strokeWidth={1.5} />
-                </button>
-              </div>
-
-              <div className="mb-2 flex items-center justify-between">
-                <button
-                  type="button"
-                  onClick={prevMonth}
-                  className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl hover:bg-[var(--bg-elevated)]"
-                  style={{ color: 'var(--text-secondary)' }}
-                  aria-label="Mese precedente"
-                >
-                  <ChevronLeft size={17} strokeWidth={1.75} />
-                </button>
-                <span className="text-sm font-semibold tabular-nums" style={{ color: 'var(--text-primary)' }}>
-                  {MONTHS_IT[viewMonth]} {viewYear}
-                </span>
-                <button
-                  type="button"
-                  onClick={nextMonth}
-                  className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl hover:bg-[var(--bg-elevated)]"
-                  style={{ color: 'var(--text-secondary)' }}
-                  aria-label="Mese successivo"
-                >
-                  <ChevronRight size={17} strokeWidth={1.75} />
                 </button>
               </div>
 

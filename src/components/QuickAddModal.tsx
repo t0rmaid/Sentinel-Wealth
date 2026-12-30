@@ -274,7 +274,8 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
         accounts.find((a) => a.id !== defAccId)?.id ??
         defAccId;
       setTab(initialTab);
-      setIsReimbursement(false);
+      // ADR-090: le nuove entrate partono da Rimborso; Guadagno resta a destra nel selettore.
+      setIsReimbursement(initialTab === 'income');
       setAmountText('');
       setDate(todayIso);
       setAccountId(defAccId);
@@ -546,7 +547,7 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
         </span>
         <textarea
           rows={2}
-          placeholder="Aggiungi una nota…"
+          placeholder="Aggiungi nota"
           aria-label="Note"
           value={note}
           onChange={(e) => setNote(e.target.value)}
@@ -737,7 +738,7 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
               </div>
             </div>
 
-            {/* ADR-089: Guadagno | Rimborso come vero selettore segmentato */}
+            {/* ADR-089/090: Rimborso | Guadagno — Rimborso a sinistra e preselezionato di default */}
             {tab === 'income' && (
               <div
                 role="group"
@@ -750,16 +751,6 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
               >
                 <button
                   type="button"
-                  data-segment="income"
-                  aria-pressed={!isReimbursement}
-                  onClick={() => handleSetReimbursement(false)}
-                  className="quickadd-seg m3-pressable flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[11px] px-2.5 text-sm sm:min-h-9"
-                >
-                  <ArrowDownLeft size={15} strokeWidth={1.75} />
-                  <span>Guadagno</span>
-                </button>
-                <button
-                  type="button"
                   data-segment="reimb"
                   aria-pressed={isReimbursement}
                   onClick={() => handleSetReimbursement(true)}
@@ -767,6 +758,16 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
                 >
                   <RotateCcw size={15} strokeWidth={1.75} />
                   <span>Rimborso</span>
+                </button>
+                <button
+                  type="button"
+                  data-segment="income"
+                  aria-pressed={!isReimbursement}
+                  onClick={() => handleSetReimbursement(false)}
+                  className="quickadd-seg m3-pressable flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[11px] px-2.5 text-sm sm:min-h-9"
+                >
+                  <ArrowDownLeft size={15} strokeWidth={1.75} />
+                  <span>Guadagno</span>
                 </button>
               </div>
             )}
@@ -829,13 +830,6 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
                     <input
                       type="text"
                       autoComplete="off"
-                      placeholder={
-                        tab === 'income'
-                          ? isReimbursement
-                            ? 'Es. Luca Bianchi'
-                            : 'Es. Azienda Srl'
-                          : 'Es. Esselunga'
-                      }
                       aria-label={tab === 'income' ? 'Da' : 'Beneficiario'}
                       value={payeeText}
                       onBlur={() => window.setTimeout(() => setShowPayeeMenu(false), 140)}

@@ -73,28 +73,17 @@ export const CategoryIconPicker: React.FC<CategoryIconPickerProps> = ({
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div
-          className="mx-auto mb-2.5 h-1 w-10 shrink-0 rounded-full sm:hidden"
-          style={{ backgroundColor: 'var(--border-strong)' }}
-        />
-
-        <div className="hairline-b mb-3 flex shrink-0 items-center justify-between gap-2 pb-3">
-          <h2
-            className="flex items-center gap-2 text-[13px] font-semibold tracking-[0.08em] uppercase"
-            style={{ color: 'var(--text-secondary)' }}
-          >
-            <span
-              className="inline-block h-3.5 w-[3px] shrink-0 rounded-full"
-              style={{ backgroundColor: 'var(--accent-primary)' }}
-              aria-hidden="true"
-            />
-            Scegli icona
-          </h2>
+        {/* ADR-090: picker senza titolo visibile — solo handle + X, ricerca subito sotto. */}
+        <div className="relative mb-2 flex h-11 shrink-0 items-center justify-center sm:h-9">
+          <div
+            className="h-1 w-10 shrink-0 rounded-full sm:hidden"
+            style={{ backgroundColor: 'var(--border-strong)' }}
+          />
           <button
             type="button"
             onClick={onClose}
             aria-label="Chiudi scelta icona"
-            className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-[var(--bg-elevated)] sm:h-9 sm:w-9"
+            className="absolute top-0 right-0 flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-[var(--bg-elevated)] sm:h-9 sm:w-9"
             style={{ color: 'var(--text-muted)' }}
           >
             <X size={18} strokeWidth={1.6} />
