@@ -276,7 +276,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
             className="text-right text-[15px] font-semibold tabular-nums whitespace-nowrap sm:text-sm"
             style={{ color: balanceColor(bal) }}
           >
-            <FormattedAmount cents={bal} decimalClassName="text-[0.74em] opacity-55 font-medium" />
+            <FormattedAmount cents={bal} decimalClassName="text-[0.68em] opacity-[0.42] font-medium" />
           </div>
           <ChevronRight
             size={15}

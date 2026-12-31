@@ -12,6 +12,7 @@ export interface HomeSectionLike {
  */
 const CANONICAL_HOME_SECTION_LABELS: Partial<Record<HomeSectionId, string>> = {
   chart: 'Grafico',
+  heatmap: 'Heat Map 12M',
 };
 
 export function normalizeHomeSectionLabel(id: HomeSectionId, label: string): string {
@@ -26,7 +27,7 @@ export function normalizeHomeSections<T extends HomeSectionLike>(sections: T[]):
   // Aggiunge la nuova sezione opzionale Heat map ai vault salvati in precedenza (OFF di default).
   if (!normalized.some((s) => s.id === 'heatmap')) {
     const chartIdx = normalized.findIndex((s) => s.id === 'chart');
-    const heatmapItem = { id: 'heatmap', label: 'Heat map mese', enabled: false } as T;
+    const heatmapItem = { id: 'heatmap', label: 'Heat Map 12M', enabled: false } as T;
     if (chartIdx >= 0) {
       normalized.splice(chartIdx + 1, 0, heatmapItem);
     } else {
