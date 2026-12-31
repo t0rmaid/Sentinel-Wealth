@@ -3,6 +3,7 @@ import type {
   EtfLot,
   InvestmentAsset,
 } from '../types';
+import { normalizeDecimalAmount } from './format';
 
 /** ADR-039: soglia oltre la quale un prezzo automatico è considerato "stale". */
 export const PRICE_STALE_DAYS = 3;
@@ -29,9 +30,9 @@ export function parsePositiveQuantity(raw: string): number | null {
 
 /** Come parseItalianAmountToCents ma accetta anche 0 (es. commissioni). */
 export function parseEuroToCentsAllowZero(raw: string): number | null {
-  const cleaned = raw.trim().replace(/\s/g, '').replace('€', '').replace(/\./g, '').replace(',', '.');
-  if (!cleaned) return null;
-  const num = Number(cleaned);
+  const normalized = normalizeDecimalAmount(raw);
+  if (normalized === null) return null;
+  const num = Number(normalized);
   if (!Number.isFinite(num) || num < 0) return null;
   return Math.round(num * 100);
 }

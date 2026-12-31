@@ -516,13 +516,9 @@ export function unlockVault(
 
 export function persistState(state: PersistedState): Promise<void> {
   return runStorageExclusive(async () => {
-    if (!dbInstance) {
-      const SQL = await getSqlJs();
-      dbInstance = new SQL.Database();
-      dbInstance.run(SCHEMA_SQL);
-      ensureMigrations(dbInstance);
-      persistedSnapshot = null;
-    }
+    // ADR-047: non ricreare mai un DB vuoto implicitamente. Se il database non è
+    // inizializzato/sbloccato, il salvataggio deve fallire senza toccare il caveau.
+    if (!dbInstance) throw new Error('Database non inizializzato.');
     const changes = diffTables(state, persistedSnapshot);
     const hasChanges = Object.values(changes).some(Boolean);
     if (!hasChanges) return;
@@ -699,15 +695,18 @@ export function exportRawVaultBytes(): Promise<Uint8Array | null> {
 }
 
 /** ADR-043: dimentica la chiave di sessione e chiude il database in memoria. */
-export function lockVault(): void {
-  vaultKeyMaterial = null;
-  persistedSnapshot = null;
-  try {
-    dbInstance?.close();
-  } catch {
-    // ignore
-  }
-  dbInstance = null;
+export function lockVault(): Promise<void> {
+  // Serializzato con la coda di storage: nessuna scrittura può sovrapporsi al lock.
+  return runStorageExclusive(async () => {
+    vaultKeyMaterial = null;
+    persistedSnapshot = null;
+    try {
+      dbInstance?.close();
+    } catch {
+      // ignore
+    }
+    dbInstance = null;
+  });
 }
 
 function writeAllToDb(

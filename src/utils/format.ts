@@ -206,12 +206,80 @@ export function formatDateAxis(isoDate: string, spanDays: number): string {
   return date.toLocaleDateString('it-IT', { month: 'short', year: '2-digit' });
 }
 
+/**
+ * Normalizza un importo digitato in formato italiano ("1.234,56", "12,5") o con
+ * punto decimale ("12.5", "1234.50", "1,234.56") in una stringa numerica con
+ * punto decimale. I separatori delle migliaia vengono rimossi; input non valido
+ * restituisce null.
+ */
+export function normalizeDecimalAmount(raw: string): string | null {
+  let s = raw.trim().replace(/\s/g, '').replace(/€/g, '');
+  if (!s) return null;
+  let sign = '';
+  if (s.startsWith('-') || s.startsWith('+')) {
+    if (s.startsWith('-')) sign = '-';
+    s = s.slice(1);
+  }
+  if (!s || !/^[0-9.,]+$/.test(s)) return null;
+  if (/^[.,]|[.,]$/.test(s) || /[.,]{2}/.test(s)) return null;
+  const hasDot = s.includes('.');
+  const hasComma = s.includes(',');
+  let normalized: string;
+  if (hasDot && hasComma) {
+    const lastDot = s.lastIndexOf('.');
+    const lastComma = s.lastIndexOf(',');
+    if (lastComma > lastDot) {
+      if (s.indexOf(',') !== lastComma) return null;
+      normalized = `${s.slice(0, lastComma).replace(/\./g, '')}.${s.slice(lastComma + 1)}`;
+    } else {
+      if (s.indexOf('.') !== lastDot) return null;
+      normalized = `${s.slice(0, lastDot).replace(/,/g, '')}.${s.slice(lastDot + 1)}`;
+    }
+  } else if (hasComma) {
+    const parts = s.split(',');
+    if (parts.length > 2) return null;
+    normalized = `${parts[0]}.${parts[1]}`;
+  } else if (hasDot) {
+    const parts = s.split('.');
+    if (parts.length > 2) {
+      const last = parts[parts.length - 1];
+      if (last.length >= 1 && last.length <= 2) {
+        normalized = `${parts.slice(0, -1).join('')}.${last}`;
+      } else {
+        if (parts.slice(1).some((part) => part.length !== 3)) return null;
+        normalized = parts.join('');
+      }
+    } else {
+      const [intPart, fracPart] = parts;
+      // "10.500" in italiano sono migliaia; "10.50" / "0.500" sono decimali.
+      if (intPart !== '0' && fracPart.length === 3) {
+        normalized = `${intPart}${fracPart}`;
+      } else {
+        normalized = `${intPart}.${fracPart}`;
+      }
+    }
+  } else {
+    normalized = s;
+  }
+  if (!/^\d+(?:\.\d+)?$/.test(normalized)) return null;
+  return sign + normalized;
+}
+
+/** Converte un importo con segno (anche 0) in centesimi; null se non valido. */
+export function parseSignedEuroToCents(raw: string): number | null {
+  const normalized = normalizeDecimalAmount(raw);
+  if (normalized === null) return null;
+  const num = Number(normalized);
+  if (!Number.isFinite(num)) return null;
+  const cents = Math.round(num * 100);
+  if (!Number.isFinite(cents)) return null;
+  return Object.is(cents, -0) ? 0 : cents;
+}
+
 export function parseItalianAmountToCents(raw: string): number | null {
-  const cleaned = raw.trim().replace(/\s/g, '').replace('€', '').replace(/\./g, '').replace(',', '.');
-  if (!cleaned) return null;
-  const num = Number(cleaned);
-  if (!Number.isFinite(num) || num <= 0) return null;
-  return Math.round(num * 100);
+  const cents = parseSignedEuroToCents(raw);
+  if (cents === null || cents <= 0) return null;
+  return cents;
 }
 
 export function formatFileSize(bytes: number): string {

@@ -8,6 +8,7 @@ import {
   getLocalIsoDateFromIso,
   normalizeDateFormat,
   parseItalianAmountToCents,
+  parseSignedEuroToCents,
 } from '../format';
 
 describe('date locali (ADR-047)', () => {
@@ -62,11 +63,31 @@ describe('parseItalianAmountToCents', () => {
     expect(parseItalianAmountToCents(' 10 ')).toBe(1000);
   });
 
+  it('accetta il punto decimale senza moltiplicare gli importi', () => {
+    expect(parseItalianAmountToCents('10.50')).toBe(1050);
+    expect(parseItalianAmountToCents('10.5')).toBe(1050);
+    expect(parseItalianAmountToCents('1.500.50')).toBe(150050);
+    expect(parseItalianAmountToCents('1,234.56')).toBe(123456);
+    expect(parseItalianAmountToCents('10.500')).toBe(1050000);
+    expect(parseItalianAmountToCents('€ 1.234,56')).toBe(123456);
+  });
+
   it('rifiuta valori vuoti, non numerici o non positivi', () => {
     expect(parseItalianAmountToCents('')).toBeNull();
     expect(parseItalianAmountToCents('0')).toBeNull();
     expect(parseItalianAmountToCents('-5')).toBeNull();
     expect(parseItalianAmountToCents('abc')).toBeNull();
+    expect(parseItalianAmountToCents('1,2,3')).toBeNull();
+    expect(parseItalianAmountToCents('10..50')).toBeNull();
+    expect(parseItalianAmountToCents('10,')).toBeNull();
+  });
+
+  it('parseSignedEuroToCents gestisce segno e zero', () => {
+    expect(parseSignedEuroToCents('-1.234,56')).toBe(-123456);
+    expect(parseSignedEuroToCents('0')).toBe(0);
+    expect(parseSignedEuroToCents('10.50')).toBe(1050);
+    expect(parseSignedEuroToCents('')).toBeNull();
+    expect(parseSignedEuroToCents('non-valido')).toBeNull();
   });
 });
 

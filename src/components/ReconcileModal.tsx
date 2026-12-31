@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Scale, X } from 'lucide-react';
 import type { Account, Category, TransactionKind } from '../types';
-import { formatEur } from '../utils/format';
+import { formatEur, parseSignedEuroToCents } from '../utils/format';
 import { CategorySelect } from './CustomPickers';
 import { useModalA11y } from '../hooks/useModalA11y';
 
@@ -51,18 +51,7 @@ export const ReconcileModal: React.FC<ReconcileModalProps> = ({
 
   if (!open || !account) return null;
 
-  const parseSignedCents = (raw: string): number | null => {
-    const trimmed = raw.trim();
-    if (!trimmed) return null;
-    const neg = trimmed.startsWith('-');
-    const cleaned = trimmed.replace(/^-/, '').replace(/\s/g, '').replace('€', '').replace(/\./g, '').replace(',', '.');
-    const num = Number(cleaned);
-    if (!Number.isFinite(num)) return null;
-    const cents = Math.round(num * 100);
-    return neg ? -cents : cents;
-  };
-
-  const targetCents = parseSignedCents(realText);
+  const targetCents = parseSignedEuroToCents(realText);
   const deltaCents = targetCents !== null ? targetCents - currentBalanceCents : 0;
 
   const handleSubmit = (e: React.FormEvent) => {

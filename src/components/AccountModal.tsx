@@ -11,7 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import type { Account, AccountType } from '../types';
-import { formatEur, getLocalIsoDate, parseItalianAmountToCents } from '../utils/format';
+import { formatEur, getLocalIsoDate, parseSignedEuroToCents } from '../utils/format';
 import { newId } from '../utils/ids';
 import { normalizeInstitutionLabel, resolveBankLogoId } from '../utils/bankLogos';
 import { TRASH_RETENTION_DAYS } from '../utils/trash';
@@ -195,15 +195,19 @@ export const AccountModal: React.FC<AccountModalProps> = ({
       ? [...parentCandidates, currentParent]
       : parentCandidates;
 
-  const parseSignedCents = (raw: string): number => {
-    const trimmed = raw.trim();
-    const neg = trimmed.startsWith('-');
-    const abs = trimmed.replace(/^-/, '');
-    const cleaned = abs.replace(/\s/g, '').replace('€', '').replace(/\./g, '').replace(',', '.');
-    const num = Number(cleaned);
-    if (!Number.isFinite(num)) return 0;
-    const cents = Math.round(num * 100);
-    return neg ? -cents : cents;
+  const parsedInitialCents = initialBalanceText.trim() ? parseSignedEuroToCents(initialBalanceText) : 0;
+  const parsedLimitCents = limitText.trim() ? parseSignedEuroToCents(limitText) : 0;
+
+  const validateAmounts = (): boolean => {
+    if (parsedInitialCents === null) {
+      setError('Inserisci un saldo iniziale valido.');
+      return false;
+    }
+    if (isCard && (parsedLimitCents === null || parsedLimitCents < 0)) {
+      setError('Inserisci un plafond valido.');
+      return false;
+    }
+    return true;
   };
 
   const buildAccount = (overrideArchived?: boolean): Account => {
@@ -213,7 +217,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
       name: effectiveName,
       type: isCard ? 'card' : type,
       institution: normalizeInstitutionLabel(institutionTrimmed) || undefined,
-      initialBalanceCents: parseSignedCents(initialBalanceText),
+      initialBalanceCents: parsedInitialCents ?? 0,
       initialBalanceDate: editingAccount?.initialBalanceDate ?? todayIso,
       isPinned: editingAccount?.isPinned ?? false,
       isDefault: editingAccount?.isDefault ?? false,
@@ -227,7 +231,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
       parentAccountId: pocketActive ? parentAccountId || undefined : undefined,
       ...(isCard
         ? {
-            creditLimitCents: parseItalianAmountToCents(limitText) ?? 0,
+            creditLimitCents: parsedLimitCents ?? 0,
             statementCloseDay: Math.max(1, Math.min(31, Number(closeDay) || 31)),
             debitDay: Math.max(1, Math.min(28, Number(debitDay) || 10)),
             linkedCheckingAccountId: linkedId || undefined,
@@ -264,6 +268,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
       return;
     }
     if (!validatePocket()) return;
+    if (!validateAmounts()) return;
     onSave(buildAccount());
     onClose();
   };
@@ -275,6 +280,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
       return;
     }
     if (!validatePocket()) return;
+    if (!validateAmounts()) return;
     onSave(buildAccount(!isArchived));
     onClose();
   };

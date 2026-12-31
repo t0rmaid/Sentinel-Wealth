@@ -10,6 +10,8 @@ interface BudgetViewProps {
   initialMonthKey?: string | null;
   onClearInitialMonth?: () => void;
   onOpenMonthMovements?: (monthKey: string, kind: 'all' | TransactionKind) => void;
+  sortDesc: boolean;
+  onToggleSortDesc: () => void;
 }
 
 const MONTH_NAMES = [
@@ -42,32 +44,17 @@ export const BudgetView: React.FC<BudgetViewProps> = ({
   initialMonthKey = null,
   onClearInitialMonth,
   onOpenMonthMovements,
+  sortDesc,
+  onToggleSortDesc,
 }) => {
   const currentYear = Number(getLocalIsoDate().slice(0, 4));
   const [selectedYear, setSelectedYear] = useState<number>(() =>
     initialMonthKey ? Number(initialMonthKey.slice(0, 4)) : Number(getLocalIsoDate().slice(0, 4))
   );
-  const [sortDesc, setSortDesc] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem('pw_budget_sort_desc') === 'true';
-    } catch {
-      return false;
-    }
-  });
   const [detailMonthKey, setDetailMonthKey] = useState<string | null>(initialMonthKey);
   const [txMenuOpen, setTxMenuOpen] = useState<boolean>(false);
 
-  const toggleSortDesc = () => {
-    setSortDesc((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem('pw_budget_sort_desc', String(next));
-      } catch {
-        // ignore storage errors
-      }
-      return next;
-    });
-  };
+  const toggleSortDesc = onToggleSortDesc;
   // All categories start expanded by default; clicking adds/removes from collapsed set
   const [collapsedCatIds, setCollapsedCatIds] = useState<Set<string>>(() => new Set());
 
@@ -112,7 +99,7 @@ export const BudgetView: React.FC<BudgetViewProps> = ({
       let count = 0;
       for (const tx of transactions) {
         if (!tx.date.startsWith(key)) continue;
-        if (tx.isDebtCreditMove) continue;
+        if (tx.isDebtCreditMove || tx.kind === 'transfer') continue;
         count += 1;
         if (tx.kind === 'income' && tx.isReimbursement) {
           exp -= tx.amountCents;

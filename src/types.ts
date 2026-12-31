@@ -203,6 +203,8 @@ export interface RecurringTrashEntry extends TrashEntryBase {
 export interface DebtCreditTrashEntry extends TrashEntryBase {
   kind: 'debt_credit';
   debtCredit: DebtCredit;
+  /** Movimenti collegati (iniziale e rimborsi) rimossi insieme alla voce. */
+  transactions?: Transaction[];
 }
 
 export interface PayeeTrashEntry extends TrashEntryBase {

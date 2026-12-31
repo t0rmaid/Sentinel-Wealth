@@ -17,6 +17,7 @@ import {
   Moon,
   PieChart as PieChartIcon,
   Plus,
+  RefreshCw,
   Repeat,
   Search,
   Settings,
@@ -286,6 +287,8 @@ export function App() {
   const [vaultEncrypted, setVaultEncrypted] = useState(false);
   const [vaultLocked, setVaultLocked] = useState(false);
   const [vaultCorrupt, setVaultCorrupt] = useState(false);
+  const [bootError, setBootError] = useState<string | null>(null);
+  const [bootAttempt, setBootAttempt] = useState(0);
   const [autoLockMinutes, setAutoLockMinutes] = useState<number>(0);
   const [backupImportRequest, setBackupImportRequest] = useState<Uint8Array | null>(null);
   const [backupImportError, setBackupImportError] = useState<string | null>(null);
@@ -389,6 +392,7 @@ export function App() {
   const [homeSections, setHomeSections] = useState<HomeSectionConfig[]>(DEFAULT_HOME_SECTIONS);
   const [recentTxLimit, setRecentTxLimit] = useState<number>(6);
   const [showTransfersInRecent, setShowTransfersInRecent] = useState<boolean>(true);
+  const [budgetSortDesc, setBudgetSortDesc] = useState<boolean>(false);
   const [defaultExpenseAccountId, setDefaultExpenseAccountId] = useState<string>('acc-cc');
   const [defaultIncomeAccountId, setDefaultIncomeAccountId] = useState<string>('acc-cc');
   const [periodGrouping, setPeriodGrouping] = useState<PeriodGrouping>('month');
@@ -587,6 +591,7 @@ export function App() {
         : [{ id: 'netWorth', label: 'Patrimonio netto', enabled: true }, ...savedSections]
     );
     setShowTransfersInRecent(st.prefs.showTransfersInRecent ?? true);
+    setBudgetSortDesc(Boolean(st.prefs.budgetSortDesc));
     setDefaultExpenseAccountId(st.prefs.defaultExpenseAccountId ?? st.accounts.find((a) => a.isDefault)?.id ?? st.accounts[0]?.id ?? '');
     setDefaultIncomeAccountId(st.prefs.defaultIncomeAccountId ?? st.accounts.find((a) => a.isDefault)?.id ?? st.accounts[0]?.id ?? '');
     setPeriodGrouping(st.prefs.periodGrouping ?? 'month');
@@ -639,6 +644,8 @@ export function App() {
     applyLoadedState(loaded);
     setVaultEncrypted(isVaultEncryptionActive());
     setVaultLocked(false);
+    setVaultCorrupt(false);
+    setBootError(null);
     setDbReady(true);
 
     // Support direct home-screen shortcut/widget ?action=expense or native quick_action extra
@@ -674,6 +681,7 @@ export function App() {
   // Boot real SQLite database + run idempotent recurring rules
   useEffect(() => {
     let active = true;
+    setBootError(null);
     initDatabase(makeDemoSeed())
       .then((loaded) => {
         if (!active) return;
@@ -694,14 +702,18 @@ export function App() {
           setVaultCorrupt(true);
           return;
         }
+        // Errore generico di lettura/init: NON caricare il seed demo e NON rendere
+        // pronto il DB, altrimenti il salvataggio potrebbe sovrascrivere il caveau.
         console.error('SQLite init failed:', err);
-        setDbReady(true);
+        setDbReady(false);
+        setVaultLocked(false);
+        setBootError(err instanceof Error && err.message ? err.message : 'Errore imprevisto');
       });
     return () => {
       active = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [bootAttempt]);
 
   // ADR-056: gestisce il tap sul widget 1x1 / shortcut quando l'app è già aperta e sbloccata.
   useEffect(() => {
@@ -772,7 +784,7 @@ export function App() {
       palette,
       recentTxLimit,
       homeSections,
-      budgetSortDesc: localStorage.getItem('pw_budget_sort_desc') === 'true',
+      budgetSortDesc,
       showTransfersInRecent,
       defaultExpenseAccountId,
       defaultIncomeAccountId,
@@ -822,8 +834,10 @@ export function App() {
     valuations,
     trash,
     theme,
+    palette,
     recentTxLimit,
     homeSections,
+    budgetSortDesc,
     showTransfersInRecent,
     defaultExpenseAccountId,
     defaultIncomeAccountId,
@@ -1453,8 +1467,30 @@ export function App() {
       if (!debtsCreditsRef.current.some((d) => d.id === dc.id)) {
         setDebtsCredits((prev) => (prev.some((d) => d.id === dc.id) ? prev : [dc, ...prev]));
       }
+      // Ripristina anche i movimenti collegati (iniziale e rimborsi) se il conto esiste ancora.
+      const accs = accountsRef.current;
+      const existingTxIds = new Set(transactionsRef.current.map((t) => t.id));
+      let skipped = 0;
+      const restorableTx: Transaction[] = [];
+      for (const tx of entry.transactions ?? []) {
+        if (existingTxIds.has(tx.id)) continue;
+        const accountOk =
+          accs.some((a) => a.id === tx.accountId) &&
+          (tx.kind !== 'transfer' || !tx.toAccountId || accs.some((a) => a.id === tx.toAccountId));
+        if (accountOk) restorableTx.push(tx);
+        else skipped += 1;
+      }
+      if (restorableTx.length > 0) {
+        setTransactions((prev) => {
+          const ids = new Set(prev.map((t) => t.id));
+          return [...restorableTx.filter((t) => !ids.has(t.id)), ...prev];
+        });
+      }
       setTrash((prev) => prev.filter((e) => e.id !== entry.id));
-      showToast(dc.direction === 'credit' ? 'Credito ripristinato' : 'Debito ripristinato');
+      const baseToast = dc.direction === 'credit' ? 'Credito ripristinato' : 'Debito ripristinato';
+      showToast(
+        skipped > 0 ? `${baseToast} (${skipped} movimenti collegati non ripristinabili)` : baseToast
+      );
       return true;
     }
 
@@ -1837,8 +1873,13 @@ export function App() {
   const handleDeleteRepayment = (debtCreditId: string, repaymentId: string) => {
     const dc = debtsCreditsRef.current.find((d) => d.id === debtCreditId);
     if (!dc) return;
-    const repay = (dc.repayments ?? []).find((r) => r.id === repaymentId);
+    const repaymentsBefore = dc.repayments ?? [];
+    const repay = repaymentsBefore.find((r) => r.id === repaymentId);
     if (!repay) return;
+    const repayIndex = repaymentsBefore.findIndex((r) => r.id === repaymentId);
+    const repayTx = repay.txId
+      ? transactionsRef.current.find((t) => t.id === repay.txId)
+      : undefined;
     if (repay.txId) {
       setTransactions((prev) => prev.filter((t) => t.id !== repay.txId));
     }
@@ -1853,24 +1894,49 @@ export function App() {
         };
       })
     );
-    showToast('Rimborso rimosso');
+    showToast('Rimborso rimosso', {
+      label: 'Annulla',
+      onClick: () => {
+        if (repayTx) {
+          setTransactions((prev) =>
+            prev.some((t) => t.id === repayTx.id) ? prev : [repayTx, ...prev]
+          );
+        }
+        setDebtsCredits((prev) =>
+          prev.map((d) => {
+            if (d.id !== debtCreditId) return d;
+            const list = d.repayments ?? [];
+            if (list.some((r) => r.id === repaymentId)) return d;
+            const nextRepayments = [...list];
+            nextRepayments.splice(Math.min(Math.max(repayIndex, 0), nextRepayments.length), 0, repay);
+            return {
+              ...d,
+              settledCents: Math.min(d.principalCents, d.settledCents + repay.amountCents),
+              repayments: nextRepayments,
+            };
+          })
+        );
+      },
+    });
   };
 
   const handleDeleteDebt = (id: string) => {
     const dc = debtsCreditsRef.current.find((d) => d.id === id);
     if (!dc) return;
-    const entry: TrashEntry = {
-      id: makeTrashEntryId(),
-      kind: 'debt_credit',
-      deletedAt: new Date().toISOString(),
-      debtCredit: dc,
-    };
     const linkedTxIds = new Set<string>();
     if (dc.initialTxId) linkedTxIds.add(dc.initialTxId);
     (dc.repayments ?? []).forEach((r) => {
       if (r.txId) linkedTxIds.add(r.txId);
     });
-    if (linkedTxIds.size > 0) {
+    const linkedTransactions = transactionsRef.current.filter((t) => linkedTxIds.has(t.id));
+    const entry: TrashEntry = {
+      id: makeTrashEntryId(),
+      kind: 'debt_credit',
+      deletedAt: new Date().toISOString(),
+      debtCredit: dc,
+      transactions: linkedTransactions,
+    };
+    if (linkedTransactions.length > 0) {
       setTransactions((prev) => prev.filter((t) => !linkedTxIds.has(t.id)));
     }
     setDebtsCredits((prev) => prev.filter((d) => d.id !== id));
@@ -1945,6 +2011,11 @@ export function App() {
     setTrash(nextTrash);
     setIsDemoMode(false);
     setView('dashboard');
+    const nextExpenseDefault =
+      result.accounts.find((a) => a.isDefault)?.id ?? result.accounts[0]?.id ?? '';
+    const nextIncomeDefault = nextExpenseDefault;
+    setDefaultExpenseAccountId(nextExpenseDefault);
+    setDefaultIncomeAccountId(nextIncomeDefault);
     const nextState: PersistedState = {
       accounts: result.accounts,
       categories: result.categories,
@@ -1956,7 +2027,12 @@ export function App() {
       assets,
       valuations,
       trash: nextTrash,
-      prefs: { ...buildPersistedState().prefs, isDemoMode: false },
+      prefs: {
+        ...buildPersistedState().prefs,
+        defaultExpenseAccountId: nextExpenseDefault,
+        defaultIncomeAccountId: nextIncomeDefault,
+        isDemoMode: false,
+      },
     };
     const saved = await persistSnapshotNow(nextState, 'Salvataggio importazione non riuscito.');
     if (saved) {
@@ -2402,9 +2478,14 @@ export function App() {
       try {
         await persistState(buildPersistedState());
       } catch (err) {
+        // Non bloccare il caveau se il salvataggio fallisce: si perderebbero
+        // le modifiche non ancora persistite. L'utente può riprovare.
         console.error('Persist before lock failed:', err);
+        lastActivityRef.current = Date.now();
+        showToast('Blocco non riuscito: salvataggio dati non riuscito.', undefined, 'error');
+        return;
       }
-      lockVault();
+      await lockVault();
       setDbReady(false);
       clearSensitiveDomainState();
       setVaultLocked(true);
@@ -2904,6 +2985,7 @@ export function App() {
         palette: 'yellow',
         recentTxLimit: 6,
         homeSections: DEFAULT_HOME_SECTIONS,
+        budgetSortDesc: false,
         showTransfersInRecent: true,
         defaultExpenseAccountId: '',
         defaultIncomeAccountId: '',
@@ -2911,6 +2993,8 @@ export function App() {
         payeeCategorySuggestionsEnabled: true,
         dateFormat: DEFAULT_DATE_FORMAT,
         showBankLogos: true,
+        profileName: undefined,
+        profileAvatarDataUrl: undefined,
         investmentsEnabled: true,
         eulerpoolApiKey: '',
         lastPriceAttemptAt: undefined,
@@ -2941,6 +3025,7 @@ export function App() {
     setHomeSections(DEFAULT_HOME_SECTIONS);
     setRecentTxLimit(6);
     setShowTransfersInRecent(true);
+    setBudgetSortDesc(false);
     setDefaultExpenseAccountId('');
     setDefaultIncomeAccountId('');
     setPeriodGrouping('month');
@@ -3835,6 +3920,44 @@ export function App() {
     );
   }
 
+  if (bootError) {
+    return (
+      <div
+        data-boot-error
+        className="flex min-h-screen w-full items-center justify-center p-4"
+        style={{ backgroundColor: 'var(--bg-canvas)' }}
+      >
+        <div
+          className="w-full max-w-[420px] rounded-[22px] p-6"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            border: '1px solid var(--border-strong)',
+            boxShadow: '0 24px 60px rgba(0, 0, 0, 0.35)',
+          }}
+        >
+          <h1 className="text-[19px] font-semibold tracking-tight" style={{ color: 'var(--text-primary)' }}>
+            Impossibile caricare i dati
+          </h1>
+          <p className="mt-2 text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+            Il caveau non è stato modificato. Controlla lo spazio disponibile e riprova.
+          </p>
+          <p className="mt-2 break-words text-xs" style={{ color: 'var(--text-muted)' }}>
+            {bootError}
+          </p>
+          <button
+            type="button"
+            onClick={() => setBootAttempt((n) => n + 1)}
+            className="mt-5 inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold"
+            style={{ backgroundColor: 'var(--accent-fill)', color: 'var(--on-accent)' }}
+          >
+            <RefreshCw size={16} strokeWidth={1.8} />
+            Riprova
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   if (!dbReady) {
     return <BootSplash />;
   }
@@ -3974,6 +4097,8 @@ export function App() {
                   initialMonthKey={budgetMonthKey}
                   onClearInitialMonth={() => setBudgetMonthKey(null)}
                   onOpenMonthMovements={openMonthMovements}
+                  sortDesc={budgetSortDesc}
+                  onToggleSortDesc={() => setBudgetSortDesc((v) => !v)}
                 />
               )}
 

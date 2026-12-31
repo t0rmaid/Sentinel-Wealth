@@ -79,13 +79,13 @@ export interface ParsedEulerpoolQuote {
   exchange?: string;
 }
 
-function normalizeTsMs(rawTs: unknown, fallbackMs: number): number {
+function normalizeTsMs(rawTs: unknown): number | null {
   if (typeof rawTs === 'string' && rawTs.includes('-')) {
     const parsed = Date.parse(rawTs);
     if (Number.isFinite(parsed) && parsed > 0) return parsed;
   }
   let ts = Number(rawTs);
-  if (!Number.isFinite(ts) || ts <= 0) return fallbackMs;
+  if (!Number.isFinite(ts) || ts <= 0) return null;
   if (ts < 1e12) ts *= 1000;
   return ts;
 }
@@ -160,8 +160,7 @@ export interface ExchangeEmptyOutcome {
  * `wrong_currency` così non viene mai attaccato il simbolo € a una valuta estera.
  */
 export function parseEulerpoolExchangePayload(
-  payload: unknown,
-  fallbackNowMs: number = Date.now()
+  payload: unknown
 ): ExchangeParseOutcome | ExchangeWrongCurrencyOutcome | ExchangeEmptyOutcome {
   const list: unknown[] | null = Array.isArray(payload)
     ? payload
@@ -198,7 +197,10 @@ export function parseEulerpoolExchangePayload(
     }
     if (!currency) continue;
 
-    const ts = normalizeTsMs(obj.timestamp ?? obj.date ?? obj.time ?? obj.updatedAt, fallbackNowMs);
+    // Senza timestamp valido non inventiamo "adesso": una quotazione vecchia
+    // sembrerebbe fresca. Il fallback storico /etf/quotes potrà fornirla.
+    const ts = normalizeTsMs(obj.timestamp ?? obj.date ?? obj.time ?? obj.updatedAt);
+    if (ts === null) continue;
     const d = new Date(ts);
     if (!Number.isFinite(d.getTime())) continue;
 
@@ -310,7 +312,7 @@ export async function fetchEulerpoolEtfQuote(
         if (exText) {
           try {
             const exPayload = JSON.parse(exText);
-            const outcome = parseEulerpoolExchangePayload(exPayload, nowMs);
+            const outcome = parseEulerpoolExchangePayload(exPayload);
             if (outcome.kind === 'ok') {
               return {
                 ok: true,

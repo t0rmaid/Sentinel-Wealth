@@ -35,6 +35,8 @@ describe('strumenti finanziari (ADR-037/038)', () => {
     expect(parseEuroToCentsAllowZero('1.234,56')).toBe(123456);
     expect(parseEuroToCentsAllowZero('0')).toBe(0);
     expect(parseEuroToCentsAllowZero('9,99')).toBe(999);
+    expect(parseEuroToCentsAllowZero('9.99')).toBe(999);
+    expect(parseEuroToCentsAllowZero('1234.50')).toBe(123450);
     expect(parseEuroToCentsAllowZero('-1')).toBeNull();
     expect(parseEuroToCentsAllowZero('')).toBeNull();
     expect(formatEuroInput(123456)).toBe('1234,56');
@@ -121,5 +123,11 @@ describe('strumenti finanziari (ADR-037/038)', () => {
       { exchange: 'XLON', currency: 'GBP', price: 88.4, timestamp: 1798120000000 },
     ]);
     expect(nonEur).toEqual({ kind: 'wrong_currency', currencies: ['GBP', 'USD'] });
+
+    // Una quotazione senza timestamp valido viene scartata (non datata "adesso").
+    const noTs = parseEulerpoolExchangePayload([
+      { exchange: 'XMIL', currency: 'EUR', price: 100.5 },
+    ]);
+    expect(noTs).toEqual({ kind: 'empty' });
   });
 });
