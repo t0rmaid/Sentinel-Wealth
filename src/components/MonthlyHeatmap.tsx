@@ -32,23 +32,23 @@ export const HEATMAP_SCHEME_OPTIONS: ReadonlyArray<{
   {
     id: 'semantic',
     label: 'Rosso/Verde',
-    swatches: ['#f87171', '#ef4444', '#dc2626', '#ff3b5c', '#22c55e'],
+    swatches: ['#f87171', '#ef4444', '#dc2626', '#ff3b5c', 'var(--semantic-positive)'],
   },
   {
     id: 'palette',
     label: 'Palette',
     swatches: [
-      'color-mix(in srgb, var(--accent-primary) 30%, transparent)',
-      'color-mix(in srgb, var(--accent-primary) 52%, transparent)',
-      'color-mix(in srgb, var(--accent-primary) 76%, transparent)',
+      'color-mix(in srgb, var(--accent-primary) 42%, transparent)',
+      'color-mix(in srgb, var(--accent-primary) 64%, transparent)',
+      'color-mix(in srgb, var(--accent-primary) 84%, transparent)',
       'var(--accent-primary)',
-      '#22c55e',
+      'var(--semantic-positive)',
     ],
   },
   {
     id: 'thermal',
     label: 'Calda',
-    swatches: ['#f59e0b', '#f97316', '#ef4444', '#ff3b5c', '#22c55e'],
+    swatches: ['#f59e0b', '#f97316', '#ef4444', '#ff3b5c', 'var(--semantic-positive)'],
   },
 ];
 
@@ -92,12 +92,12 @@ const SEMANTIC_RAMP = ['', '#f87171', '#ef4444', '#dc2626', '#ff3b5c'];
 const THERMAL_RAMP = ['', '#f59e0b', '#f97316', '#ef4444', '#ff3b5c'];
 const PALETTE_RAMP = [
   '',
-  'color-mix(in srgb, var(--accent-primary) 28%, transparent)',
-  'color-mix(in srgb, var(--accent-primary) 50%, transparent)',
-  'color-mix(in srgb, var(--accent-primary) 74%, transparent)',
+  'color-mix(in srgb, var(--accent-primary) 42%, transparent)',
+  'color-mix(in srgb, var(--accent-primary) 64%, transparent)',
+  'color-mix(in srgb, var(--accent-primary) 84%, transparent)',
   'var(--accent-primary)',
 ];
-const INCOME_COLOR = '#22c55e';
+const INCOME_COLOR = 'var(--semantic-positive)';
 const EMPTY_COLOR = 'color-mix(in srgb, var(--text-primary) 9%, transparent)';
 
 function getDayVisual(
@@ -112,7 +112,7 @@ function getDayVisual(
     return { bg: EMPTY_COLOR, isPeak: false };
   }
   if (totals.incomeCents > totals.expenseCents) {
-    return { bg: INCOME_COLOR, isPeak: true };
+    return { bg: INCOME_COLOR, isPeak: false };
   }
   const lv = expenseLevel(totals.expenseCents, maxExpense);
   const ramp =
@@ -319,10 +319,9 @@ export const MonthlyHeatmap: React.FC<MonthlyHeatmapProps> = ({
                         className="block h-2.5 w-2.5 cursor-pointer rounded-[2px]"
                         style={{
                           backgroundColor: bg,
-                          boxShadow:
-                            isPeak && colorScheme !== 'palette'
-                              ? `0 0 4px ${bg}88`
-                              : undefined,
+                          boxShadow: isPeak
+                            ? `0 0 5px color-mix(in srgb, ${bg} 50%, transparent)`
+                            : undefined,
                           outline: isSel
                             ? '1.5px solid var(--text-primary)'
                             : isToday

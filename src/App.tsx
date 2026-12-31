@@ -3741,7 +3741,7 @@ export function App() {
                       }}
                     >
                       <span className={`col-start-1 row-start-1 ${privacyMode ? 'invisible' : ''}`} aria-hidden={privacyMode}>
-                        <FormattedAmount cents={bal} decimalClassName="text-[0.68em] opacity-[0.42] font-medium" />
+                        <FormattedAmount cents={bal} decimalClassName="text-[0.74em] opacity-[0.68] font-medium" />
                       </span>
                       {privacyMode && (
                         <span className="col-start-1 row-start-1 flex justify-end md:justify-start">

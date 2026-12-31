@@ -177,14 +177,9 @@ export const CustomizeHomeModal: React.FC<CustomizeHomeModalProps> = ({
             />
           </div>
           <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-[17px] font-semibold tracking-tight" style={{ color: 'var(--text-primary)' }}>
-                Personalizza Home
-              </h2>
-              <p className="mt-0.5 text-[13px]" style={{ color: 'var(--text-muted)' }}>
-                Trascina le righe per riordinare sezioni e conti.
-              </p>
-            </div>
+            <h2 className="text-[17px] font-semibold tracking-tight" style={{ color: 'var(--text-primary)' }}>
+              Personalizza Home
+            </h2>
             <button
               type="button"
               onClick={onClose}
