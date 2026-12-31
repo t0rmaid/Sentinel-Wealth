@@ -4170,6 +4170,7 @@ export function App() {
               {view === 'debts_credits' && (
                 <DebtsCreditsView
                   debtsCredits={debtsCredits}
+                  todayIso={todayIso}
                   onOpenNew={() => {
                     setEditingTransaction(null);
                     setQuickAddTab('debt_credit');
