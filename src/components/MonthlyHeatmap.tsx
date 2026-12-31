@@ -2,10 +2,61 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { Transaction } from '../types';
 import { formatEur } from '../utils/format';
 
+export type HeatmapColorScheme = 'semantic' | 'palette' | 'thermal';
+
+export const HEATMAP_COLOR_SCHEME_KEY = 'pw_heatmap_scheme_v1';
+
+export function loadHeatmapColorScheme(): HeatmapColorScheme {
+  try {
+    const raw = window.localStorage.getItem(HEATMAP_COLOR_SCHEME_KEY);
+    if (raw === 'palette' || raw === 'thermal' || raw === 'semantic') return raw;
+    return 'semantic';
+  } catch {
+    return 'semantic';
+  }
+}
+
+export function saveHeatmapColorScheme(scheme: HeatmapColorScheme): void {
+  try {
+    window.localStorage.setItem(HEATMAP_COLOR_SCHEME_KEY, scheme);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export const HEATMAP_SCHEME_OPTIONS: ReadonlyArray<{
+  id: HeatmapColorScheme;
+  label: string;
+  swatches: readonly string[];
+}> = [
+  {
+    id: 'semantic',
+    label: 'Rosso/Verde',
+    swatches: ['#f87171', '#ef4444', '#dc2626', '#ff3b5c', '#22c55e'],
+  },
+  {
+    id: 'palette',
+    label: 'Palette',
+    swatches: [
+      'color-mix(in srgb, var(--accent-primary) 30%, transparent)',
+      'color-mix(in srgb, var(--accent-primary) 52%, transparent)',
+      'color-mix(in srgb, var(--accent-primary) 76%, transparent)',
+      'var(--accent-primary)',
+      '#22c55e',
+    ],
+  },
+  {
+    id: 'thermal',
+    label: 'Calda',
+    swatches: ['#f59e0b', '#f97316', '#ef4444', '#ff3b5c', '#22c55e'],
+  },
+];
+
 interface MonthlyHeatmapProps {
   transactions: Transaction[];
   todayIso: string;
   privacyMode?: boolean;
+  colorScheme?: HeatmapColorScheme;
 }
 
 const MONTHS_SHORT_IT = [
@@ -37,11 +88,23 @@ function expenseLevel(expenseCents: number, maxExpense: number): 0 | 1 | 2 | 3 |
   return 4;
 }
 
-const EXPENSE_RAMP = ['', '#f87171', '#ef4444', '#dc2626', '#ff3b5c'];
+const SEMANTIC_RAMP = ['', '#f87171', '#ef4444', '#dc2626', '#ff3b5c'];
+const THERMAL_RAMP = ['', '#f59e0b', '#f97316', '#ef4444', '#ff3b5c'];
+const PALETTE_RAMP = [
+  '',
+  'color-mix(in srgb, var(--accent-primary) 28%, transparent)',
+  'color-mix(in srgb, var(--accent-primary) 50%, transparent)',
+  'color-mix(in srgb, var(--accent-primary) 74%, transparent)',
+  'var(--accent-primary)',
+];
 const INCOME_COLOR = '#22c55e';
 const EMPTY_COLOR = 'color-mix(in srgb, var(--text-primary) 9%, transparent)';
 
-function getDayVisual(totals: DayTotals | undefined, maxExpense: number): {
+function getDayVisual(
+  totals: DayTotals | undefined,
+  maxExpense: number,
+  scheme: HeatmapColorScheme
+): {
   bg: string;
   isPeak: boolean;
 } {
@@ -52,7 +115,13 @@ function getDayVisual(totals: DayTotals | undefined, maxExpense: number): {
     return { bg: INCOME_COLOR, isPeak: true };
   }
   const lv = expenseLevel(totals.expenseCents, maxExpense);
-  return { bg: EXPENSE_RAMP[lv] || EMPTY_COLOR, isPeak: lv >= 4 };
+  const ramp =
+    scheme === 'palette'
+      ? PALETTE_RAMP
+      : scheme === 'thermal'
+      ? THERMAL_RAMP
+      : SEMANTIC_RAMP;
+  return { bg: ramp[lv] || EMPTY_COLOR, isPeak: lv >= 4 };
 }
 
 function toIsoDate(d: Date): string {
@@ -70,15 +139,16 @@ function formatShortIt(iso: string): string {
 
 /**
  * Heat Map 12M (ultimi 365 giorni scorrevoli):
- * - Intestazione esterna coerente con le altre sezioni Home (`| HEAT MAP 12M`).
- * - Dentro la card SOLO quadratini (nessun toggle, nessuna legenda, nessun totale fisso).
+ * - Intestazione esterna identica alle altre sezioni Home (`| HEAT MAP 12M`, 13px).
+ * - Riga compatta dei mesi (gen..dic) allineata alle settimane dentro lo scroller.
  * - Separatore verticale sottile prima della settimana che contiene il 1° gennaio.
- * - Auto-scroll a destra (oggi) ad ogni apertura.
+ * - 3 temi colore selezionabili in Impostazioni (Rosso/Verde, Palette, Calda).
  */
 export const MonthlyHeatmap: React.FC<MonthlyHeatmapProps> = ({
   transactions,
   todayIso,
   privacyMode = false,
+  colorScheme = 'semantic',
 }) => {
   const [selectedIso, setSelectedIso] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -112,15 +182,19 @@ export const MonthlyHeatmap: React.FC<MonthlyHeatmapProps> = ({
       }
     }
 
-    // Allinea la prima settimana al lunedì.
     const startOffset = (startDate.getDay() + 6) % 7;
     const endOffset = 6 - ((endDate.getDay() + 6) % 7);
     const totalDays = 365 + startOffset + endOffset;
-    const weekCols: { cells: (string | null)[]; isYearStart: boolean }[] = [];
+    const weekCols: {
+      cells: (string | null)[];
+      isYearStart: boolean;
+      monthLabel: string | null;
+    }[] = [];
 
     for (let w = 0; w < Math.ceil(totalDays / 7); w++) {
       const cells: (string | null)[] = [];
       let isYearStart = false;
+      let monthLabel: string | null = null;
       for (let r = 0; r < 7; r++) {
         const dayIndex = w * 7 + r - startOffset;
         if (dayIndex < 0 || dayIndex >= 365) {
@@ -131,19 +205,21 @@ export const MonthlyHeatmap: React.FC<MonthlyHeatmapProps> = ({
             startDate.getMonth(),
             startDate.getDate() + dayIndex
           );
-          if (w > 0 && cur.getMonth() === 0 && cur.getDate() === 1) {
-            isYearStart = true;
+          if (cur.getDate() === 1) {
+            monthLabel = MONTHS_SHORT_IT[cur.getMonth()] ?? null;
+            if (w > 0 && cur.getMonth() === 0) {
+              isYearStart = true;
+            }
           }
           cells.push(toIsoDate(cur));
         }
       }
-      weekCols.push({ cells, isYearStart });
+      weekCols.push({ cells, isYearStart, monthLabel });
     }
 
     return { byIso: map, maxExp: maxE, weeks: weekCols };
   }, [transactions, todayIso]);
 
-  // Auto-posiziona sempre sul periodo corrente (destra) al mount e quando cambia la data.
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -155,21 +231,19 @@ export const MonthlyHeatmap: React.FC<MonthlyHeatmapProps> = ({
   const selectedTotals = selectedIso ? byIso.get(selectedIso) : undefined;
 
   return (
-    <section aria-label="Heat Map 12M" data-home-heatmap className="space-y-1.5">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+    <section aria-label="Heat Map 12M" data-home-heatmap className="space-y-2.5">
+      <div className="flex items-baseline justify-between gap-2">
+        <h2
+          className="flex items-center gap-2 text-[13px] font-semibold tracking-[0.1em] uppercase"
+          style={{ color: 'var(--text-secondary)' }}
+        >
           <span
             aria-hidden="true"
-            className="h-3.5 w-[3px] shrink-0 rounded-full"
+            className="inline-block h-3 w-[2px] rounded-full"
             style={{ backgroundColor: 'var(--accent-primary)' }}
           />
-          <h2
-            className="text-[11px] font-semibold tracking-wider uppercase"
-            style={{ color: 'var(--text-muted)' }}
-          >
-            Heat Map 12M
-          </h2>
-        </div>
+          Heat Map 12M
+        </h2>
 
         {selectedIso && (
           <div className="flex shrink-0 items-center gap-1.5 text-[11px] font-semibold tabular-nums">
@@ -177,7 +251,7 @@ export const MonthlyHeatmap: React.FC<MonthlyHeatmapProps> = ({
             {selectedTotals && (selectedTotals.expenseCents > 0 || selectedTotals.incomeCents > 0) ? (
               <>
                 {selectedTotals.expenseCents > 0 && (
-                  <span style={{ color: '#ff5c5c' }}>
+                  <span style={{ color: 'var(--semantic-negative)' }}>
                     −{formatEur(selectedTotals.expenseCents, { masked: privacyMode })}
                   </span>
                 )}
@@ -203,7 +277,6 @@ export const MonthlyHeatmap: React.FC<MonthlyHeatmapProps> = ({
           border: '1px solid var(--border-hairline)',
         }}
       >
-        {/* p-1 evita che l'outline dell'ultimo quadratino venga tagliato dall'overflow */}
         <div ref={scrollRef} className="no-scrollbar overflow-x-auto p-1">
           <div className="inline-flex items-stretch gap-[3px]">
             {weeks.map((week, wIdx) => (
@@ -212,15 +285,28 @@ export const MonthlyHeatmap: React.FC<MonthlyHeatmapProps> = ({
                   <span
                     aria-hidden="true"
                     className="mx-[2px] w-[1.5px] shrink-0 rounded-full"
-                    style={{ backgroundColor: 'color-mix(in srgb, var(--accent-primary) 55%, transparent)' }}
+                    style={{
+                      backgroundColor: 'color-mix(in srgb, var(--accent-primary) 55%, transparent)',
+                    }}
                   />
                 )}
                 <div className="flex flex-col gap-[3px]">
+                  {/* Etichetta mese ultra-compatta allineata alla settimana del 1° del mese */}
+                  <div className="relative h-3 w-2.5">
+                    {week.monthLabel && (
+                      <span
+                        className="pointer-events-none absolute top-0 left-0 text-[9px] leading-none font-medium whitespace-nowrap"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        {week.monthLabel}
+                      </span>
+                    )}
+                  </div>
                   {week.cells.map((iso, rIdx) => {
                     if (!iso) {
                       return <span key={`ye-${wIdx}-${rIdx}`} className="block h-2.5 w-2.5" />;
                     }
-                    const { bg, isPeak } = getDayVisual(byIso.get(iso), maxExp);
+                    const { bg, isPeak } = getDayVisual(byIso.get(iso), maxExp, colorScheme);
                     const isToday = iso === todayIso;
                     const isSel = iso === selectedIso;
                     return (
@@ -233,7 +319,10 @@ export const MonthlyHeatmap: React.FC<MonthlyHeatmapProps> = ({
                         className="block h-2.5 w-2.5 cursor-pointer rounded-[2px]"
                         style={{
                           backgroundColor: bg,
-                          boxShadow: isPeak ? `0 0 4px ${bg}88` : undefined,
+                          boxShadow:
+                            isPeak && colorScheme !== 'palette'
+                              ? `0 0 4px ${bg}88`
+                              : undefined,
                           outline: isSel
                             ? '1.5px solid var(--text-primary)'
                             : isToday

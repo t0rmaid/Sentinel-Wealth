@@ -77,6 +77,10 @@ import {
 import type { AutoBackupMeta, AutoBackupSettings } from '../utils/autoBackup';
 import type { BackupKind } from '../utils/backupNaming';
 import type { AmountDisplayMode } from './LedAmountDisplay';
+import {
+  HEATMAP_SCHEME_OPTIONS,
+  type HeatmapColorScheme,
+} from './MonthlyHeatmap';
 
 type SettingsTab = 'general' | 'security' | 'categories' | 'payees' | 'database';
 
@@ -185,6 +189,9 @@ interface SettingsViewProps {
   /** Stile display importo sperimentale (Standard | Retro LED). */
   amountDisplayMode?: AmountDisplayMode;
   onChangeAmountDisplayMode?: (mode: AmountDisplayMode) => void;
+  /** Schema colore Heat Map 12M (Rosso/Verde | Palette | Calda). */
+  heatmapColorScheme?: HeatmapColorScheme;
+  onChangeHeatmapColorScheme?: (scheme: HeatmapColorScheme) => void;
 }
 
 const TABS: { id: SettingsTab; label: string }[] = [
@@ -264,6 +271,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   resetKey = 0,
   amountDisplayMode = 'standard',
   onChangeAmountDisplayMode,
+  heatmapColorScheme = 'semantic',
+  onChangeHeatmapColorScheme,
 }) => {
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
   const tabsScrollRef = useRef<HTMLDivElement | null>(null);
@@ -1074,6 +1083,48 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </div>
                   </SettingsRow>
                 )}
+              </SettingsCard>
+            </SettingsSection>
+          )}
+
+          {onChangeHeatmapColorScheme && (
+            <SettingsSection
+              icon={<CalendarDays size={16} strokeWidth={1.7} />}
+              title="Heat Map 12M"
+              dataAttrs={{ 'data-settings-heatmap': '' }}
+            >
+              <SettingsCard>
+                <SettingsRow
+                  title="Tema colore"
+                  description="Scala cromatica dei quadratini in Home."
+                >
+                  <div className="space-y-2.5">
+                    <div className="w-full sm:max-w-[300px]">
+                      <SettingsSegmented<HeatmapColorScheme>
+                        options={HEATMAP_SCHEME_OPTIONS.map((o) => ({
+                          id: o.id,
+                          label: o.label,
+                        }))}
+                        value={heatmapColorScheme}
+                        onChange={onChangeHeatmapColorScheme}
+                        ariaLabel="Tema colore Heat Map 12M"
+                        fullWidth
+                      />
+                    </div>
+                    <div className="flex items-center gap-1.5" aria-hidden="true">
+                      {(
+                        HEATMAP_SCHEME_OPTIONS.find((o) => o.id === heatmapColorScheme)
+                          ?.swatches ?? []
+                      ).map((color, idx) => (
+                        <span
+                          key={idx}
+                          className="h-3.5 w-3.5 rounded-[3px]"
+                          style={{ background: color }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                </SettingsRow>
               </SettingsCard>
             </SettingsSection>
           )}

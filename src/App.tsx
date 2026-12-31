@@ -183,7 +183,12 @@ import { CreditCardsView } from './components/CreditCardsView';
 import { DebtsCreditsView } from './components/DebtsCreditsView';
 import { SettingsView } from './components/SettingsView';
 import { FormattedAmount } from './components/FormattedAmount';
-import { MonthlyHeatmap } from './components/MonthlyHeatmap';
+import {
+  MonthlyHeatmap,
+  loadHeatmapColorScheme,
+  saveHeatmapColorScheme,
+  type HeatmapColorScheme,
+} from './components/MonthlyHeatmap';
 import {
   loadAmountDisplayMode,
   saveAmountDisplayMode,
@@ -352,6 +357,13 @@ export function App() {
   const handleChangeAmountDisplayMode = (mode: AmountDisplayMode) => {
     setAmountDisplayMode(mode);
     saveAmountDisplayMode(mode);
+  };
+  const [heatmapColorScheme, setHeatmapColorScheme] = useState<HeatmapColorScheme>(() =>
+    loadHeatmapColorScheme()
+  );
+  const handleChangeHeatmapColorScheme = (scheme: HeatmapColorScheme) => {
+    setHeatmapColorScheme(scheme);
+    saveHeatmapColorScheme(scheme);
   };
   const [fabOpen, setFabOpen] = useState<boolean>(false);
 
@@ -3500,6 +3512,7 @@ export function App() {
           transactions={visibleTransactions}
           todayIso={todayIso}
           privacyMode={privacyMode}
+          colorScheme={heatmapColorScheme}
         />
       );
     }
@@ -4402,6 +4415,8 @@ export function App() {
                   resetKey={settingsResetKey}
                   amountDisplayMode={amountDisplayMode}
                   onChangeAmountDisplayMode={handleChangeAmountDisplayMode}
+                  heatmapColorScheme={heatmapColorScheme}
+                  onChangeHeatmapColorScheme={handleChangeHeatmapColorScheme}
                   onToggleTransfersInRecent={() => setShowTransfersInRecent((v) => !v)}
                   onTogglePayeeCategorySuggestions={() => {
                     const next = !payeeCategorySuggestionsEnabled;
