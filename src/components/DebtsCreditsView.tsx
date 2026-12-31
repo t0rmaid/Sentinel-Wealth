@@ -10,8 +10,7 @@ import { formatDateFull, formatEur, getLocalIsoDate, parseItalianAmountToCents }
 import { TRASH_RETENTION_DAYS } from '../utils/trash';
 import { useModalA11y } from '../hooks/useModalA11y';
 import { ConfirmDialog } from './ConfirmDialog';
-import { CustomDatePicker } from './CustomPickers';
-import { PickerSelect } from './PickerSelect';
+import { AccountSelect, CustomDatePicker } from './CustomPickers';
 
 interface DebtsCreditsViewProps {
   debtsCredits: DebtCredit[];
@@ -119,6 +118,23 @@ const DueBadge: React.FC<{ dueDate?: string; isSettled: boolean; todayIso: strin
  * - Bottom sheet dettaglio con registrazione rimborso manuale (Importo, Data, Conto, Nota),
  *   "Salda tutto" con conferma esplicita, e Storico rimborsi con eliminazione singola.
  */
+function formatPosDigits(raw: string): string {
+  const digits = raw.replace(/\D/g, '').replace(/^0+/, '');
+  if (!digits) return '';
+  const cents = Number(digits.slice(0, 11));
+  return (cents / 100).toFixed(2).replace('.', ',');
+}
+
+function handlePosBackspace(current: string, setter: (v: string) => void) {
+  const digits = current.replace(/\D/g, '').replace(/^0+/, '').slice(0, -1);
+  if (!digits) {
+    setter('');
+  } else {
+    const cents = Number(digits);
+    setter((cents / 100).toFixed(2).replace('.', ','));
+  }
+}
+
 export const DebtsCreditsView: React.FC<DebtsCreditsViewProps> = ({
   debtsCredits,
   accounts,
@@ -164,17 +180,6 @@ export const DebtsCreditsView: React.FC<DebtsCreditsViewProps> = ({
   const accountNameMap = useMemo(
     () => new Map(accounts.map((a) => [a.id, a.name])),
     [accounts]
-  );
-
-  const accountOptions = useMemo(
-    () => [
-      ...activeAccounts.map((a) => ({
-        value: a.id,
-        label: `${a.name} (${formatEur(accountBalances.get(a.id) ?? 0)})`,
-      })),
-      { value: '', label: 'Nessuno (solo storico)' },
-    ],
-    [activeAccounts, accountBalances]
   );
 
   const openItems = useMemo(
@@ -427,14 +432,63 @@ export const DebtsCreditsView: React.FC<DebtsCreditsViewProps> = ({
   return (
     <>
       <div className="fade-in max-w-2xl space-y-4">
-        {/* Header compatto: nessun titolo/icona ridondante, solo tasto Nuovo a destra */}
-        <div className="space-y-2.5">
-          <div className="flex items-center justify-end">
+        {/* KPI compatti subito in cima */}
+        <div className="grid grid-cols-2 gap-2.5">
+          <div
+            className="rounded-2xl px-3.5 py-2.5"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              border: '1px solid var(--border-hairline)',
+            }}
+          >
+            <div className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
+              Crediti da ricevere
+            </div>
+            <div
+              className="mt-0.5 text-[16px] font-semibold tabular-nums"
+              style={{ color: 'var(--semantic-positive)' }}
+            >
+              {formatEur(creditsOpen)}
+            </div>
+          </div>
+          <div
+            className="rounded-2xl px-3.5 py-2.5"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              border: '1px solid var(--border-hairline)',
+            }}
+          >
+            <div className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
+              Debiti da saldare
+            </div>
+            <div
+              className="mt-0.5 text-[16px] font-semibold tabular-nums"
+              style={{ color: 'var(--semantic-negative)' }}
+            >
+              {formatEur(debitsOpen)}
+            </div>
+          </div>
+        </div>
+
+        {/* Elenco voci aperte + tasto Nuovo allineato a destra */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2 px-0.5">
+            <div className="flex items-baseline gap-2">
+              <span
+                className="text-[11px] font-semibold tracking-wider uppercase"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                Voci aperte
+              </span>
+              <span className="text-[12px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                {openItems.length}
+              </span>
+            </div>
             <button
               type="button"
               onClick={openNewModal}
               data-debt-new
-              className="m3-pressable inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 text-[12px] font-semibold sm:min-h-9"
+              className="m3-pressable inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-[12px] font-semibold sm:min-h-8"
               style={{
                 backgroundColor: 'var(--accent-soft)',
                 border: '1px solid var(--accent-primary)',
@@ -444,58 +498,6 @@ export const DebtsCreditsView: React.FC<DebtsCreditsViewProps> = ({
               <Plus size={14} strokeWidth={2.2} />
               Nuovo
             </button>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2.5">
-            <div
-              className="rounded-2xl px-3.5 py-2.5"
-              style={{
-                backgroundColor: 'var(--bg-surface)',
-                border: '1px solid var(--border-hairline)',
-              }}
-            >
-              <div className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                Crediti da ricevere
-              </div>
-              <div
-                className="mt-0.5 text-[16px] font-semibold tabular-nums"
-                style={{ color: 'var(--semantic-positive)' }}
-              >
-                {formatEur(creditsOpen)}
-              </div>
-            </div>
-            <div
-              className="rounded-2xl px-3.5 py-2.5"
-              style={{
-                backgroundColor: 'var(--bg-surface)',
-                border: '1px solid var(--border-hairline)',
-              }}
-            >
-              <div className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
-                Debiti da saldare
-              </div>
-              <div
-                className="mt-0.5 text-[16px] font-semibold tabular-nums"
-                style={{ color: 'var(--semantic-negative)' }}
-              >
-                {formatEur(debitsOpen)}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Elenco voci aperte */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between px-0.5">
-            <span
-              className="text-[11px] font-semibold tracking-wider uppercase"
-              style={{ color: 'var(--text-muted)' }}
-            >
-              Voci aperte
-            </span>
-            <span className="text-[12px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
-              {openItems.length} {openItems.length === 1 ? 'voce' : 'voci'}
-            </span>
           </div>
 
           <div
@@ -587,12 +589,12 @@ export const DebtsCreditsView: React.FC<DebtsCreditsViewProps> = ({
               border: '1px solid var(--border-strong)',
             }}
           >
-            <div className="flex shrink-0 items-center justify-end px-4 pt-3 pb-1">
+            <div className="flex shrink-0 items-center justify-end px-3 pt-2 pb-0">
               <button
                 type="button"
                 onClick={closeNew}
                 aria-label="Chiudi"
-                className="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl hover:bg-[var(--bg-elevated)] sm:h-9 sm:w-9"
+                className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl hover:bg-[var(--bg-elevated)]"
                 style={{ color: 'var(--text-muted)' }}
               >
                 <X size={16} strokeWidth={1.9} />
@@ -698,13 +700,20 @@ export const DebtsCreditsView: React.FC<DebtsCreditsViewProps> = ({
                   <input
                     id="debt-new-amount"
                     type="text"
-                    inputMode="decimal"
+                    inputMode="numeric"
+                    placeholder="0,00"
                     value={newAmountText}
                     onChange={(e) => {
-                      setNewAmountText(e.target.value);
+                      setNewAmountText(formatPosDigits(e.target.value));
                       if (newError) setNewError(null);
                     }}
-                    className="min-h-11 w-full rounded-xl px-3 text-[15px] tabular-nums outline-none focus:border-[var(--accent-primary)]"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Backspace') {
+                        e.preventDefault();
+                        handlePosBackspace(newAmountText, setNewAmountText);
+                      }
+                    }}
+                    className="min-h-11 w-full rounded-xl px-3 text-[15px] font-medium tabular-nums outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)]"
                     style={{
                       backgroundColor: 'var(--bg-input)',
                       border: '1px solid var(--border-hairline)',
@@ -730,7 +739,7 @@ export const DebtsCreditsView: React.FC<DebtsCreditsViewProps> = ({
                 </div>
               </div>
 
-              {/* Conto (senza sottotesto) */}
+              {/* Conto (stesso selettore di QuickAddModal: icone banca, Pocket, saldi verdi/rossi) */}
               <div>
                 <span
                   className="mb-1 block text-[12px] font-medium"
@@ -738,18 +747,14 @@ export const DebtsCreditsView: React.FC<DebtsCreditsViewProps> = ({
                 >
                   Conto
                 </span>
-                <PickerSelect
-                  ariaLabel="Conto"
-                  title="Conto"
+                <AccountSelect
                   value={newAccountId}
+                  accounts={activeAccounts}
+                  balances={accountBalances}
+                  collapsiblePockets
+                  allowNone
+                  noneLabel="Nessuno (solo storico)"
                   onChange={setNewAccountId}
-                  options={accountOptions}
-                  triggerClassName="min-h-11 w-full rounded-xl px-3 text-[14px]"
-                  triggerStyle={{
-                    backgroundColor: 'var(--bg-input)',
-                    border: '1px solid var(--border-hairline)',
-                    color: 'var(--text-primary)',
-                  }}
                 />
               </div>
 
@@ -973,14 +978,20 @@ export const DebtsCreditsView: React.FC<DebtsCreditsViewProps> = ({
                       <input
                         id="debt-repay-input"
                         type="text"
-                        inputMode="decimal"
+                        inputMode="numeric"
                         placeholder="0,00"
                         value={repayText}
                         onChange={(e) => {
-                          setRepayText(e.target.value);
+                          setRepayText(formatPosDigits(e.target.value));
                           if (repayError) setRepayError(null);
                         }}
-                        className="min-h-11 w-full rounded-xl py-2 pr-3 pl-7 text-[15px] font-medium tabular-nums outline-none focus:border-[var(--accent-primary)]"
+                        onKeyDown={(e) => {
+                          if (e.key === 'Backspace') {
+                            e.preventDefault();
+                            handlePosBackspace(repayText, setRepayText);
+                          }
+                        }}
+                        className="min-h-11 w-full rounded-xl py-2 pr-3 pl-7 text-[15px] font-medium tabular-nums outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)]"
                         style={{
                           backgroundColor: 'var(--bg-input)',
                           border: '1px solid var(--border-hairline)',
@@ -996,18 +1007,14 @@ export const DebtsCreditsView: React.FC<DebtsCreditsViewProps> = ({
                     />
                   </div>
 
-                  <PickerSelect
-                    ariaLabel="Conto rimborso"
-                    title="Conto rimborso"
+                  <AccountSelect
                     value={repayAccountId}
+                    accounts={activeAccounts}
+                    balances={accountBalances}
+                    collapsiblePockets
+                    allowNone
+                    noneLabel="Nessuno (solo storico)"
                     onChange={setRepayAccountId}
-                    options={accountOptions}
-                    triggerClassName="min-h-11 w-full rounded-xl px-3 text-[14px]"
-                    triggerStyle={{
-                      backgroundColor: 'var(--bg-input)',
-                      border: '1px solid var(--border-hairline)',
-                      color: 'var(--text-primary)',
-                    }}
                   />
 
                   <div className="flex gap-2">

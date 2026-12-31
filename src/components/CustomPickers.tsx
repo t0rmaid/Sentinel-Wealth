@@ -480,6 +480,9 @@ interface AccountSelectProps {
   collapsiblePockets?: boolean;
   /** ADR-089: variante riga etichettata per QuickAdd (trigger a piena riga). */
   variant?: 'default' | 'row';
+  /** Permette di deselezionare il conto (valore '') con una voce finale dedicata. */
+  allowNone?: boolean;
+  noneLabel?: string;
 }
 
 export const AccountSelect: React.FC<AccountSelectProps> = ({
@@ -492,6 +495,8 @@ export const AccountSelect: React.FC<AccountSelectProps> = ({
   menuAlign = 'right',
   collapsiblePockets = false,
   variant = 'default',
+  allowNone = false,
+  noneLabel = 'Nessuno',
 }) => {
   const isMobile = useIsMobileViewport();
   const [open, setOpen] = useState(false);
@@ -689,7 +694,36 @@ export const AccountSelect: React.FC<AccountSelectProps> = ({
       );
     };
 
-    return <>{accountTree.map(renderNode)}</>;
+    return (
+      <>
+        {accountTree.map(renderNode)}
+        {allowNone && (
+          <button
+            type="button"
+            data-account-option=""
+            data-account-selected={value === '' ? 'true' : undefined}
+            onClick={() => {
+              onChange('');
+              setOpen(false);
+            }}
+            className={`mt-1 flex w-full cursor-pointer items-center justify-between gap-3 border-t text-left transition-colors hover:bg-[var(--bg-surface)] ${
+              isSheet
+                ? 'min-h-[46px] rounded-xl px-3 py-1.5'
+                : 'min-h-[44px] rounded-lg px-3 py-1.5 sm:min-h-[36px] sm:rounded-md sm:px-2.5 sm:py-1'
+            }`}
+            style={{
+              borderColor: 'var(--border-hairline)',
+              backgroundColor: value === '' ? 'var(--accent-fill)' : 'transparent',
+              color: value === '' ? 'var(--on-accent)' : 'var(--text-secondary)',
+            }}
+          >
+            <span className={`truncate font-medium ${isSheet ? 'text-sm' : 'text-sm sm:text-xs'}`}>
+              {noneLabel}
+            </span>
+          </button>
+        )}
+      </>
+    );
   };
 
   const menuPositionClass =
@@ -774,7 +808,9 @@ export const AccountSelect: React.FC<AccountSelectProps> = ({
                 <AccountIcon account={selected} size={15} showBroker />
               </span>
             )}
-            <span className="truncate font-medium">{selected?.name ?? 'Scegli conto'}</span>
+            <span className="truncate font-medium">
+              {selected?.name ?? (allowNone && value === '' ? noneLabel : 'Scegli conto')}
+            </span>
             {selected?.parentAccountId && (
               <span
                 data-pocket-badge
@@ -955,7 +991,7 @@ export const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
           onClick={() => onOpenChange(!open)}
           aria-haspopup="dialog"
           aria-expanded={open}
-          className="flex min-h-11 w-full cursor-pointer items-center justify-between px-3 py-2 text-left text-sm font-medium tabular-nums sm:min-h-0"
+          className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left text-sm font-medium tabular-nums sm:min-h-0"
           style={{
             backgroundColor: 'var(--bg-input)',
             border: `1px solid ${open ? 'var(--accent-primary)' : 'var(--border-hairline)'}`,
@@ -963,9 +999,16 @@ export const CustomDatePicker: React.FC<CustomDatePickerProps> = ({
             color: 'var(--text-primary)',
           }}
         >
-          <span style={value ? undefined : { color: 'var(--text-muted)' }}>
+          <span className="truncate" style={value ? undefined : { color: 'var(--text-muted)' }}>
             {value ? formatDateFull(value) : placeholder ?? 'Seleziona data'}
           </span>
+          <Calendar
+            size={15}
+            strokeWidth={1.6}
+            className="shrink-0"
+            style={{ color: 'var(--text-muted)' }}
+            aria-hidden="true"
+          />
         </button>
       )}
 
