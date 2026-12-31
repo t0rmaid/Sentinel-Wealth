@@ -310,6 +310,12 @@ function ensureMigrations(db: Database): void {
   addColumnIfMissing(db, 'ALTER TABLE assets ADD COLUMN purchase_date TEXT;');
   addColumnIfMissing(db, 'ALTER TABLE transactions ADD COLUMN is_investment_move INTEGER;');
   addColumnIfMissing(db, 'ALTER TABLE transactions ADD COLUMN investment_ref_id TEXT;');
+  addColumnIfMissing(db, 'ALTER TABLE transactions ADD COLUMN is_debt_credit_move INTEGER;');
+  addColumnIfMissing(db, 'ALTER TABLE transactions ADD COLUMN debt_credit_ref_id TEXT;');
+  // Crediti/Debiti collegati ai conti con storico rimborsi JSON.
+  addColumnIfMissing(db, 'ALTER TABLE debts_credits ADD COLUMN account_id TEXT;');
+  addColumnIfMissing(db, 'ALTER TABLE debts_credits ADD COLUMN initial_tx_id TEXT;');
+  addColumnIfMissing(db, 'ALTER TABLE debts_credits ADD COLUMN repayments_json TEXT;');
   // Riordino manuale strumenti dentro il broker.
   addColumnIfMissing(db, 'ALTER TABLE assets ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0;');
 }
@@ -786,8 +792,8 @@ function writeAllToDb(
         INSERT INTO transactions (
           id, date, amount_cents, kind, account_id, to_account_id,
           category_id, category, payee, is_reimbursement, note, recurring_rule_id, created_at,
-          is_investment_move, investment_ref_id
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+          is_investment_move, investment_ref_id, is_debt_credit_move, debt_credit_ref_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
       `);
       state.transactions.forEach((t) => {
         insTx.run([
@@ -806,6 +812,8 @@ function writeAllToDb(
           t.createdAt ?? null,
           t.isInvestmentMove ? 1 : 0,
           t.investmentRefId ?? null,
+          t.isDebtCreditMove ? 1 : 0,
+          t.debtCreditRefId ?? null,
         ]);
       });
       insTx.free();
@@ -815,8 +823,9 @@ function writeAllToDb(
       db.run('DELETE FROM debts_credits;');
       const insDc = db.prepare(`
         INSERT INTO debts_credits (
-          id, person_name, direction, principal_cents, settled_cents, date, due_date, note
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+          id, person_name, direction, principal_cents, settled_cents, date, due_date, note,
+          account_id, initial_tx_id, repayments_json
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
       `);
       state.debtsCredits.forEach((d) => {
         insDc.run([
@@ -828,6 +837,9 @@ function writeAllToDb(
           d.date,
           d.dueDate ?? null,
           d.note ?? '',
+          d.accountId ?? null,
+          d.initialTxId ?? null,
+          d.repayments ? JSON.stringify(d.repayments) : null,
         ]);
       });
       insDc.free();
@@ -1047,18 +1059,34 @@ function readAllFromDb(db: Database, fallback: PersistedState): PersistedState {
     createdAt: r.created_at != null ? Number(r.created_at) : undefined,
     isInvestmentMove: Number(r.is_investment_move ?? 0) === 1 ? true : undefined,
     investmentRefId: r.investment_ref_id ? String(r.investment_ref_id) : undefined,
+    isDebtCreditMove: Number(r.is_debt_credit_move ?? 0) === 1 ? true : undefined,
+    debtCreditRefId: r.debt_credit_ref_id ? String(r.debt_credit_ref_id) : undefined,
   }));
 
-  const debtsCredits: DebtCredit[] = queryRows(db, 'SELECT * FROM debts_credits ORDER BY date DESC').map((r) => ({
-    id: String(r.id),
-    personName: String(r.person_name),
-    direction: r.direction as DebtCredit['direction'],
-    principalCents: Number(r.principal_cents),
-    settledCents: Number(r.settled_cents ?? 0),
-    date: String(r.date),
-    dueDate: r.due_date ? String(r.due_date) : undefined,
-    note: String(r.note ?? ''),
-  }));
+  const debtsCredits: DebtCredit[] = queryRows(db, 'SELECT * FROM debts_credits ORDER BY date DESC').map((r) => {
+    let repayments: DebtCredit['repayments'] = undefined;
+    if (r.repayments_json) {
+      try {
+        const parsed = JSON.parse(String(r.repayments_json));
+        if (Array.isArray(parsed)) repayments = parsed;
+      } catch {
+        repayments = undefined;
+      }
+    }
+    return {
+      id: String(r.id),
+      personName: String(r.person_name),
+      direction: r.direction as DebtCredit['direction'],
+      principalCents: Number(r.principal_cents),
+      settledCents: Number(r.settled_cents ?? 0),
+      date: String(r.date),
+      dueDate: r.due_date ? String(r.due_date) : undefined,
+      note: String(r.note ?? ''),
+      accountId: r.account_id ? String(r.account_id) : undefined,
+      initialTxId: r.initial_tx_id ? String(r.initial_tx_id) : undefined,
+      repayments,
+    };
+  });
 
   const recurringRules: RecurringRule[] = queryRows(db, 'SELECT * FROM recurring_rules').map((r) => {
     const hasPeriod = Boolean(r.period);

@@ -287,9 +287,13 @@ const SwipeableTxRow: React.FC<SwipeableTxRowProps> = ({
           >
             {categoryLabel}
           </span>
-          {tx.isInvestmentMove && (
+          {(tx.isInvestmentMove || tx.isDebtCreditMove) && (
             <span
-              title="Generato automaticamente dall'acquisto in Investimenti"
+              title={
+                tx.isInvestmentMove
+                  ? "Generato automaticamente dall'acquisto in Investimenti"
+                  : 'Movimento collegato a Crediti e Debiti (escluso dal Bilancio)'
+              }
               className="shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide"
               style={{
                 backgroundColor: 'var(--bg-surface)',

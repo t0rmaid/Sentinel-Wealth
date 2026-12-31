@@ -88,9 +88,21 @@ export interface Transaction {
   /** ADR-073: movimento generato da acquisto ETF/BOT collegato al conto liquidità del broker. */
   isInvestmentMove?: boolean;
   investmentRefId?: string;
+  /** Movimento collegato a un Credito/Debito o rimborso: aggiorna il saldo conto ma è escluso dal Bilancio mensile. */
+  isDebtCreditMove?: boolean;
+  debtCreditRefId?: string;
 }
 
 export type DebtCreditDirection = 'credit' | 'debit';
+
+export interface DebtCreditRepayment {
+  id: string;
+  amountCents: number;
+  date: string; // YYYY-MM-DD
+  accountId?: string;
+  note?: string;
+  txId?: string;
+}
 
 export interface DebtCredit {
   id: string;
@@ -101,6 +113,12 @@ export interface DebtCredit {
   date: string;
   dueDate?: string;
   note: string;
+  /** Conto opzionale collegato alla creazione (es. prestito concesso/ricevuto). */
+  accountId?: string;
+  /** Id del movimento iniziale collegato su `transactions`. */
+  initialTxId?: string;
+  /** Storico dei singoli rimborsi registrati. */
+  repayments?: DebtCreditRepayment[];
 }
 
 export type RecurringPeriod = 'day' | 'week' | 'month' | 'year';

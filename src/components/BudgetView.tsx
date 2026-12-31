@@ -112,6 +112,7 @@ export const BudgetView: React.FC<BudgetViewProps> = ({
       let count = 0;
       for (const tx of transactions) {
         if (!tx.date.startsWith(key)) continue;
+        if (tx.isDebtCreditMove) continue;
         count += 1;
         if (tx.kind === 'income' && tx.isReimbursement) {
           exp -= tx.amountCents;
@@ -160,6 +161,7 @@ export const BudgetView: React.FC<BudgetViewProps> = ({
 
     for (const tx of transactions) {
       if (!tx.date.startsWith(activeMonth.key)) continue;
+      if (tx.isDebtCreditMove) continue;
       const isOffset = tx.kind === 'income' && tx.isReimbursement;
       if (tx.kind !== 'expense' && !isOffset) continue;
       const signedDelta = isOffset ? -tx.amountCents : tx.amountCents;

@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronRight, CreditCard, EyeOff, Plus, Star } from 'lucide-react';
+import { ChevronRight, EyeOff, Plus, Star } from 'lucide-react';
 import type { Account } from '../types';
 import { formatEur } from '../utils/format';
 import { normalizeInstitutionLabel } from '../utils/bankLogos';
@@ -37,19 +37,7 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
   return (
     <div className="fade-in space-y-6">
       <div className="hairline-b pb-4">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2">
-            <CreditCard
-              size={16}
-              strokeWidth={1.5}
-              className="shrink-0"
-              style={{ color: 'var(--accent-primary)' }}
-            />
-            <h2 className="truncate text-[15px] font-semibold" style={{ color: 'var(--text-primary)' }}>
-              Carte di Credito
-            </h2>
-          </div>
-
+        <div className="flex items-center justify-end gap-3">
           <button
             type="button"
             onClick={onAddCard}

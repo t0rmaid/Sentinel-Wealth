@@ -962,7 +962,8 @@ export function App() {
   // ADR-040: con modulo OFF gli investimenti sono esclusi da patrimonio netto e storico.
   const effectiveInvestmentsTotalCents = investmentsEnabled ? investmentsTotalCents : 0;
 
-  const netWorthCents = liveLiquidityCents + creditsNetCents + effectiveInvestmentsTotalCents;
+  // Opzione B: Crediti e Debiti esclusi dal Patrimonio netto (solo Liquidità + Investimenti).
+  const netWorthCents = liveLiquidityCents + effectiveInvestmentsTotalCents;
 
   // ADR-039: stato sintetico freschezza prezzi (fresh/stale/offline/error/manual, soglia 3 giorni).
   const investmentsFreshness = useMemo(
@@ -1017,7 +1018,7 @@ export function App() {
         return {
           ...pt,
           investmentsCents: inv,
-          netWorthCents: pt.liquidityCents + pt.creditsNetCents + inv,
+          netWorthCents: pt.liquidityCents + inv,
         };
       });
     }
@@ -1100,6 +1101,7 @@ export function App() {
     let exp = 0;
     for (const tx of visibleTransactions) {
       if (!tx.date.startsWith(prefix)) continue;
+      if (tx.isDebtCreditMove) continue;
       if (tx.kind === 'income' && tx.isReimbursement) exp -= tx.amountCents;
       else if (tx.kind === 'income') inc += tx.amountCents;
       else if (tx.kind === 'expense') exp += tx.amountCents;
@@ -1695,19 +1697,137 @@ export function App() {
     direction: DebtCreditDirection;
     principalCents: number;
     date: string;
+    dueDate?: string;
+    accountId?: string;
     note: string;
   }) => {
-    setDebtsCredits((prev) => [{ id: newId('dc'), settledCents: 0, ...payload }, ...prev]);
+    const dcId = newId('dc');
+    let initialTxId: string | undefined;
+    if (payload.accountId) {
+      initialTxId = newId('txdc');
+      const isCredit = payload.direction === 'credit';
+      const newTx: Transaction = {
+        id: initialTxId,
+        date: payload.date,
+        amountCents: payload.principalCents,
+        kind: isCredit ? 'expense' : 'income',
+        accountId: payload.accountId,
+        category: isCredit ? 'Credito concesso' : 'Debito ricevuto',
+        payee: payload.personName,
+        note: payload.note || (isCredit ? `Credito verso ${payload.personName}` : `Debito con ${payload.personName}`),
+        createdAt: Date.now(),
+        isDebtCreditMove: true,
+        debtCreditRefId: dcId,
+      };
+      setTransactions((prev) => [newTx, ...prev]);
+    }
+    const cleanName = payload.personName.trim();
+    if (cleanName) {
+      setPayees((prev) => {
+        const exists = prev.some((p) => p.name.toLowerCase() === cleanName.toLowerCase());
+        if (exists) return prev;
+        return [...prev, { id: newId('pay'), name: cleanName, usageCount: 1 }];
+      });
+    }
+    setDebtsCredits((prev) => [
+      {
+        id: dcId,
+        personName: cleanName,
+        direction: payload.direction,
+        principalCents: payload.principalCents,
+        settledCents: 0,
+        date: payload.date,
+        dueDate: payload.dueDate,
+        note: payload.note,
+        accountId: payload.accountId,
+        initialTxId,
+        repayments: [],
+      },
+      ...prev,
+    ]);
     showToast(payload.direction === 'credit' ? 'Credito registrato' : 'Debito registrato');
   };
 
-  const handleSettleDebt = (id: string, addSettledCents: number) => {
+  const handleAddRepayment = (
+    debtCreditId: string,
+    payload: {
+      amountCents: number;
+      date: string;
+      accountId?: string;
+      note?: string;
+    }
+  ) => {
+    const dc = debtsCreditsRef.current.find((d) => d.id === debtCreditId);
+    if (!dc) return;
+    const remaining = Math.max(0, dc.principalCents - dc.settledCents);
+    const effectiveCents = Math.min(remaining, payload.amountCents);
+    if (effectiveCents <= 0) return;
+
+    const repayId = newId('dcr');
+    let txId: string | undefined;
+    if (payload.accountId) {
+      txId = newId('txdc');
+      const isCredit = dc.direction === 'credit';
+      const repayTx: Transaction = {
+        id: txId,
+        date: payload.date,
+        amountCents: effectiveCents,
+        kind: isCredit ? 'income' : 'expense',
+        accountId: payload.accountId,
+        category: isCredit ? 'Rimborso ricevuto' : 'Rimborso versato',
+        payee: dc.personName,
+        note: payload.note || (isCredit ? `Rimborso da ${dc.personName}` : `Rimborso a ${dc.personName}`),
+        createdAt: Date.now(),
+        isDebtCreditMove: true,
+        debtCreditRefId: dc.id,
+      };
+      setTransactions((prev) => [repayTx, ...prev]);
+    }
+
     setDebtsCredits((prev) =>
-      prev.map((d) =>
-        d.id === id ? { ...d, settledCents: Math.min(d.principalCents, d.settledCents + addSettledCents) } : d
-      )
+      prev.map((d) => {
+        if (d.id !== debtCreditId) return d;
+        const nextRepayments = [
+          ...(d.repayments ?? []),
+          {
+            id: repayId,
+            amountCents: effectiveCents,
+            date: payload.date,
+            accountId: payload.accountId,
+            note: payload.note,
+            txId,
+          },
+        ];
+        return {
+          ...d,
+          settledCents: Math.min(d.principalCents, d.settledCents + effectiveCents),
+          repayments: nextRepayments,
+        };
+      })
     );
-    showToast('Saldo aggiornato');
+    showToast(effectiveCents >= remaining ? 'Voce saldata' : 'Rimborso registrato');
+  };
+
+  const handleDeleteRepayment = (debtCreditId: string, repaymentId: string) => {
+    const dc = debtsCreditsRef.current.find((d) => d.id === debtCreditId);
+    if (!dc) return;
+    const repay = (dc.repayments ?? []).find((r) => r.id === repaymentId);
+    if (!repay) return;
+    if (repay.txId) {
+      setTransactions((prev) => prev.filter((t) => t.id !== repay.txId));
+    }
+    setDebtsCredits((prev) =>
+      prev.map((d) => {
+        if (d.id !== debtCreditId) return d;
+        const nextRepayments = (d.repayments ?? []).filter((r) => r.id !== repaymentId);
+        return {
+          ...d,
+          settledCents: Math.max(0, d.settledCents - repay.amountCents),
+          repayments: nextRepayments,
+        };
+      })
+    );
+    showToast('Rimborso rimosso');
   };
 
   const handleDeleteDebt = (id: string) => {
@@ -1719,6 +1839,14 @@ export function App() {
       deletedAt: new Date().toISOString(),
       debtCredit: dc,
     };
+    const linkedTxIds = new Set<string>();
+    if (dc.initialTxId) linkedTxIds.add(dc.initialTxId);
+    (dc.repayments ?? []).forEach((r) => {
+      if (r.txId) linkedTxIds.add(r.txId);
+    });
+    if (linkedTxIds.size > 0) {
+      setTransactions((prev) => prev.filter((t) => !linkedTxIds.has(t.id)));
+    }
     setDebtsCredits((prev) => prev.filter((d) => d.id !== id));
     setTrash((prev) => [entry, ...prev]);
     showToast('Spostato nel Cestino', { label: 'Annulla', onClick: () => restoreTrashEntry(entry) });
@@ -4170,13 +4298,13 @@ export function App() {
               {view === 'debts_credits' && (
                 <DebtsCreditsView
                   debtsCredits={debtsCredits}
+                  accounts={accounts}
+                  accountBalances={accountBalances}
+                  payees={payees}
                   todayIso={todayIso}
-                  onOpenNew={() => {
-                    setEditingTransaction(null);
-                    setQuickAddTab('debt_credit');
-                    setQuickAddOpen(true);
-                  }}
-                  onSettleDebt={handleSettleDebt}
+                  onAddDebtCredit={handleAddDebtCredit}
+                  onAddRepayment={handleAddRepayment}
+                  onDeleteRepayment={handleDeleteRepayment}
                   onDeleteDebt={handleDeleteDebt}
                 />
               )}
