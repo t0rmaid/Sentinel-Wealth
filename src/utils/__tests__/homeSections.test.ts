@@ -19,6 +19,7 @@ describe('normalizzazione etichette sezioni Home (v1.8.18)', () => {
       'Grafico',
       'Heat Map 12M',
       'Transazioni recenti',
+      'Flusso Mensile',
     ]);
     expect(normalized[0]).toBe(sections[0]);
     expect(normalized[3]).toBe(sections[2]);

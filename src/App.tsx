@@ -190,6 +190,7 @@ import {
   saveHeatmapColorScheme,
   type HeatmapColorScheme,
 } from './components/MonthlyHeatmap';
+import { MonthlyCashflowWidget } from './components/MonthlyCashflowWidget';
 import {
   loadAmountDisplayMode,
   saveAmountDisplayMode,
@@ -3598,6 +3599,16 @@ export function App() {
           todayIso={todayIso}
           privacyMode={privacyMode}
           colorScheme={heatmapColorScheme}
+        />
+      );
+    }
+    if (id === 'monthCashflow') {
+      return (
+        <MonthlyCashflowWidget
+          key="monthCashflow"
+          transactions={visibleTransactions}
+          todayIso={todayIso}
+          privacyMode={privacyMode}
         />
       );
     }

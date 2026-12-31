@@ -1,9 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Repeat, X } from 'lucide-react';
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronLeft, ChevronRight, Repeat, X } from 'lucide-react';
 import type { Account, Category, RecurringRule, Transaction } from '../types';
 import { formatDateFull, formatEur, getLocalIsoDate } from '../utils/format';
 import { projectRuleOccurrencesInMonth } from '../utils/recurring';
-import { TransactionsTable } from './TransactionsTable';
+import { CategoryIcon } from './CategoryIcon';
 import { useModalA11y } from '../hooks/useModalA11y';
 
 interface CalendarViewProps {
@@ -112,6 +112,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   const dayExpense = dayTxs.filter((t) => t.kind === 'expense').reduce((s, t) => s + t.amountCents, 0);
   const dayNet = dayIncome - dayExpense;
 
+  const accountById = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
+  const categoryByName = useMemo(() => new Map(categories.map((c) => [c.name, c])), [categories]);
+
   const renderDetailContent = () => (
     <>
       {dayTxs.length === 0 && dayPlanned.length === 0 ? (
@@ -119,32 +122,109 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           Nessun movimento registrato in questa data.
         </div>
       ) : (
-        <div className="space-y-3">
-          {dayTxs.length > 0 && (
-            <TransactionsTable
-              transactions={dayTxs}
-              accounts={accounts}
-              categories={categories}
-              onSelectTransaction={(tx) => {
-                setMobileSheetOpen(false);
-                onSelectTransaction?.(tx);
-              }}
-            />
-          )}
+        <div className="space-y-1.5">
+          {dayTxs.map((tx) => {
+            const cat = categoryByName.get(tx.category);
+            const acc = accountById.get(tx.accountId);
+            const toAcc = tx.toAccountId ? accountById.get(tx.toAccountId) : undefined;
+            const title =
+              tx.payee?.trim() ||
+              tx.note?.trim() ||
+              tx.category ||
+              (tx.kind === 'transfer' ? 'Trasferimento' : 'Movimento');
+            const subParts: string[] = [];
+            if (tx.kind === 'transfer') {
+              if (acc && toAcc) subParts.push(`${acc.name} → ${toAcc.name}`);
+              else if (acc) subParts.push(acc.name);
+            } else {
+              if (tx.category && tx.category !== title) subParts.push(tx.category);
+              if (acc?.name) subParts.push(acc.name);
+            }
+            const iconColor =
+              tx.kind === 'income'
+                ? 'var(--semantic-positive)'
+                : tx.kind === 'transfer'
+                  ? 'var(--text-secondary)'
+                  : 'var(--semantic-negative)';
+            const amountPrefix = tx.kind === 'income' ? '+' : tx.kind === 'expense' ? '−' : '';
+
+            return (
+              <button
+                key={tx.id}
+                type="button"
+                onClick={() => onSelectTransaction?.(tx)}
+                className="flex w-full cursor-pointer items-center gap-3 rounded-xl px-2.5 py-2.5 text-left transition-colors hover:bg-[var(--bg-elevated)] active:bg-[var(--bg-elevated)]"
+                style={{ border: '1px solid var(--border-hairline)' }}
+              >
+                <span
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
+                  style={{
+                    backgroundColor: `color-mix(in srgb, ${iconColor} 14%, transparent)`,
+                    color: iconColor,
+                  }}
+                >
+                  {tx.kind === 'transfer' ? (
+                    <ArrowLeftRight size={16} strokeWidth={1.7} />
+                  ) : cat?.icon ? (
+                    <CategoryIcon name={cat.icon} size={16} strokeWidth={1.7} />
+                  ) : tx.kind === 'income' ? (
+                    <ArrowDownLeft size={16} strokeWidth={1.7} />
+                  ) : (
+                    <ArrowUpRight size={16} strokeWidth={1.7} />
+                  )}
+                </span>
+
+                <div className="min-w-0 flex-1">
+                  <div
+                    className="truncate text-[14px] font-medium leading-snug lg:text-[13px]"
+                    style={{ color: 'var(--text-primary)' }}
+                  >
+                    {title}
+                  </div>
+                  {subParts.length > 0 && (
+                    <div
+                      className="truncate text-[12px] leading-snug lg:text-[11px]"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      {subParts.join(' · ')}
+                    </div>
+                  )}
+                </div>
+
+                <div
+                  className="shrink-0 pl-1 text-right text-[14px] font-semibold tabular-nums lg:text-[13px]"
+                  style={{ color: iconColor }}
+                >
+                  {amountPrefix}
+                  {formatEur(tx.amountCents)}
+                </div>
+              </button>
+            );
+          })}
 
           {dayPlanned.map((r) => (
-            <div key={r.id} className="hairline-b flex items-start justify-between gap-3 pb-2.5 opacity-75">
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5 text-sm font-medium lg:text-xs" style={{ color: 'var(--text-secondary)' }}>
-                  <Repeat size={12} strokeWidth={1.5} />
-                  {r.title} (pianificata)
+            <div
+              key={r.id}
+              className="flex items-center justify-between gap-3 rounded-xl px-2.5 py-2.5 opacity-80"
+              style={{ border: '1px dashed var(--border-strong)' }}
+            >
+              <div className="min-w-0 flex-1">
+                <div
+                  className="flex items-center gap-1.5 text-[13px] font-medium lg:text-xs"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  <Repeat size={12} strokeWidth={1.5} className="shrink-0" />
+                  <span className="truncate">{r.title} (pianificata)</span>
                 </div>
-                <div className="text-xs lg:text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                <div className="truncate text-[12px] lg:text-[11px]" style={{ color: 'var(--text-muted)' }}>
                   {r.category}
                 </div>
               </div>
-              <div className="shrink-0 text-sm tabular-nums lg:text-xs" style={{ color: 'var(--text-secondary)' }}>
-                {r.kind === 'income' ? '+' : r.kind === 'expense' ? '-' : ''}
+              <div
+                className="shrink-0 pl-1 text-[13px] font-semibold tabular-nums lg:text-xs"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                {r.kind === 'income' ? '+' : r.kind === 'expense' ? '−' : ''}
                 {formatEur(r.amountCents)}
               </div>
             </div>

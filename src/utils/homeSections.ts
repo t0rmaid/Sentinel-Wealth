@@ -13,6 +13,7 @@ export interface HomeSectionLike {
 const CANONICAL_HOME_SECTION_LABELS: Partial<Record<HomeSectionId, string>> = {
   chart: 'Grafico',
   heatmap: 'Heat Map 12M',
+  monthCashflow: 'Flusso Mensile',
 };
 
 export function normalizeHomeSectionLabel(id: HomeSectionId, label: string): string {
@@ -32,6 +33,16 @@ export function normalizeHomeSections<T extends HomeSectionLike>(sections: T[]):
       normalized.splice(chartIdx + 1, 0, heatmapItem);
     } else {
       normalized.push(heatmapItem);
+    }
+  }
+  // Aggiunge la nuova sezione opzionale Flusso Mensile ai vault salvati in precedenza (OFF di default).
+  if (!normalized.some((s) => s.id === 'monthCashflow')) {
+    const compareIdx = normalized.findIndex((s) => s.id === 'monthCompare');
+    const cashflowItem = { id: 'monthCashflow', label: 'Flusso Mensile', enabled: false } as T;
+    if (compareIdx >= 0) {
+      normalized.splice(compareIdx, 0, cashflowItem);
+    } else {
+      normalized.push(cashflowItem);
     }
   }
   return normalized;

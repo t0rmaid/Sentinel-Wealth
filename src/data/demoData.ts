@@ -20,6 +20,7 @@ export const DEFAULT_HOME_SECTIONS: { id: HomeSectionId; label: string; enabled:
   { id: 'netWorth', label: 'Patrimonio netto', enabled: true },
   { id: 'chart', label: 'Grafico', enabled: true },
   { id: 'heatmap', label: 'Heat Map 12M', enabled: false },
+  { id: 'monthCashflow', label: 'Flusso Mensile', enabled: false },
   { id: 'monthCompare', label: 'Bilancio', enabled: true },
   { id: 'accounts', label: 'Conti preferiti', enabled: true },
   { id: 'recentTx', label: 'Transazioni recenti', enabled: true },

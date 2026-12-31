@@ -232,9 +232,9 @@ export const MonthlyHeatmap: React.FC<MonthlyHeatmapProps> = ({
 
   return (
     <section aria-label="Heat Map 12M" data-home-heatmap className="space-y-2.5">
-      <div className="flex items-baseline justify-between gap-2">
+      <div className="flex items-start justify-between gap-2">
         <h2
-          className="flex items-center gap-2 text-[13px] font-semibold tracking-[0.1em] uppercase"
+          className="flex shrink-0 items-center gap-2 text-[13px] font-semibold tracking-[0.1em] uppercase"
           style={{ color: 'var(--text-secondary)' }}
         >
           <span
@@ -246,7 +246,7 @@ export const MonthlyHeatmap: React.FC<MonthlyHeatmapProps> = ({
         </h2>
 
         {selectedIso && (
-          <div className="flex shrink-0 items-center gap-1.5 text-[11px] font-semibold tabular-nums">
+          <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-1.5 gap-y-0.5 pr-1 text-[11px] font-semibold tabular-nums">
             <span style={{ color: 'var(--text-secondary)' }}>{formatShortIt(selectedIso)}</span>
             {selectedTotals && (selectedTotals.expenseCents > 0 || selectedTotals.incomeCents > 0) ? (
               <>
