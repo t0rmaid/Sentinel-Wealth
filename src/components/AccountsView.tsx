@@ -15,6 +15,7 @@ import type { Account, AccountType } from '../types';
 import { formatEur } from '../utils/format';
 import { getAccountSubtitle, orderAccountsHierarchically } from '../utils/accounts';
 import { AccountIcon, getAccountVisualKey } from './AccountIcon';
+import { FormattedAmount } from './FormattedAmount';
 
 interface AccountsViewProps {
   accounts: Account[];
@@ -275,7 +276,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
             className="text-right text-[15px] font-semibold tabular-nums whitespace-nowrap sm:text-sm"
             style={{ color: balanceColor(bal) }}
           >
-            {formatEur(bal)}
+            <FormattedAmount cents={bal} decimalClassName="text-[0.74em] opacity-55 font-medium" />
           </div>
           <ChevronRight
             size={15}

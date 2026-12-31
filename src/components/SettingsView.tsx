@@ -1020,17 +1020,57 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     title="Stile display importo"
                     description="Effetto OLED LED dot-matrix nel campo importo."
                   >
-                    <div className="w-full sm:max-w-[260px]">
-                      <SettingsSegmented<AmountDisplayMode>
-                        options={[
-                          { id: 'standard', label: 'Standard' },
-                          { id: 'led', label: 'Retro LED' },
-                        ]}
-                        value={amountDisplayMode}
-                        onChange={onChangeAmountDisplayMode}
-                        ariaLabel="Stile display importo"
-                        fullWidth
-                      />
+                    <div
+                      role="group"
+                      aria-label="Stile display importo"
+                      className="grid w-full grid-cols-2 gap-1.5 rounded-xl p-1 sm:max-w-[280px]"
+                      style={{
+                        backgroundColor: 'var(--bg-canvas)',
+                        border: '1px solid var(--border-hairline)',
+                      }}
+                    >
+                      <button
+                        type="button"
+                        aria-pressed={amountDisplayMode === 'standard'}
+                        onClick={() => onChangeAmountDisplayMode('standard')}
+                        className="min-h-10 cursor-pointer rounded-lg text-[13px] font-semibold transition-all sm:min-h-9"
+                        style={{
+                          backgroundColor:
+                            amountDisplayMode === 'standard' ? 'var(--accent-soft)' : 'transparent',
+                          border: `1px solid ${
+                            amountDisplayMode === 'standard' ? 'var(--accent-primary)' : 'transparent'
+                          }`,
+                          color:
+                            amountDisplayMode === 'standard'
+                              ? 'var(--accent-primary)'
+                              : 'var(--text-muted)',
+                        }}
+                      >
+                        Standard
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={amountDisplayMode === 'led'}
+                        onClick={() => onChangeAmountDisplayMode('led')}
+                        className="led-oled-surface min-h-10 cursor-pointer rounded-lg font-mono text-[12px] font-bold tracking-[0.12em] uppercase transition-all sm:min-h-9"
+                        style={{
+                          border: `1px solid ${
+                            amountDisplayMode === 'led'
+                              ? 'var(--accent-primary)'
+                              : 'rgba(255,255,255,0.12)'
+                          }`,
+                          color:
+                            amountDisplayMode === 'led'
+                              ? 'var(--accent-primary)'
+                              : 'rgba(232,236,240,0.75)',
+                          textShadow:
+                            amountDisplayMode === 'led'
+                              ? '0 0 8px var(--accent-primary)'
+                              : '0 0 4px rgba(255,255,255,0.22)',
+                        }}
+                      >
+                        Retro LED
+                      </button>
                     </div>
                   </SettingsRow>
                 )}
