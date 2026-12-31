@@ -76,6 +76,7 @@ import {
 } from './settings/SettingsUI';
 import type { AutoBackupMeta, AutoBackupSettings } from '../utils/autoBackup';
 import type { BackupKind } from '../utils/backupNaming';
+import type { AmountDisplayMode } from './LedAmountDisplay';
 
 type SettingsTab = 'general' | 'security' | 'categories' | 'payees' | 'database';
 
@@ -181,6 +182,9 @@ interface SettingsViewProps {
   onChangeProfileAvatar?: (dataUrl: string | undefined) => void;
   /** Incrementato quando si entra/ritocca Impostazioni per riportare sempre al tab Generale. */
   resetKey?: number;
+  /** Stile display importo sperimentale (Standard | Retro LED). */
+  amountDisplayMode?: AmountDisplayMode;
+  onChangeAmountDisplayMode?: (mode: AmountDisplayMode) => void;
 }
 
 const TABS: { id: SettingsTab; label: string }[] = [
@@ -258,6 +262,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onChangeProfileName,
   onChangeProfileAvatar,
   resetKey = 0,
+  amountDisplayMode = 'standard',
+  onChangeAmountDisplayMode,
 }) => {
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
   const tabsScrollRef = useRef<HTMLDivElement | null>(null);
@@ -952,7 +958,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {onChangePalette && (
             <SettingsSection icon={<Palette size={16} strokeWidth={1.7} />} title="Aspetto">
-              <SettingsCard>
+              <SettingsCard divided>
                 <SettingsRow title="Palette colore" description="Tinta dell’app.">
                   <div
                     className="flex flex-wrap items-center gap-2 sm:gap-2.5"
@@ -1009,6 +1015,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     })}
                   </div>
                 </SettingsRow>
+                {onChangeAmountDisplayMode && (
+                  <SettingsRow
+                    title="Stile display importo"
+                    description="Effetto OLED LED dot-matrix nel campo importo."
+                  >
+                    <div className="w-full sm:max-w-[260px]">
+                      <SettingsSegmented<AmountDisplayMode>
+                        options={[
+                          { id: 'standard', label: 'Standard' },
+                          { id: 'led', label: 'Retro LED' },
+                        ]}
+                        value={amountDisplayMode}
+                        onChange={onChangeAmountDisplayMode}
+                        ariaLabel="Stile display importo"
+                        fullWidth
+                      />
+                    </div>
+                  </SettingsRow>
+                )}
               </SettingsCard>
             </SettingsSection>
           )}

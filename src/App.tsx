@@ -182,6 +182,13 @@ import { AccountsView } from './components/AccountsView';
 import { CreditCardsView } from './components/CreditCardsView';
 import { DebtsCreditsView } from './components/DebtsCreditsView';
 import { SettingsView } from './components/SettingsView';
+import { FormattedAmount } from './components/FormattedAmount';
+import { MonthlyHeatmap } from './components/MonthlyHeatmap';
+import {
+  loadAmountDisplayMode,
+  saveAmountDisplayMode,
+  type AmountDisplayMode,
+} from './components/LedAmountDisplay';
 import { QuickAddModal, type EntryTab } from './components/QuickAddModal';
 import {
   CustomizeHomeModal,
@@ -339,6 +346,13 @@ export function App() {
   const [timeframe, setTimeframe] = useState<Timeframe>('1A');
   const [showInvestments, setShowInvestments] = useState<boolean>(true);
   const [privacyMode, setPrivacyMode] = useState<boolean>(false);
+  const [amountDisplayMode, setAmountDisplayMode] = useState<AmountDisplayMode>(() =>
+    loadAmountDisplayMode()
+  );
+  const handleChangeAmountDisplayMode = (mode: AmountDisplayMode) => {
+    setAmountDisplayMode(mode);
+    saveAmountDisplayMode(mode);
+  };
   const [fabOpen, setFabOpen] = useState<boolean>(false);
 
   // Modals
@@ -3479,6 +3493,16 @@ export function App() {
     : trash.filter((e) => e.kind !== 'broker' && e.kind !== 'asset');
 
   const renderHomeSection = (id: HomeSectionId) => {
+    if (id === 'heatmap') {
+      return (
+        <MonthlyHeatmap
+          key="heatmap"
+          transactions={visibleTransactions}
+          todayIso={todayIso}
+          privacyMode={privacyMode}
+        />
+      );
+    }
     if (id === 'netWorth') {
       return (
         <section key="netWorth" aria-label="Patrimonio netto" className="space-y-1.5">
@@ -3502,7 +3526,7 @@ export function App() {
               style={{ color: 'var(--text-primary)' }}
             >
               <span className={`col-start-1 row-start-1 ${privacyMode ? 'invisible' : ''}`} aria-hidden={privacyMode}>
-                {formatEur(netWorthCents)}
+                <FormattedAmount cents={netWorthCents} />
               </span>
               {privacyMode && (
                 <span className="col-start-1 row-start-1 flex items-center" aria-label="Importo nascosto">
@@ -3538,7 +3562,7 @@ export function App() {
               <span>Liquidità</span>
               <span className="relative inline-grid">
                 <span className={`col-start-1 row-start-1 ${privacyMode ? 'invisible' : ''}`} aria-hidden={privacyMode}>
-                  {formatEur(liveLiquidityCents)}
+                  <FormattedAmount cents={liveLiquidityCents} decimalClassName="text-[0.78em] opacity-60 font-medium" />
                 </span>
                 {privacyMode && (
                   <span className="col-start-1 row-start-1">
@@ -3560,7 +3584,7 @@ export function App() {
                   <span>Investimenti</span>
                   <span className="relative inline-grid">
                     <span className={`col-start-1 row-start-1 ${privacyMode ? 'invisible' : ''}`} aria-hidden={privacyMode}>
-                      {formatEur(investmentsTotalCents)}
+                      <FormattedAmount cents={investmentsTotalCents} decimalClassName="text-[0.78em] opacity-60 font-medium" />
                       {investmentsCostCents > 0 && (
                         <>
                           {' '}
@@ -4376,6 +4400,8 @@ export function App() {
                   onChangeProfileName={setProfileName}
                   onChangeProfileAvatar={setProfileAvatarDataUrl}
                   resetKey={settingsResetKey}
+                  amountDisplayMode={amountDisplayMode}
+                  onChangeAmountDisplayMode={handleChangeAmountDisplayMode}
                   onToggleTransfersInRecent={() => setShowTransfersInRecent((v) => !v)}
                   onTogglePayeeCategorySuggestions={() => {
                     const next = !payeeCategorySuggestionsEnabled;
@@ -4557,6 +4583,7 @@ export function App() {
         onUpdateTransaction={handleUpdateTransaction}
         onDeleteTransaction={handleDeleteTransaction}
         onAddDebtCredit={handleAddDebtCredit}
+        amountDisplayMode={amountDisplayMode}
       />
 
       <TransactionFiltersModal

@@ -1,15 +1,13 @@
 @import "tailwindcss";
 
-/* ADR-049: solo il subset latino di Inter Variable (copre gli accenti italiani
-   à/è/é/ì/ò/ù e i simboli tipografici usati dall'app). Gli altri subset
-   cirillico/greco/vietnamita non servono e pesavano ~167 KB nell'APK.
-   Il font resta incluso offline; eventuali glifi non latini usano il fallback di sistema. */
+/* Font principale offline: solo subset latino di Plus Jakarta Sans Variable (~40 KB).
+   Supporta accenti italiani, simboli € e tabular-nums nativo. */
 @font-face {
-  font-family: 'Inter Variable';
+  font-family: 'Plus Jakarta Sans Variable';
   font-style: normal;
   font-display: swap;
-  font-weight: 100 900;
-  src: url('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2-variations');
+  font-weight: 200 800;
+  src: url('@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2') format('woff2-variations');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
@@ -19,7 +17,7 @@
    ========================================================================== */
 
 :root {
-  --font-sans: "Inter Variable", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-sans: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 
   /* Spacing grid (4px / 8px) */
   --radius-sm: 8px;
@@ -290,6 +288,13 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Texture micro-griglia OLED sperimentale per campo importo Retro LED */
+.led-oled-surface {
+  background-color: #0b0d10;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+  background-size: 6px 6px;
 }
 
 /* Hide native browser date icon so only our monochrome Lucide icon renders */

@@ -23,7 +23,7 @@ export type AppView =
   | 'settings';
 export type Timeframe = '1M' | '3M' | '6M' | 'YTD' | '1A' | 'ALL';
 
-export type HomeSectionId = 'netWorth' | 'chart' | 'monthCompare' | 'accounts' | 'recentTx';
+export type HomeSectionId = 'netWorth' | 'chart' | 'heatmap' | 'monthCompare' | 'accounts' | 'recentTx';
 
 export type AccountType = 'checking' | 'card' | 'cash' | 'savings_deposit';
 

@@ -33,6 +33,7 @@ import { AccountSelect, CategorySelect, CustomDatePicker } from './CustomPickers
 import { TransferAccountCards } from './AccountBalanceUI';
 import { CalculatorModal } from './CalculatorModal';
 import { PercentModal } from './PercentModal';
+import { LedAmountDisplay, type AmountDisplayMode } from './LedAmountDisplay';
 
 export type EntryTab = TransactionKind | 'debt_credit';
 
@@ -91,6 +92,8 @@ interface QuickAddModalProps {
     date: string;
     note: string;
   }) => void;
+  /** Stile display importo sperimentale (Standard | Retro LED). */
+  amountDisplayMode?: AmountDisplayMode;
 }
 
 const NEW_TITLE: Record<EntryTab, string> = {
@@ -187,6 +190,7 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
   privacyMode = false,
   todayIso = getLocalIsoDate(),
   onClose,
+  amountDisplayMode = 'standard',
   accounts,
   categories,
   payees,
@@ -644,9 +648,11 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
               data-entry-kind={tab}
               data-amount-hero
               data-field-row
-              className="flex items-center gap-2 rounded-2xl px-3 py-2.5 transition-[border-color,box-shadow]"
+              className={`flex items-center gap-2 rounded-2xl px-3 py-2.5 transition-[border-color,box-shadow] ${
+                amountDisplayMode === 'led' ? 'led-oled-surface' : ''
+              }`}
               style={{
-                backgroundColor: 'var(--bg-surface)',
+                backgroundColor: amountDisplayMode === 'led' ? undefined : 'var(--bg-surface)',
                 border: `1px solid ${amountFocused ? entryTheme.color : 'var(--border-hairline)'}`,
                 boxShadow: amountFocused ? `0 0 0 3px ${entryTheme.soft}` : undefined,
               }}
@@ -671,39 +677,51 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
               {/* ADR-051: focus automatico su Importo per le nuove voci (Spesa, Guadagno/Rimborso,
                   Trasferisci fondi); non in modifica e non per Credito/Debito.
                   6B (stile POS/banca): ogni cifra entra nei centesimi e scala a sinistra. */}
-              <input
-                type="text"
-                inputMode="numeric"
-                placeholder="0,00"
-                aria-label="Importo"
-                data-autofocus={!isEditing && tab !== 'debt_credit' ? '' : undefined}
-                value={amountText}
-                onChange={(e) => {
-                  const digits = e.target.value.replace(/\D/g, '').replace(/^0+/, '');
-                  if (!digits) {
-                    setAmountText('');
-                    return;
-                  }
-                  const cents = Number(digits.slice(0, 11));
-                  setAmountText((cents / 100).toFixed(2).replace('.', ','));
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Backspace') {
-                    e.preventDefault();
-                    const digits = amountText.replace(/\D/g, '').replace(/^0+/, '').slice(0, -1);
+              <div className="relative flex min-w-0 flex-1 items-center">
+                {amountDisplayMode === 'led' && (
+                  <div className="pointer-events-none absolute inset-0 flex items-center overflow-hidden">
+                    <LedAmountDisplay value={amountText} color={entryTheme.color} />
+                  </div>
+                )}
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  placeholder={amountDisplayMode === 'led' ? '' : '0,00'}
+                  aria-label="Importo"
+                  data-autofocus={!isEditing && tab !== 'debt_credit' ? '' : undefined}
+                  value={amountText}
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/\D/g, '').replace(/^0+/, '');
                     if (!digits) {
                       setAmountText('');
-                    } else {
-                      const cents = Number(digits);
-                      setAmountText((cents / 100).toFixed(2).replace('.', ','));
+                      return;
                     }
-                  }
-                }}
-                onFocus={() => setAmountFocused(true)}
-                onBlur={() => setAmountFocused(false)}
-                className="min-w-0 flex-1 bg-transparent px-0 py-0 text-left text-[30px] leading-none font-semibold tracking-tight tabular-nums placeholder:text-[var(--text-muted)] focus:outline-none"
-                style={{ color: 'var(--text-primary)', caretColor: entryTheme.color }}
-              />
+                    const cents = Number(digits.slice(0, 11));
+                    setAmountText((cents / 100).toFixed(2).replace('.', ','));
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Backspace') {
+                      e.preventDefault();
+                      const digits = amountText.replace(/\D/g, '').replace(/^0+/, '').slice(0, -1);
+                      if (!digits) {
+                        setAmountText('');
+                      } else {
+                        const cents = Number(digits);
+                        setAmountText((cents / 100).toFixed(2).replace('.', ','));
+                      }
+                    }
+                  }}
+                  onFocus={() => setAmountFocused(true)}
+                  onBlur={() => setAmountFocused(false)}
+                  className={`min-w-0 flex-1 bg-transparent px-0 py-0 text-left text-[30px] leading-none font-semibold tracking-tight tabular-nums placeholder:text-[var(--text-muted)] focus:outline-none ${
+                    amountDisplayMode === 'led' ? 'text-transparent' : ''
+                  }`}
+                  style={{
+                    color: amountDisplayMode === 'led' ? 'transparent' : 'var(--text-primary)',
+                    caretColor: entryTheme.color,
+                  }}
+                />
+              </div>
               <div className="flex shrink-0 items-center gap-1.5">
                 <button
                   type="button"

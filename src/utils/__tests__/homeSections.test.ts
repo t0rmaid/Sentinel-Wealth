@@ -17,10 +17,11 @@ describe('normalizzazione etichette sezioni Home (v1.8.18)', () => {
     expect(normalized.map((s) => s.label)).toEqual([
       'Patrimonio netto',
       'Grafico',
+      'Heat map mese',
       'Transazioni recenti',
     ]);
     expect(normalized[0]).toBe(sections[0]);
-    expect(normalized[2]).toBe(sections[2]);
+    expect(normalized[3]).toBe(sections[2]);
     expect(sections[1].label).toBe('Grafico patrimonio');
   });
 
