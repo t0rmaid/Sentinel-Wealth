@@ -24,7 +24,7 @@ export function buildReconciliationFilename(now: Date = new Date()): string {
   const hh = pad2(now.getHours());
   const mi = pad2(now.getMinutes());
   const ss = pad2(now.getSeconds());
-  return `sentinel-censimento-${yyyy}-${mm}-${dd}_${hh}${mi}${ss}.xlsx`;
+  return `sentinel-recap-${yyyy}-${mm}-${dd}_${hh}${mi}${ss}.xlsx`;
 }
 
 /** Estrae solo i conti attivi (no carte, no archiviati) ordinati con i Pocket indentati. */
@@ -183,7 +183,7 @@ const ROOT_RELS_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 const WORKBOOK_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
   <sheets>
-    <sheet name="Censimento Conti" sheetId="1" r:id="rId1"/>
+    <sheet name="Recap Conti" sheetId="1" r:id="rId1"/>
   </sheets>
 </workbook>`;
 

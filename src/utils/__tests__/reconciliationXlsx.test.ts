@@ -55,7 +55,7 @@ describe('reconciliationXlsx', () => {
   it('generates a local timestamped xlsx filename distinct from auto backups', () => {
     const dt = new Date(2026, 11, 29, 17, 25, 9);
     const name = buildReconciliationFilename(dt);
-    expect(name).toBe('sentinel-censimento-2026-12-29_172509.xlsx');
+    expect(name).toBe('sentinel-recap-2026-12-29_172509.xlsx');
     expect(name).not.toContain('-auto-');
   });
 

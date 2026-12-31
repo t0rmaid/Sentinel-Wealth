@@ -27,7 +27,7 @@ interface AccountsViewProps {
   onEditAccount: (account: Account) => void;
   /** ADR-065: spostamento touch di conti/Pocket (delta -1/+1 nello scope visibile). */
   onMoveAccount?: (accountId: string, delta: number, visibleIds: string[]) => void;
-  /** Esporta foglio .xlsx di censimento saldi nella cartella Documenti/SentinelWealth. */
+  /** Esporta foglio .xlsx di recap saldi nella cartella Documenti/SentinelWealth. */
   onExportReconciliation?: () => void | Promise<void>;
   exportingReconciliation?: boolean;
 }
@@ -320,8 +320,8 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                 data-export-reconciliation
                 disabled={exportingReconciliation}
                 onClick={onExportReconciliation}
-                aria-label="Esporta censimento Excel"
-                title="Esporta censimento Excel (.xlsx)"
+                aria-label="Esporta recap Excel"
+                title="Esporta recap Excel (.xlsx)"
                 className="m3-pressable inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full hover:bg-[var(--bg-elevated)] disabled:cursor-wait disabled:opacity-60 sm:h-9 sm:w-9"
                 style={{
                   backgroundColor: 'var(--bg-surface)',

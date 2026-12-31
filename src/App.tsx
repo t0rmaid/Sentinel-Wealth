@@ -2052,7 +2052,10 @@ export function App() {
   const runRetentionPruneRef = useRef(runRetentionPrune);
   runRetentionPruneRef.current = runRetentionPrune;
 
-  const performAutoBackup = async (trigger: 'auto' | 'manual'): Promise<boolean> => {
+  const autoBackupDirtyRef = useRef(false);
+  const autoBackupBaselineReadyRef = useRef(false);
+
+  const performAutoBackup = async (trigger: 'auto' | 'manual' | 'exit'): Promise<boolean> => {
     const adapter = getAutoBackupStorageAdapter();
     if (!adapter) return false;
     if (
@@ -2069,7 +2072,10 @@ export function App() {
       if (!settings.enabled) return false;
       // ADR-060: niente backup di un caveau appena azzerato/vuoto durante il catch-up.
       if (!hasBackupableDataRef.current) return false;
-      if (!isAutoBackupDue(autoBackupMetaRef.current, now)) return false;
+      if (!isAutoBackupDue(autoBackupMetaRef.current, now, settings.frequency)) return false;
+    } else if (trigger === 'exit') {
+      if (!settings.enabled || !settings.backupOnExitIfChanged) return false;
+      if (!hasBackupableDataRef.current || !autoBackupDirtyRef.current) return false;
     }
     const attemptIso = now.toISOString();
     let nextMeta: AutoBackupMeta = {
@@ -2093,6 +2099,7 @@ export function App() {
       };
       // Salviamo subito il successo del caveau: un errore successivo (JSON investimenti
       // o pulizia) non deve far ripetere il backup del giorno.
+      autoBackupDirtyRef.current = false;
       persistAutoBackupMetaState(nextMeta);
 
       if (settings.includeInvestmentsJson && investmentsEnabledRef.current) {
@@ -2188,7 +2195,20 @@ export function App() {
       setAutoBackupResumeTick((t) => t + 1);
     };
     const onVisibility = () => {
-      if (document.visibilityState === 'visible') onResume();
+      if (document.visibilityState === 'visible') {
+        onResume();
+      } else if (document.visibilityState === 'hidden') {
+        if (autoBackupDirtyRef.current && !autoBackupAutoQueuedRef.current) {
+          autoBackupAutoQueuedRef.current = true;
+          void enqueueAutoBackupTask(async () => {
+            try {
+              await performAutoBackupRef.current('exit');
+            } finally {
+              autoBackupAutoQueuedRef.current = false;
+            }
+          });
+        }
+      }
     };
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('focus', onResume);
@@ -2222,7 +2242,34 @@ export function App() {
     };
   }, []);
 
-  // Catch-up all'apertura/sblocco/cambio giorno/rientro: al massimo un backup automatico al giorno.
+  // Segna il DB come modificato dall'ultimo backup (ignora il caricamento iniziale).
+  useEffect(() => {
+    if (!dbReady || vaultLocked || vaultCorrupt || isDemoMode) {
+      autoBackupBaselineReadyRef.current = false;
+      return;
+    }
+    if (!autoBackupBaselineReadyRef.current) {
+      autoBackupBaselineReadyRef.current = true;
+      return;
+    }
+    autoBackupDirtyRef.current = true;
+  }, [
+    dbReady,
+    vaultLocked,
+    vaultCorrupt,
+    isDemoMode,
+    accounts,
+    categories,
+    payees,
+    transactions,
+    debtsCredits,
+    recurringRules,
+    brokers,
+    assets,
+    trash,
+  ]);
+
+  // Catch-up all'apertura/sblocco/cambio giorno/rientro secondo la frequenza scelta.
   const autoBackupDue =
     autoBackupAvailable &&
     dbReady &&
@@ -2231,7 +2278,7 @@ export function App() {
     !isDemoMode &&
     autoBackupSettings.enabled &&
     hasBackupableData &&
-    autoBackupMeta.lastSuccessDate !== currentDayKey;
+    isAutoBackupDue(autoBackupMeta, new Date(), autoBackupSettings.frequency);
   useEffect(() => {
     if (!autoBackupDue || autoBackupAutoQueuedRef.current) return;
     autoBackupAutoQueuedRef.current = true;
@@ -2680,9 +2727,8 @@ export function App() {
       if (saved.mode === 'native') {
         setExportOutcome({
           tone: 'success',
-          title: 'Censimento esportato',
-          description:
-            'Il file Excel (.xlsx) è pronto nella cartella Documenti con formule e colori automatici.',
+          title: 'Recap esportato',
+          description: 'Il file Excel è pronto nella cartella Documenti.',
           filename: saved.filename,
           location: saved.location,
           sizeBytes: saved.sizeBytes,
@@ -2692,8 +2738,8 @@ export function App() {
       } else {
         setExportOutcome({
           tone: 'success',
-          title: 'Censimento esportato',
-          description: 'Download avviato dal browser. Controlla la cartella Download.',
+          title: 'Recap esportato',
+          description: 'Il file Excel è pronto nella cartella Documenti.',
           filename,
           sizeBytes: saved.sizeBytes,
         });
@@ -2703,11 +2749,11 @@ export function App() {
       const fallbackBytes = shareBytes;
       setExportOutcome({
         tone: 'error',
-        title: 'Esportazione censimento non riuscita',
+        title: 'Esportazione recap non riuscita',
         description:
           err instanceof Error && err.message
             ? err.message
-            : 'Impossibile salvare il foglio di censimento.',
+            : 'Impossibile salvare il foglio di recap.',
         filename: fallbackBytes ? shareName : undefined,
         onShare: fallbackBytes ? () => shareVaultFile(fallbackBytes, shareName) : undefined,
         shareLabel: 'Condividi invece',
@@ -4467,14 +4513,13 @@ export function App() {
           onClick={() => setFabOpen((o) => !o)}
           aria-label={fabOpen ? 'Chiudi menu rapido' : 'Apri menu rapido'}
           aria-expanded={fabOpen}
-          className={`fab-morph m3-pressable pointer-events-auto flex cursor-pointer items-center justify-center ${
+          className={`fab-morph fab-morph-closed m3-pressable pointer-events-auto flex cursor-pointer items-center justify-center ${
             fabOpen
               ? 'h-[64px] w-[64px] shadow-lg lg:h-14 lg:w-14'
-              : 'fab-morph-closed h-[56px] w-[56px] shadow-md'
+              : 'h-[56px] w-[56px] shadow-md'
           }`}
           style={{
-            backgroundColor: fabOpen ? 'var(--fab-bg)' : undefined,
-            color: fabOpen ? 'var(--fab-fg)' : 'var(--text-primary)',
+            color: 'var(--text-primary)',
             borderRadius: fabOpen ? '9999px' : '18px',
           }}
         >

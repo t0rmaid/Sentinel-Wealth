@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, Check, Clock, Download, LoaderCircle, Minus, Plus } from 'lucide-react';
 import {
+  AUTO_BACKUP_FREQUENCY_OPTIONS,
   MAX_AUTO_BACKUP_RETENTION,
   MIN_AUTO_BACKUP_RETENTION,
   parseRetentionInput,
+  type AutoBackupFrequency,
   type AutoBackupMeta,
   type AutoBackupSettings,
 } from '../utils/autoBackup';
@@ -15,6 +17,7 @@ import {
   SettingsNotice,
   SettingsRow,
   SettingsSection,
+  SettingsSegmented,
   SettingsSwitch,
 } from './settings/SettingsUI';
 
@@ -131,7 +134,7 @@ export const BackupAutomaticiSection: React.FC<BackupAutomaticiSectionProps> = (
     >
       <SettingsCard divided>
         <SettingsRow
-          title="Backup giornaliero"
+          title="Backup automatici"
           description="Documents/SentinelWealth"
           trailing={
             <SettingsSwitch
@@ -139,6 +142,42 @@ export const BackupAutomaticiSection: React.FC<BackupAutomaticiSectionProps> = (
               onChange={() => onChangeSettings({ enabled: !settings.enabled })}
               disabled={!available}
               label="Backup automatici"
+            />
+          }
+        />
+
+        <SettingsRow
+          title="Frequenza"
+          description="Controllata all’apertura o al rientro in app."
+        >
+          <div
+            className={
+              !available || !settings.enabled ? 'pointer-events-none opacity-50' : undefined
+            }
+          >
+            <SettingsSegmented<AutoBackupFrequency>
+              value={settings.frequency}
+              onChange={(frequency) => onChangeSettings({ frequency })}
+              ariaLabel="Frequenza backup automatici"
+              options={AUTO_BACKUP_FREQUENCY_OPTIONS.map((o) => ({
+                id: o.value,
+                label: o.label,
+              }))}
+            />
+          </div>
+        </SettingsRow>
+
+        <SettingsRow
+          title="Salva in uscita se modificato"
+          description="Backup rapido quando chiudi o metti l’app in background dopo una modifica."
+          trailing={
+            <SettingsSwitch
+              checked={settings.backupOnExitIfChanged}
+              onChange={() =>
+                onChangeSettings({ backupOnExitIfChanged: !settings.backupOnExitIfChanged })
+              }
+              disabled={!available || !settings.enabled}
+              label="Salva in uscita se modificato"
             />
           }
         />

@@ -45,9 +45,11 @@ describe('backup automatici: impostazioni e catch-up (ADR-060)', () => {
     vi.unstubAllGlobals();
   });
 
-  it('default: attivo, 30 copie, investimenti JSON disattivati', () => {
+  it('default: attivo, ogni 12h, salva in uscita se modificato, 30 copie, investimenti JSON disattivati', () => {
     expect(DEFAULT_AUTO_BACKUP_SETTINGS).toEqual({
       enabled: true,
+      frequency: '12h',
+      backupOnExitIfChanged: true,
       retention: 30,
       includeInvestmentsJson: false,
     });
@@ -73,10 +75,28 @@ describe('backup automatici: impostazioni e catch-up (ADR-060)', () => {
     expect(normalizeAutoBackupRetention(12.6)).toBe(13);
     expect(
       normalizeAutoBackupSettings({ enabled: 'sì', retention: 0, includeInvestmentsJson: 1 })
-    ).toEqual({ enabled: true, retention: 1, includeInvestmentsJson: false });
+    ).toEqual({
+      enabled: true,
+      frequency: '12h',
+      backupOnExitIfChanged: true,
+      retention: 1,
+      includeInvestmentsJson: false,
+    });
     expect(
-      normalizeAutoBackupSettings({ enabled: false, retention: 90, includeInvestmentsJson: true })
-    ).toEqual({ enabled: false, retention: 90, includeInvestmentsJson: true });
+      normalizeAutoBackupSettings({
+        enabled: false,
+        frequency: '6h',
+        backupOnExitIfChanged: false,
+        retention: 90,
+        includeInvestmentsJson: true,
+      })
+    ).toEqual({
+      enabled: false,
+      frequency: '6h',
+      backupOnExitIfChanged: false,
+      retention: 90,
+      includeInvestmentsJson: true,
+    });
   });
 
   it('normalizza i metadati scartando date non valide e campi non stringa', () => {
@@ -102,10 +122,18 @@ describe('backup automatici: impostazioni e catch-up (ADR-060)', () => {
   it('persiste impostazioni e metadati in localStorage con chiavi versionate', () => {
     const storage = makeMemoryStorage();
     vi.stubGlobal('localStorage', storage);
-    saveAutoBackupSettings({ enabled: false, retention: 500, includeInvestmentsJson: true });
+    saveAutoBackupSettings({
+      enabled: false,
+      frequency: 'daily',
+      backupOnExitIfChanged: false,
+      retention: 500,
+      includeInvestmentsJson: true,
+    });
     expect(JSON.parse(storage.getItem(AUTO_BACKUP_SETTINGS_KEY)!).retention).toBe(365);
     expect(loadAutoBackupSettings()).toEqual({
       enabled: false,
+      frequency: 'daily',
+      backupOnExitIfChanged: false,
       retention: 365,
       includeInvestmentsJson: true,
     });
@@ -128,6 +156,21 @@ describe('backup automatici: impostazioni e catch-up (ADR-060)', () => {
     expect(isAutoBackupDue({ lastSuccessDate: '2026-12-27' }, new Date(2026, 11, 28, 0, 0, 1))).toBe(
       true
     );
+    // Intervalli orari 12h e 6h
+    const base = new Date('2026-12-31T08:00:00.000Z');
+    expect(isAutoBackupDue({}, base, '12h')).toBe(true);
+    expect(
+      isAutoBackupDue({ lastSuccessAt: '2026-12-31T00:00:00.000Z' }, base, '12h')
+    ).toBe(false);
+    expect(
+      isAutoBackupDue({ lastSuccessAt: '2026-12-30T19:00:00.000Z' }, base, '12h')
+    ).toBe(true);
+    expect(
+      isAutoBackupDue({ lastSuccessAt: '2026-12-31T03:00:00.000Z' }, base, '6h')
+    ).toBe(false);
+    expect(
+      isAutoBackupDue({ lastSuccessAt: '2026-12-31T01:30:00.000Z' }, base, '6h')
+    ).toBe(true);
   });
 });
 

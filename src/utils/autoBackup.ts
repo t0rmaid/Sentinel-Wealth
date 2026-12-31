@@ -13,8 +13,24 @@ import {
  * - La conservazione è separata per tipo (caveau `.vault` e investimenti `.json`).
  */
 
+export type AutoBackupFrequency = 'daily' | '12h' | '6h';
+
+export const AUTO_BACKUP_FREQUENCY_OPTIONS: ReadonlyArray<{
+  value: AutoBackupFrequency;
+  label: string;
+  hours: number | null;
+}> = [
+  { value: 'daily', label: '1 / giorno', hours: null },
+  { value: '12h', label: 'Ogni 12h', hours: 12 },
+  { value: '6h', label: 'Ogni 6h', hours: 6 },
+];
+
 export interface AutoBackupSettings {
   enabled: boolean;
+  /** Frequenza minima tra backup automatici (default: ogni 12 ore). */
+  frequency: AutoBackupFrequency;
+  /** Esegue subito un backup al passaggio in background se ci sono modifiche non ancora salvate. */
+  backupOnExitIfChanged: boolean;
   /** Numero di copie automatiche da conservare per tipo (1–365). */
   retention: number;
   /** Include anche l'export JSON degli investimenti (in chiaro), opt-in. */
@@ -53,6 +69,8 @@ export const MAX_AUTO_BACKUP_RETENTION = 365;
 
 export const DEFAULT_AUTO_BACKUP_SETTINGS: AutoBackupSettings = {
   enabled: true,
+  frequency: '12h',
+  backupOnExitIfChanged: true,
   retention: DEFAULT_AUTO_BACKUP_RETENTION,
   includeInvestmentsJson: false,
 };
@@ -83,10 +101,20 @@ export function normalizeAutoBackupRetention(raw: unknown): number {
   return rounded;
 }
 
+export function normalizeAutoBackupFrequency(raw: unknown): AutoBackupFrequency {
+  if (raw === 'daily' || raw === '12h' || raw === '6h') return raw;
+  return DEFAULT_AUTO_BACKUP_SETTINGS.frequency;
+}
+
 export function normalizeAutoBackupSettings(raw: unknown): AutoBackupSettings {
   const src = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   return {
     enabled: typeof src.enabled === 'boolean' ? src.enabled : DEFAULT_AUTO_BACKUP_SETTINGS.enabled,
+    frequency: normalizeAutoBackupFrequency(src.frequency),
+    backupOnExitIfChanged:
+      typeof src.backupOnExitIfChanged === 'boolean'
+        ? src.backupOnExitIfChanged
+        : DEFAULT_AUTO_BACKUP_SETTINGS.backupOnExitIfChanged,
     retention: normalizeAutoBackupRetention(src.retention),
     includeInvestmentsJson:
       typeof src.includeInvestmentsJson === 'boolean'
@@ -178,9 +206,24 @@ export function getLocalDayKey(date: Date = new Date()): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-/** Catch-up giornaliero: il backup è dovuto se oggi (locale) non c'è ancora un successo. */
-export function isAutoBackupDue(meta: AutoBackupMeta, date: Date = new Date()): boolean {
-  return meta.lastSuccessDate !== getLocalDayKey(date);
+/**
+ * Verifica se un backup automatico è dovuto secondo la frequenza scelta:
+ * - `daily`: se oggi (data locale) non c'è ancora un successo.
+ * - `12h` / `6h`: se sono trascorse almeno N ore dall'ultimo `lastSuccessAt`.
+ */
+export function isAutoBackupDue(
+  meta: AutoBackupMeta,
+  date: Date = new Date(),
+  frequency: AutoBackupFrequency = 'daily'
+): boolean {
+  if (frequency === 'daily') {
+    return meta.lastSuccessDate !== getLocalDayKey(date);
+  }
+  if (!meta.lastSuccessAt) return true;
+  const lastMs = Date.parse(meta.lastSuccessAt);
+  if (!Number.isFinite(lastMs)) return true;
+  const hours = frequency === '6h' ? 6 : 12;
+  return date.getTime() - lastMs >= hours * 3_600_000;
 }
 
 export interface AutoBackupCandidate {
